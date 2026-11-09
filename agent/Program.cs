@@ -8,5 +8,6 @@ builder.Services.AddWindowsService(o => o.ServiceName = "GuardianGate");
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddHostedService<AgentWorker>();
+builder.Services.AddHostedService<RelayClient>();
 builder.Build().Run();
 return 0;

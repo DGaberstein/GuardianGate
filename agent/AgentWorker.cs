@@ -10,6 +10,7 @@ public class AgentWorker : BackgroundService
     private readonly AccountService _accounts;
     private readonly SettingsStore _settings;
     private readonly UsageStore _usage = new();
+    private readonly Dictionary<string, string> _appliedWeb = new();
 
     public AgentWorker(ILogger<AgentWorker> log, AccountService accounts, SettingsStore settings)
     {
@@ -30,10 +31,13 @@ public class AgentWorker : BackgroundService
     private void Tick(DateTime now)
     {
         var settings = _settings.Load();
-        if (settings.Links.Count == 0) return;
         var day = DateOnly.FromDateTime(now);
         var accounts = _accounts.ListAccounts();
         var sessions = SessionApi.List();
+
+        // An unlinked child gets their browser rules removed.
+        foreach (var sid in _appliedWeb.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
+        { WebFilterApplier.Apply(sid, null); _appliedWeb.Remove(sid); }
 
         foreach (var link in settings.Links)
         {
@@ -41,6 +45,15 @@ public class AgentWorker : BackgroundService
             if (acct == null) { _log.LogWarning("Linked account for {Child} no longer exists", link.ChildName); continue; }
             if (acct.IsAdministrator)
                 _log.LogWarning("TAMPER RISK: {Child} is an administrator, protection is not reliable", link.ChildName);
+
+            // Browser rules are written into the child's own registry hive, which exists while they are signed in.
+            // Only rewritten when the settings changed, so the browser never sees a gap in the block list.
+            if (sessions.Any(s => s.Sid == link.Sid))
+            {
+                var key = System.Text.Json.JsonSerializer.Serialize(link.Web);
+                if (!_appliedWeb.TryGetValue(link.Sid, out var last) || last != key)
+                    if (WebFilterApplier.Apply(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
+            }
 
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
             {

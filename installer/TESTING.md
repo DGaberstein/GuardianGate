@@ -13,6 +13,21 @@ Use a test PC (or a VM) first. You need two Windows accounts on it: your own **a
 6. `gg lock --user kid` ends the session at once; `gg unlock --user kid` allows it again.
 7. Remove everything: `.\uninstall.ps1 -RemoveData`
 
+## Website filter (Edge and Chrome)
+- `gg web --user kid --block tiktok.com,example.com` blocks those sites and their subdomains.
+- `gg web --user kid --only wikipedia.org,school.edu` allows only those sites, everything else is blocked.
+- Safe search (Google, Bing, YouTube restricted) and "no private/Incognito windows" are on by default. Change with `--safesearch off` or `--private-windows on`.
+- The rules are written when the child is signed in and take effect within 30 seconds (restart the browser to be sure). Check at `edge://policy` or `chrome://policy` in the child's session.
+- Not covered: Firefox and other browsers, apps that do not use a browser. Keep the child on a standard account so they cannot install others to Program Files.
+
+## Phone connection (relay)
+The relay is already deployed at https://guardiangate-relay.dgaberstein.workers.dev
+1. `gg relay-setup` prints a 6-digit pairing code (valid 10 minutes). The agent keeps an outgoing connection to the relay.
+2. Pair the test phone simulator on any computer with Node: `node tools/phone-sim.mjs pair <relayUrl> <familyId> <code>`.
+   The family id is in `C:\ProgramData\GuardianGate\relay.json` (admin only).
+3. `node tools/phone-sim.mjs send type=get-state`, or `type=update-child childId=<id> locked=true`.
+The phone app UI is not wired to this yet.
+
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
-Not in this version: the phone connection, website filter, on-request screenshot and "ask for more time" on the PC. The agent only enforces time limit, bedtime and lock.
+Not in this version: the phone app UI wired to the relay, on-request screenshot and the "ask for more time" window on the PC.
