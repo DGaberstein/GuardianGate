@@ -1,0 +1,10 @@
+node_modules/
+dist/
+bin/
+obj/
+.wrangler/
+.dev.vars
+*.log
+*.user
+.vs/
+package-lock.json

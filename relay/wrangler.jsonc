@@ -1,0 +1,9 @@
+{
+  "name": "guardiangate-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  "durable_objects": {
+    "bindings": [{ "name": "FAMILY", "class_name": "FamilyRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FamilyRoom"] }]
+}

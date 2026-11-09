@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GuardianGate design prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section>
+  <p class="label">Parent phone app (iPhone and Android)</p>
+  <div class="phone">
+    <div class="screen">
+
+      <div class="view on" id="today">
+        <div class="top"><span class="hello">Good afternoon</span><button class="conn" id="conn" title="Tap to switch demo mode">Home: direct</button></div>
+        <div class="kid"><div class="avatar">M</div><div><h1>Mia</h1><small>Online now, using Minecraft</small></div></div>
+        <div class="time">
+          <div class="big" id="left"></div>
+          <div class="bar"><i id="bar"></i></div>
+          <p id="note"></p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="lock">Lock PC now</button>
+          <button class="btn alt" id="more">+30 min</button>
+        </div>
+        <h2>Right now</h2>
+        <p class="sub">What Mia can see too: this list is also on her PC.</p>
+        <ul class="list">
+          <li><div><b>Minecraft</b><small>1h 20m today</small></div><span class="tag">Allowed</span></li>
+          <li><div><b>Browser</b><small>45m today</small></div><span class="tag">Filtered</span></li>
+          <li><div><b>Discord</b><small>Limit 30m, 28m used</small></div><span class="tag warn">Almost out</span></li>
+        </ul>
+        <button class="btn alt" id="shot" style="width:100%;margin-top:18px">Ask for a screenshot</button>
+      </div>
+
+      <div class="view" id="rules">
+        <h1 style="margin-bottom:14px">Rules</h1>
+        <h2>Daily time</h2><p class="sub">School days 4h 30m. Weekends 6h.</p>
+        <ul class="list">
+          <li><div><b>Bedtime lock</b><small>21:00 to 07:00</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Bedtime lock"></button></li>
+          <li><div><b>Homework hour</b><small>16:00 to 17:00, apps limited</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Homework hour"></button></li>
+          <li><div><b>Install new apps</b><small>Needs a parent</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Install new apps"></button></li>
+        </ul>
+      </div>
+
+      <div class="view" id="web">
+        <h1 style="margin-bottom:14px">Web safety</h1>
+        <p class="sub">Blocking works on the PC itself, even when it is offline.</p>
+        <ul class="list">
+          <li><div><b>Adult content</b><small>Blocked by category</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Adult content"></button></li>
+          <li><div><b>Gambling</b><small>Blocked by category</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Gambling"></button></li>
+          <li><div><b>Force SafeSearch</b><small>Google, Bing, YouTube</small></div><button class="switch" role="switch" aria-checked="true" aria-label="SafeSearch"></button></li>
+          <li><div><b>Other browsers</b><small>Only Edge allowed</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Other browsers"></button></li>
+        </ul>
+        <h2 style="margin-top:18px">Blocked today</h2>
+        <ul class="list"><li><div><b>3 attempts</b><small>Last at 14:12</small></div><span class="tag bad">Blocked</span></li></ul>
+      </div>
+
+      <div class="view" id="family">
+        <h1 style="margin-bottom:14px">Family</h1>
+        <ul class="list">
+          <li><div><b>You</b><small>Parent, can change everything</small></div><span class="tag">Admin</span></li>
+          <li><div><b>Second parent</b><small>iPhone, paired today</small></div><span class="tag">Admin</span></li>
+          <li><div><b>Mia</b><small>Windows PC "Mia-Laptop"</small></div><span class="tag warn">Child</span></li>
+        </ul>
+        <button class="btn alt" style="width:100%;margin-top:18px">Add another parent (new pairing code)</button>
+        <h2 style="margin-top:18px">Alerts</h2>
+        <ul class="list">
+          <li><div><b>Tamper attempt</b><small>Tell me at once</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Tamper alerts"></button></li>
+          <li><div><b>Time limit reached</b><small>Daily summary</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Limit alerts"></button></li>
+        </ul>
+      </div>
+
+    </div>
+    <nav class="nav">
+      <button data-view="today" aria-current="true">Today</button>
+      <button data-view="rules">Rules</button>
+      <button data-view="web">Web</button>
+      <button data-view="family">Family</button>
+    </nav>
+  </div>
+</section>
+
+<section class="pc">
+  <p class="label">Mia's Windows PC (what she sees)</p>
+  <div class="win">
+    <div class="winbar"><span>GuardianGate</span><span>Protected by your family</span></div>
+    <div class="winbody">
+      <h1>Hi Mia, 2h 45m left today.</h1>
+      <p style="color:var(--soft);margin:0">Your family set these rules to keep you safe. You can read all of them here.</p>
+      <div class="pcgrid">
+        <div><h3>Your rules</h3><ul><li>Bedtime lock 21:00</li><li>Homework hour 16:00</li><li>Adult sites blocked</li></ul></div>
+        <div><h3>What your parents can do</h3><ul><li>See time and apps</li><li>Lock the PC</li><li>Ask for a screenshot</li></ul></div>
+      </div>
+      <div class="notice hidden" id="pcnotice"><b>A parent asked for a screenshot.</b> It was taken at this moment and is saved in the activity log.</div>
+      <div class="lockpc hidden" id="pclock"><h2>This PC is locked</h2><p>Message from your parent: "Dinner time, back after."</p></div>
+    </div>
+  </div>
+</section>
+<script src="app.js"></script>
+</body>
+</html>
