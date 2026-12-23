@@ -1,3 +1,5 @@
+import { statusPage, pickLanguage, STATUS_PAGE_HEADERS } from "./status-page.js";
+
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
 const OLDER_PC_KEY = "agent"; // key used before version 2
@@ -184,8 +186,12 @@ export class FamilyRoom {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    // Opening the relay address in a browser shows that it is up. No family data is shown here.
-    if (path === "/" && request.method === "GET") return json({ service: "GuardianGate relay", status: "running" });
+    // Opening the relay address shows that it is up: a page for browsers, JSON for tools. No family data is shown here.
+    if (path === "/" && request.method === "GET") {
+      const wantsPage = (request.headers.get("Accept") || "").includes("text/html");
+      if (!wantsPage) return json({ service: "GuardianGate relay", status: "running" });
+      return new Response(statusPage(pickLanguage(request.headers.get("Accept-Language"))), { headers: STATUS_PAGE_HEADERS });
+    }
     const match = path.match(FAMILY_ID);
     if (!match) return json({ error: "not found" }, 404);
     const stub = env.FAMILY.get(env.FAMILY.idFromName(match[1]));
