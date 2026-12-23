@@ -40,7 +40,7 @@ export const INITIAL_CHILDREN = [
 
 export const COLORS = ["var(--tang)", "var(--forest)", "oklch(58% .13 250)", "var(--berry)"];
 
-// Example data for the preview only. The real report will come from the agent's usage log.
+// Example data for the preview only. The real report will come from the PC's usage log.
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const rnd = (seed) => {
   const x = Math.sin(seed) * 10000;

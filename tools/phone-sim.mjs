@@ -1,8 +1,8 @@
-// Pretends to be the phone. Pairs with a code, then sends one command to the agent and prints the reply.
+// Pretends to be the phone. Pairs with a code, then sends one command to the PC and prints the reply.
 //   node tools/phone-sim.mjs pair  <relayUrl> <familyId> <code> [name] -> saves phone.json
 //   node tools/phone-sim.mjs send  type=get-state
 //   node tools/phone-sim.mjs send  type=update-child childId=ab12 limitMinutes=90
-// The family id is printed by the agent: see "gg relay-setup".
+// The family id is printed on the PC: see "gg relay-setup".
 import fs from "node:fs";
 
 const [, , mode, ...rest] = process.argv;
@@ -28,7 +28,7 @@ if (mode === "pair") {
   const ws = new WebSocket(cfg.relay.replace("http", "ws") + `/family/${cfg.family}/phone`, {
     headers: { Authorization: "Bearer " + cfg.phoneToken },
   });
-  const timer = setTimeout(() => { console.error("No reply in 15 s. Is the agent running and connected?"); process.exit(2); }, 15000);
+  const timer = setTimeout(() => { console.error("No reply in 15 s. Is GuardianGate running on the PC and connected?"); process.exit(2); }, 15000);
   ws.onopen = () => ws.send(JSON.stringify(msg));
   ws.onerror = (e) => { console.error("Connection error", e.message ?? ""); process.exit(1); };
   ws.onmessage = (ev) => {

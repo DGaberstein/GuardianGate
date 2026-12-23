@@ -1,9 +1,9 @@
 using System.Text.Json;
-using GuardianGate.Agent;
+using GuardianGate.Service;
 using Microsoft.Win32;
 using Xunit;
 
-namespace GuardianGate.Agent.Tests;
+namespace GuardianGate.Service.Tests;
 
 // Tests that change GUARDIANGATE_DATA share this collection so they never run at the same time.
 [CollectionDefinition("data-dir", DisableParallelization = true)]
@@ -58,7 +58,7 @@ public class SettingsStoreTests : IDisposable
     public SettingsStoreTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
-    private static AgentSettings One(string name) => new(new() { new ChildLink("id1", name, "S-1-5-21-1", 60) });
+    private static FamilySettings One(string name) => new(new() { new ChildLink("id1", name, "S-1-5-21-1", 60) });
 
     [Fact]
     public void KeepsLastGoodSettingsWhenFilesAreDamaged()
@@ -96,9 +96,9 @@ public class SettingsStoreTests : IDisposable
     public void ParallelUpdatesAreNotLost()
     {
         var store = new SettingsStore();
-        store.Save(new AgentSettings(new()));
+        store.Save(new FamilySettings(new()));
         Parallel.For(0, 20, i => store.Update(s =>
-            new AgentSettings(s.Links.Append(new ChildLink("c" + i, "Kid" + i, "S-1-5-21-" + i, 60)).ToList())));
+            new FamilySettings(s.Links.Append(new ChildLink("c" + i, "Kid" + i, "S-1-5-21-" + i, 60)).ToList())));
         Assert.Equal(20, new SettingsStore().Load().Links.Count);
     }
 

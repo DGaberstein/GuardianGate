@@ -1,12 +1,12 @@
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 // The service loop. Every 30 seconds it counts active time for linked child accounts and
 // disconnects the session when the rules say time is up. Settings are re-read each tick,
 // so a change saved by the parent takes effect within half a minute.
-public class AgentWorker : BackgroundService
+public class RulesWorker : BackgroundService
 {
     private const int TickSeconds = 30;
-    private readonly ILogger<AgentWorker> _log;
+    private readonly ILogger<RulesWorker> _log;
     private readonly AccountService _accounts;
     private readonly SettingsStore _settings;
     private readonly UsageStore _usage = new();
@@ -14,14 +14,14 @@ public class AgentWorker : BackgroundService
     private readonly HashSet<string> _adminWarned = new();
     private string? _timeZone;
 
-    public AgentWorker(ILogger<AgentWorker> log, AccountService accounts, SettingsStore settings)
+    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings)
     {
         _log = log; _accounts = accounts; _settings = settings;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        _log.LogInformation("GuardianGate agent started");
+        _log.LogInformation("GuardianGate service started");
         try
         {
             SystemHardening.Apply();

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 // Closes two ways around the rules that need no admin rights:
 //  1. Safe Mode: Shift+Restart on the sign-in screen boots Safe Mode, where normal services do not start.

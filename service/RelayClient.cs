@@ -2,9 +2,9 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
-public record RelayConfig(string RelayUrl, string FamilyId, string AgentToken);
+public record RelayConfig(string RelayUrl, string FamilyId, string PcToken);
 
 public static class RelayConfigStore
 {
@@ -21,7 +21,7 @@ public static class RelayConfigStore
         var res = await http.PostAsync($"{relayUrl}/family/{familyId}/create", null);
         res.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-        Save(new RelayConfig(relayUrl, familyId, doc.RootElement.GetProperty("agentToken").GetString()!));
+        Save(new RelayConfig(relayUrl, familyId, doc.RootElement.GetProperty("pcToken").GetString()!));
         return doc.RootElement.GetProperty("pairCode").GetString()!;
     }
 
@@ -29,7 +29,7 @@ public static class RelayConfigStore
     {
         using var http = new HttpClient();
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{c.RelayUrl}/family/{c.FamilyId}/invite");
-        req.Headers.Authorization = new("Bearer", c.AgentToken);
+        req.Headers.Authorization = new("Bearer", c.PcToken);
         var res = await http.SendAsync(req);
         res.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
@@ -42,7 +42,7 @@ public static class RelayConfigStore
     {
         using var http = new HttpClient();
         using var req = new HttpRequestMessage(HttpMethod.Get, $"{c.RelayUrl}/family/{c.FamilyId}/phones");
-        req.Headers.Authorization = new("Bearer", c.AgentToken);
+        req.Headers.Authorization = new("Bearer", c.PcToken);
         var res = await http.SendAsync(req);
         res.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
@@ -60,7 +60,7 @@ public static class RelayConfigStore
         {
             Content = new StringContent(JsonSerializer.Serialize(new { phoneId }), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Authorization = new("Bearer", c.AgentToken);
+        req.Headers.Authorization = new("Bearer", c.PcToken);
         var res = await http.SendAsync(req);
         if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
         res.EnsureSuccessStatusCode();
@@ -68,7 +68,7 @@ public static class RelayConfigStore
     }
 }
 
-// The relay wraps each phone message as {"from":"<phone id>","msg":"<original text>"} so the agent knows
+// The relay wraps each phone message as {"from":"<phone id>","msg":"<original text>"} so the PC knows
 // which phone sent it. Older relays send the bare message; both are accepted.
 public static class RelayEnvelope
 {
@@ -135,9 +135,9 @@ public class RelayClient : BackgroundService
 
     private async Task RunOnce(RelayConfig cfg, CancellationToken stop)
     {
-        var wsUrl = new Uri(cfg.RelayUrl.Replace("https://", "wss://").Replace("http://", "ws://") + $"/family/{cfg.FamilyId}/agent");
+        var wsUrl = new Uri(cfg.RelayUrl.Replace("https://", "wss://").Replace("http://", "ws://") + $"/family/{cfg.FamilyId}/pc");
         using var ws = new ClientWebSocket();
-        ws.Options.SetRequestHeader("Authorization", "Bearer " + cfg.AgentToken);
+        ws.Options.SetRequestHeader("Authorization", "Bearer " + cfg.PcToken);
         ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
         await ws.ConnectAsync(wsUrl, stop);
         _log.LogInformation("Connected to relay");

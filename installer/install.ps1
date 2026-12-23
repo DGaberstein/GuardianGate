@@ -1,15 +1,15 @@
-# GuardianGate agent installer. Run from an administrator PowerShell, inside the unzipped release folder.
+# GuardianGate installer. Run from an administrator PowerShell, inside the unzipped release folder.
 #   .\install.ps1
 $ErrorActionPreference = 'Stop'
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Error 'Please run this in an administrator PowerShell (right-click, Run as administrator).'
 }
-$src = Join-Path $PSScriptRoot 'GuardianGate.Agent.exe'
-if (-not (Test-Path $src)) { Write-Error "GuardianGate.Agent.exe not found next to install.ps1" }
+$src = Join-Path $PSScriptRoot 'GuardianGate.exe'
+if (-not (Test-Path $src)) { Write-Error "GuardianGate.exe not found next to install.ps1" }
 
 $dest = Join-Path $env:ProgramFiles 'GuardianGate'
-$exe  = Join-Path $dest 'GuardianGate.Agent.exe'
+$exe  = Join-Path $dest 'GuardianGate.exe'
 
 if (Get-Service GuardianGate -ErrorAction SilentlyContinue) {
     Stop-Service GuardianGate -Force -ErrorAction SilentlyContinue
@@ -17,6 +17,7 @@ if (Get-Service GuardianGate -ErrorAction SilentlyContinue) {
     Start-Sleep -Seconds 2
 }
 New-Item -ItemType Directory -Force $dest | Out-Null
+Get-ChildItem $dest -Filter *.exe | Remove-Item -Force   # drop the program file of an older version
 Copy-Item $src $exe -Force
 
 New-Service -Name GuardianGate -BinaryPathName "`"$exe`"" -DisplayName 'GuardianGate' `

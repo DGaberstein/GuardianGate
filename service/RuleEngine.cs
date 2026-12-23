@@ -1,4 +1,4 @@
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 public enum Verdict { Allowed, OutOfTime, Bedtime, Locked }
 

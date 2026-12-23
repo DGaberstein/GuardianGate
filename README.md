@@ -4,11 +4,11 @@ An open (not hidden) parental control for Windows. The child knows it is there. 
 
 | Folder | What it is | State |
 |---|---|---|
-| `agent/` | C# .NET 8 Windows service: daily time limit, bedtime, lock now, ends the child's session | Time limit, bedtime, lock, per-child website filter (Edge/Chrome policies), relay connection, phone removal. Runs in Safe Mode, blocks time zone changes, does not count locked-screen time, survives damaged settings files. Set up with the `gg` command; `gg check` confirms the protection. |
-| `agent.Tests/` | xUnit tests: rules, web filter, phone commands, safe file writes, relay envelope | |
+| `service/` | C# .NET 8 Windows service: daily time limit, bedtime, lock now, ends the child's session | Time limit, bedtime, lock, per-child website filter (Edge/Chrome policies), relay connection, phone removal. Runs in Safe Mode, blocks time zone changes, does not count locked-screen time, survives damaged settings files. Set up with the `gg` command; `gg check` confirms the protection. |
+| `service.Tests/` | xUnit tests: rules, web filter, phone commands, safe file writes, relay envelope | |
 | `tools/` | `phone-sim.mjs`: stand-in for the phone while the app is not wired up | |
 | `relay/` | Cloudflare Worker + Durable Object that pairs phone and PC and forwards messages | Deployed: https://guardiangate-relay.dgaberstein.workers.dev (9/9 smoke test) |
-| `app/` | React + Vite phone app and child PC window (English/German, dark/light) | UI works with sample data. Not yet connected to the agent or relay. |
+| `app/` | React + Vite phone app and child PC window (English/German, dark/light) | UI works with sample data. Not yet connected to the PC service or relay. |
 | `installer/` | Install, uninstall and release-build scripts | |
 
 ## Principles
@@ -28,7 +28,7 @@ cd relay; npm install; npx wrangler dev
 ```
 
 ## Roadmap
-1. App UI talks to the relay (agent side is done)
+1. App UI talks to the relay (PC side is done)
 2. Web filter for Firefox / DNS category lists
 3. Screenshot on request with notice
 4. Shared daily time across several PCs

@@ -1,8 +1,8 @@
 using System.Text.Json;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
-// Setup commands for running the agent without the phone app (for example on a test PC).
+// Setup commands for running GuardianGate without the phone app (for example on a test PC).
 // Run from an administrator prompt. The service picks up changes within 30 seconds.
 public static class Cli
 {
@@ -63,7 +63,7 @@ public static class Cli
                 var links = settings.Links.Where(l => l.Sid != acct.Sid).ToList();
                 links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], name, acct.Sid, limit,
                     BedtimeOn: bs != null, BedtimeStart: bs, BedtimeEnd: be));
-                store.Save(new AgentSettings(links));
+                store.Save(new FamilySettings(links));
                 Console.WriteLine($"Linked {acct.Name} as '{name}': {limit} min a day" + (bs != null ? $", bedtime {bs:HH\\:mm}-{be:HH\\:mm}" : ", no bedtime"));
                 return 0;
             }
@@ -80,7 +80,7 @@ public static class Cli
                 var links = cmd == "unlink"
                     ? settings.Links.Where(l => l.Sid != acct.Sid).ToList()
                     : settings.Links.Select(l => l.Sid == acct.Sid ? l with { Locked = cmd == "lock" } : l).ToList();
-                store.Save(new AgentSettings(links));
+                store.Save(new FamilySettings(links));
                 if (cmd == "unlink") try { WebFilterApplier.Apply(acct.Sid, null); } catch { }
                 Console.WriteLine($"{cmd} done for {user}");
                 return 0;
@@ -99,7 +99,7 @@ public static class Cli
                 if (opt.TryGetValue("safesearch", out var ss)) w = w with { SafeSearch = ss == "on" };
                 if (opt.TryGetValue("private-windows", out var pw)) w = w with { NoPrivateWindows = pw == "off" };
                 if (opt.TryGetValue("filter", out var f)) w = w with { On = f == "on" };
-                store.Save(new AgentSettings(settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = w } : l).ToList()));
+                store.Save(new FamilySettings(settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = w } : l).ToList()));
                 Console.WriteLine($"Web filter for {user}: {(w.On ? "on" : "off")}, blocked: {string.Join(' ', w.Blocked ?? new())}, " +
                                   $"only-allowed: {string.Join(' ', w.OnlyAllowed ?? new())}, safe search {(w.SafeSearch ? "on" : "off")}, " +
                                   $"private windows {(w.NoPrivateWindows ? "blocked" : "allowed")}. Applies the next time the child is signed in (within 30 s).");
@@ -202,7 +202,7 @@ public static class Cli
         return d;
     }
 
-    private const string Help = @"GuardianGate agent commands (run as administrator)
+    private const string Help = @"GuardianGate commands (run as administrator)
   list-accounts                                  show local accounts
   link --user NAME [--name Display] [--limit 120] [--bedtime 21:00-07:00]
   unlink --user NAME

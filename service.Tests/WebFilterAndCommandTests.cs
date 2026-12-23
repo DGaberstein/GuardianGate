@@ -1,8 +1,8 @@
 using System.Text.Json.Nodes;
-using GuardianGate.Agent;
+using GuardianGate.Service;
 using Xunit;
 
-namespace GuardianGate.Agent.Tests;
+namespace GuardianGate.Service.Tests;
 
 public class WebFilterTests
 {

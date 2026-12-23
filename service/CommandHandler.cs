@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 // Turns a message from the phone into a settings change and builds the reply.
 // Messages: get-state, list-accounts, link, unlink, update-child, extra-time.
@@ -76,7 +76,7 @@ public class CommandHandler
                     {
                         var links = s.Links.Where(l => l.Sid != acct.Sid).ToList();
                         links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], name, acct.Sid, limit));
-                        return new AgentSettings(links);
+                        return new FamilySettings(links);
                     });
                     return Reply(State());
                 }
@@ -84,7 +84,7 @@ public class CommandHandler
                 case "unlink":
                 {
                     var id = msg["childId"]?.GetValue<string>();
-                    _store.Update(s => new AgentSettings(s.Links.Where(l => l.ChildId != id).ToList()));
+                    _store.Update(s => new FamilySettings(s.Links.Where(l => l.ChildId != id).ToList()));
                     return Reply(State());
                 }
 
@@ -99,7 +99,7 @@ public class CommandHandler
                         if (link == null) return s;
                         found = true;
                         var updated = type == "extra-time" ? AddExtra(link, msg) : Update(link, msg);
-                        return new AgentSettings(s.Links.Select(l => l.ChildId == id ? updated : l).ToList());
+                        return new FamilySettings(s.Links.Select(l => l.ChildId == id ? updated : l).ToList());
                     });
                     if (!found) return Error("unknown child");
                     return Reply(State());

@@ -1,7 +1,7 @@
 using System.DirectoryServices.AccountManagement;
 using System.Security.Principal;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 public record WinAccount(string Name, string Sid, bool IsAdministrator);
 

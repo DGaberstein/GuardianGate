@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 // Active: the session is on the screen. Locked: it is behind the lock screen (Win+L), so the time does not count.
 public record UserSession(int Id, string User, string Domain, string Sid, bool Active, bool Locked = false);

@@ -22,7 +22,7 @@ Use a test PC (or a VM) first. You need two Windows accounts on it: your own **a
 
 ## Phone connection (relay)
 The relay is already deployed at https://guardiangate-relay.dgaberstein.workers.dev
-1. `gg relay-setup` prints a 6-digit pairing code (valid 10 minutes). The agent keeps an outgoing connection to the relay.
+1. `gg relay-setup` prints a 6-digit pairing code (valid 10 minutes). GuardianGate keeps an outgoing connection to the relay.
 2. Pair the test phone simulator on any computer with Node: `node tools/phone-sim.mjs pair <relayUrl> <familyId> <code>`.
    The family id is in `C:\ProgramData\GuardianGate\relay.json` (admin only).
 3. `node tools/phone-sim.mjs send type=get-state`, or `type=update-child childId=<id> locked=true`.
@@ -31,7 +31,7 @@ The phone app UI is not wired to this yet.
 ### Remove a phone
 - `gg phones` lists paired phones with their id, name and whether they are online.
 - `gg phone-remove --id p1a2b3c4d` unpairs one (for example a lost phone). Its connection closes at once and its token stops working.
-- The agent log names the phone behind every change ("Phone p1a2b3c4d sent update-child").
+- The GuardianGate log names the phone behind every change ("Phone p1a2b3c4d sent update-child").
 
 ## Protection checks
 Run `gg check` after installing. Every line should start with `OK`.
@@ -39,12 +39,12 @@ Run `gg check` after installing. Every line should start with `OK`.
 - **Safe Mode.** On the sign-in screen, hold Shift and click Restart, then Troubleshoot, Advanced options, Startup Settings, Restart, 4 (Safe Mode). Sign in as the child: the time limit still applies. (Network commands from the phone do not work in plain Safe Mode; choose 5 to test with networking.)
 - **Time zone.** Sign the child out and back in (the change applies from the next sign-in). In Settings, Time & language, the child can no longer change the time zone. If it changes anyway, the log shows `TAMPER CHECK: time zone changed`.
 - **Locked PC.** Sign in as the child, press Win+L and wait a few minutes. `gg status` shows no extra minutes. `gg sessions` shows `locked` and `counts: no` while it is locked.
-- **Damaged settings.** If `settings.json` is ever damaged, the agent uses `settings.json.bak`, or the last rules it loaded, so the rules keep applying.
+- **Damaged settings.** If `settings.json` is ever damaged, GuardianGate uses `settings.json.bak`, or the last rules it loaded, so the rules keep applying.
 
 `uninstall.ps1` gives Windows back its defaults (no Safe Mode entry, the time zone can be changed again).
 
 ## Updating an existing test PC
-Update the agent first, then deploy the relay (`cd relay; npx wrangler deploy`). The new relay tells the agent which phone sent each message, and older agents do not understand that. Phones paired before this version keep working and show up as "Phone" in `gg phones`.
+Install the new version on the PC and deploy the relay (`cd relay; npx wrangler deploy`) together: the new relay and the new PC version only work with each other. A PC that was connected to the relay before this version needs `gg relay-setup --force` and a new phone pairing. Phones paired before this version keep working and show up as "Phone" in `gg phones`.
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 

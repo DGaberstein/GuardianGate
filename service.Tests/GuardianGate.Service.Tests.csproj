@@ -11,6 +11,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\agent\GuardianGate.Agent.csproj" />
+    <ProjectReference Include="..\service\GuardianGate.Service.csproj" />
   </ItemGroup>
 </Project>

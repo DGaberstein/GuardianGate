@@ -1,6 +1,6 @@
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
-const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|agent|phone)$/;
+const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|pc|phone)$/;
 
 function randomHex(bytes) {
   const a = new Uint8Array(bytes);
@@ -42,7 +42,7 @@ export class FamilyRoom {
     if (step === "join") return this.join(request);
     if (step === "phones") return this.phones(request);
     if (step === "revoke") return this.revoke(request);
-    if (step === "agent" || step === "phone") return this.connect(request, step);
+    if (step === "pc" || step === "phone") return this.connect(request, step);
     return json({ error: "not found" }, 404);
   }
 
@@ -58,25 +58,25 @@ export class FamilyRoom {
     return tokens;
   }
 
-  async isAgent(request, tokens) {
-    return !!tokens && (await sha256Hex(bearer(request))) === tokens.agent;
+  async isPc(request, tokens) {
+    return !!tokens && (await sha256Hex(bearer(request))) === tokens.pc;
   }
 
-  // Agent calls this once, on first setup. Returns the agent token and a pairing code for the first phone.
+  // The PC calls this once, on first setup. Returns the PC token and a pairing code for the first phone.
   async create(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     if (await this.state.storage.get("tokens")) return json({ error: "family already exists" }, 409);
-    const agentToken = randomHex(32);
-    await this.state.storage.put("tokens", { agent: await sha256Hex(agentToken), phones: [] });
+    const pcToken = randomHex(32);
+    await this.state.storage.put("tokens", { pc: await sha256Hex(pcToken), phones: [] });
     const pairCode = await this.newPairing();
-    return json({ agentToken, pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
+    return json({ pcToken, pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
 
-  // An authorized agent asks for a new pairing code, for example to add a second parent's phone.
+  // The authorized PC asks for a new pairing code, for example to add a second parent's phone.
   async invite(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     const tokens = await this.loadTokens();
-    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
+    if (!(await this.isPc(request, tokens))) return json({ error: "unauthorized" }, 401);
     const pairCode = await this.newPairing();
     return json({ pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
@@ -105,21 +105,21 @@ export class FamilyRoom {
     return json({ phoneToken, phoneId });
   }
 
-  // Agent only: the paired phones, without their tokens.
+  // PC only: the paired phones, without their tokens.
   async phones(request) {
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     const tokens = await this.loadTokens();
-    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
+    if (!(await this.isPc(request, tokens))) return json({ error: "unauthorized" }, 401);
     return json({
       phones: tokens.phones.map((p) => ({ id: p.id, name: p.name, addedAt: p.addedAt, online: this.state.getWebSockets(p.id).length > 0 })),
     });
   }
 
-  // Agent only: unpair a phone. Its token stops working and any open connection is closed at once.
+  // PC only: unpair a phone. Its token stops working and any open connection is closed at once.
   async revoke(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     const tokens = await this.loadTokens();
-    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
+    if (!(await this.isPc(request, tokens))) return json({ error: "unauthorized" }, 401);
     const body = await request.json().catch(() => null);
     const phoneId = body && typeof body.phoneId === "string" ? body.phoneId : "";
     if (!tokens.phones.some((p) => p.id === phoneId)) return json({ error: "no such phone" }, 404);
@@ -145,28 +145,28 @@ export class FamilyRoom {
     if (!tokens) return json({ error: "unauthorized" }, 401);
     const hash = await sha256Hex(bearer(request));
     const phone = role === "phone" ? tokens.phones.find((p) => p.hash === hash) : null;
-    const allowed = role === "agent" ? hash === tokens.agent : !!phone;
+    const allowed = role === "pc" ? hash === tokens.pc : !!phone;
     if (!allowed) return json({ error: "unauthorized" }, 401);
-    if (role === "agent") {
-      // Only one agent connection at a time: a new one replaces the old one.
-      for (const old of this.state.getWebSockets("agent")) old.close(4000, "replaced");
+    if (role === "pc") {
+      // Only one PC connection at a time: a new one replaces the old one.
+      for (const old of this.state.getWebSockets("pc")) old.close(4000, "replaced");
     }
     const [client, server] = Object.values(new WebSocketPair());
-    this.state.acceptWebSocket(server, role === "agent" ? ["agent"] : ["phone", phone.id]);
+    this.state.acceptWebSocket(server, role === "pc" ? ["pc"] : ["phone", phone.id]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // Relay opaque messages: agent to phones, phones to agent. The Worker never reads the content.
-  // Phone messages are wrapped as {"from":"<phone id>","msg":"<original text>"} so the agent can log who sent what.
+  // Relay opaque messages: PC to phones, phones to PC. The Worker never reads the content.
+  // Phone messages are wrapped as {"from":"<phone id>","msg":"<original text>"} so the PC can log who sent what.
   async webSocketMessage(ws, message) {
     const [role, phoneId] = this.state.getTags(ws);
-    if (role === "agent") {
+    if (role === "pc") {
       for (const peer of this.state.getWebSockets("phone")) peer.send(message);
       return;
     }
     if (typeof message !== "string") return; // the protocol is JSON text only
     const wrapped = JSON.stringify({ from: phoneId, msg: message });
-    for (const peer of this.state.getWebSockets("agent")) peer.send(wrapped);
+    for (const peer of this.state.getWebSockets("pc")) peer.send(wrapped);
   }
 
   async webSocketClose(ws, code, reason) {

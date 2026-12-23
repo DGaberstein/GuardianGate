@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 // Per child: sites to block, or "only these sites", plus safe search and no private windows.
 public record WebFilterSettings(

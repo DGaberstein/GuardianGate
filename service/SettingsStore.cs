@@ -3,7 +3,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 
-namespace GuardianGate.Agent;
+namespace GuardianGate.Service;
 
 public record ChildLink(
     string ChildId,
@@ -18,7 +18,7 @@ public record ChildLink(
     DateOnly? ExtraDate = null,
     WebFilterSettings? Web = null);
 
-public record AgentSettings(List<ChildLink> Links);
+public record FamilySettings(List<ChildLink> Links);
 
 // Shared by the settings and usage files. Only SYSTEM and Administrators may touch the folder.
 public static class ProtectedFolder
@@ -97,22 +97,22 @@ public class SettingsStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "settings.json");
     private readonly object _gate = new();
-    private AgentSettings? _lastGood;
+    private FamilySettings? _lastGood;
 
     // Fails closed: if the file and its backup are both unreadable, the last settings that loaded keep applying.
-    public AgentSettings Load()
+    public FamilySettings Load()
     {
         lock (_gate)
         {
             if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak"))
-                return _lastGood = new AgentSettings(new List<ChildLink>());
-            var loaded = AtomicFile.ReadJson<AgentSettings>(FilePath);
+                return _lastGood = new FamilySettings(new List<ChildLink>());
+            var loaded = AtomicFile.ReadJson<FamilySettings>(FilePath);
             if (loaded?.Links != null) return _lastGood = loaded;
             return _lastGood ?? throw new InvalidDataException("settings.json and settings.json.bak are both unreadable");
         }
     }
 
-    public void Save(AgentSettings settings)
+    public void Save(FamilySettings settings)
     {
         lock (_gate)
         {
@@ -123,7 +123,7 @@ public class SettingsStore
     }
 
     // Read, change and save as one step, so two phone commands at once cannot overwrite each other.
-    public AgentSettings Update(Func<AgentSettings, AgentSettings> change)
+    public FamilySettings Update(Func<FamilySettings, FamilySettings> change)
     {
         lock (_gate)
         {

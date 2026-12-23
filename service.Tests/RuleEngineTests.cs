@@ -1,4 +1,4 @@
-using GuardianGate.Agent;
+using GuardianGate.Service;
 using Xunit;
 
 public class RuleEngineTests

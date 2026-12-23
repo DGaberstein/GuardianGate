@@ -6,7 +6,7 @@ if (-not ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal
     Write-Error 'Please run this in an administrator PowerShell.'
 }
 $dest = Join-Path $env:ProgramFiles 'GuardianGate'
-$exe  = Join-Path $dest 'GuardianGate.Agent.exe'
+$exe  = Join-Path $dest 'GuardianGate.exe'
 if (Get-Service GuardianGate -ErrorAction SilentlyContinue) {
     Stop-Service GuardianGate -Force -ErrorAction SilentlyContinue
     sc.exe delete GuardianGate | Out-Null
