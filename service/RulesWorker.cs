@@ -1,22 +1,34 @@
+using System.Diagnostics;
+
 namespace GuardianGate.Service;
 
-// The service loop. Every 30 seconds it counts active time for linked child accounts and
-// disconnects the session when the rules say time is up. Settings are re-read each tick,
-// so a change saved by the parent takes effect within half a minute.
+// The service loop. Every 5 seconds it counts active time for linked child accounts, keeps the small
+// GuardianGate window running in each child's session, and enforces the rules. When time is up the window
+// shows the "time is up" screen, where a parent can unlock with their password. If no parent comes within
+// a few minutes, or the screen is closed or pushed aside, the child is signed out to the sign-in screen.
 public class RulesWorker : BackgroundService
 {
-    private const int TickSeconds = 30;
+    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan AccountRefresh = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RelaunchPause = TimeSpan.FromSeconds(20);
+    public const string ChildWindowArgument = "--child-window";
+
     private readonly ILogger<RulesWorker> _log;
     private readonly AccountService _accounts;
     private readonly SettingsStore _settings;
-    private readonly UsageStore _usage = new();
+    private readonly UsageStore _usage;
+    private readonly ChildSessions _children;
     private readonly Dictionary<string, string> _appliedWeb = new();
     private readonly HashSet<string> _adminWarned = new();
+    private readonly HashSet<int> _launchFailedLogged = new();
+    private List<WinAccount> _accountCache = new();
+    private DateTime _accountsLoaded = DateTime.MinValue;
     private string? _timeZone;
+    private readonly Stopwatch _sinceLastTick = new();
 
-    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings)
+    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children)
     {
-        _log = log; _accounts = accounts; _settings = settings;
+        _log = log; _accounts = accounts; _settings = settings; _usage = usage; _children = children;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -29,28 +41,45 @@ public class RulesWorker : BackgroundService
         }
         catch (Exception ex) { _log.LogError(ex, "Could not apply Safe Mode protection or the time zone lock"); }
 
-        while (!stop.IsCancellationRequested)
+        _sinceLastTick.Start();
+        try
         {
-            try { Tick(DateTime.Now); }
-            catch (Exception ex) { _log.LogError(ex, "Tick failed, will try again"); }
-            await Task.Delay(TimeSpan.FromSeconds(TickSeconds), stop);
+            while (!stop.IsCancellationRequested)
+            {
+                try { RunTick(); }
+                catch (Exception ex) { _log.LogError(ex, "Tick failed, will try again"); }
+                await Task.Delay(Tick, stop);
+            }
         }
+        finally { try { _usage.Flush(); } catch { } }
     }
 
-    private void Tick(DateTime now)
+    private void RunTick()
     {
+        // Real time since the last tick, so a slow tick does not lose time. A long gap (sleep, hibernate) is not counted.
+        var elapsed = (int)Math.Round(_sinceLastTick.Elapsed.TotalSeconds);
+        _sinceLastTick.Restart();
+        elapsed = Math.Clamp(elapsed, 0, 15);
+
         // The time zone should not change now that standard users lack the right. If it does, log it.
         TimeZoneInfo.ClearCachedData();
         var zone = TimeZoneInfo.Local.Id;
         if (_timeZone != null && _timeZone != zone)
             _log.LogWarning("TAMPER CHECK: time zone changed from {Old} to {New}", _timeZone, zone);
         _timeZone = zone;
-        now = DateTime.Now;
+        var now = DateTime.Now;
 
         var settings = _settings.Load();
         var day = DateOnly.FromDateTime(now);
-        var accounts = _accounts.ListAccounts();
+        if (DateTime.UtcNow - _accountsLoaded > AccountRefresh || settings.Links.Any(l => _accountCache.All(a => a.Sid != l.Sid)))
+        {
+            _accountCache = _accounts.ListAccounts();
+            _accountsLoaded = DateTime.UtcNow;
+        }
         var sessions = SessionApi.List();
+
+        // Forget sessions that no longer exist.
+        foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);
 
         // An unlinked child gets their browser rules removed.
         foreach (var sid in _appliedWeb.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
@@ -58,7 +87,7 @@ public class RulesWorker : BackgroundService
 
         foreach (var link in settings.Links)
         {
-            var acct = accounts.FirstOrDefault(a => a.Sid == link.Sid);
+            var acct = _accountCache.FirstOrDefault(a => a.Sid == link.Sid);
             if (acct == null) { _log.LogWarning("Linked account for {Child} no longer exists", link.ChildName); continue; }
             // Warn once per service run, not every tick.
             if (acct.IsAdministrator && _adminWarned.Add(link.Sid))
@@ -75,16 +104,52 @@ public class RulesWorker : BackgroundService
             }
 
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
-            {
-                var used = _usage.Get(link.Sid, day);
-                if (RuleEngine.CountsAsUse(session)) used = _usage.Add(link.Sid, day, TickSeconds);
+                Enforce(link, session, day, now, elapsed);
+        }
+    }
 
-                var verdict = RuleEngine.Evaluate(link, used, now);
-                if (verdict == Verdict.Allowed) continue;
+    private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed)
+    {
+        var used = _usage.Get(link.Sid, day);
+        // Time only counts while the PC is allowed: the minutes on the "time is up" screen are not use.
+        if (RuleEngine.CountsAsUse(session) && RuleEngine.Evaluate(link, used, now) == Verdict.Allowed)
+            used = _usage.Add(link.Sid, day, elapsed);
 
-                _log.LogInformation("Ending session {Id} for {Child}: {Verdict}", session.Id, link.ChildName, verdict);
-                SessionApi.Disconnect(session.Id);
-            }
+        if (!session.Active)
+        {
+            _children.Unblocked(session.Id); // signed out to the sign-in screen: a fresh wait when they come back
+            return;
+        }
+        if (!session.Locked) EnsureChildWindow(session, link);
+
+        var verdict = RuleEngine.Evaluate(link, used, now);
+        if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
+        if (_children.KeepWhileBlocked(session.Id, link.Sid, now)) return;
+
+        _log.LogInformation("Ending session {Id} for {Child}: {Verdict}", session.Id, link.ChildName, verdict);
+        SessionApi.Disconnect(session.Id);
+        _children.Unblocked(session.Id);
+    }
+
+    // Starts the window in the child's session when it is not running (first sign-in, or it was closed).
+    private void EnsureChildWindow(UserSession session, ChildLink link)
+    {
+        var now = DateTime.Now;
+        if (_children.HelperAlive(session.Id, link.Sid, now)) return;
+        if (_children.LastLaunch.TryGetValue(session.Id, out var last) && now - last < RelaunchPause) return;
+        _children.LastLaunch[session.Id] = now;
+        var exe = Environment.ProcessPath;
+        if (exe == null) return;
+        try
+        {
+            SessionLauncher.Start(session.Id, exe, ChildWindowArgument);
+            _launchFailedLogged.Remove(session.Id);
+        }
+        catch (Exception ex)
+        {
+            // Not running as a service (for example a test run): there is no user token to start with.
+            if (_launchFailedLogged.Add(session.Id))
+                _log.LogWarning("Could not start the child window for {Child}: {Msg}", link.ChildName, ex.Message);
         }
     }
 }

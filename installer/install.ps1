@@ -13,6 +13,8 @@ $exe  = Join-Path $dest 'GuardianGate.exe'
 
 if (Get-Service GuardianGate -ErrorAction SilentlyContinue) {
     Stop-Service GuardianGate -Force -ErrorAction SilentlyContinue
+    # The small window in each child's session runs from the same program file; close it too.
+    Get-Process -Name GuardianGate -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     sc.exe delete GuardianGate | Out-Null
     Start-Sleep -Seconds 2
 }

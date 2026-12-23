@@ -176,7 +176,10 @@ public class SettingsStore
 public class UsageStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "usage.json");
-    private Dictionary<string, int> _seconds;
+    private static readonly TimeSpan WriteEvery = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<string, int> _seconds;
+    private readonly object _gate = new();
+    private DateTime _lastWrite = DateTime.MinValue;
 
     public UsageStore()
     {
@@ -185,17 +188,29 @@ public class UsageStore
 
     private static string Key(string sid, DateOnly day) => $"{sid}|{day:yyyy-MM-dd}";
 
-    public int Get(string sid, DateOnly day) => _seconds.GetValueOrDefault(Key(sid, day));
+    public int Get(string sid, DateOnly day) { lock (_gate) return _seconds.GetValueOrDefault(Key(sid, day)); }
 
+    // The service counts every few seconds; the file is written at most every 30 seconds (and on Flush).
     public int Add(string sid, DateOnly day, int seconds)
     {
-        var key = Key(sid, day);
-        _seconds[key] = _seconds.GetValueOrDefault(key) + seconds;
-        var cutoff = day.AddDays(-14);
-        foreach (var old in _seconds.Keys.Where(k => !DateOnly.TryParseExact(k[(k.IndexOf('|') + 1)..], "yyyy-MM-dd", out var d) || d < cutoff).ToList())
-            _seconds.Remove(old);
+        lock (_gate)
+        {
+            var key = Key(sid, day);
+            _seconds[key] = _seconds.GetValueOrDefault(key) + seconds;
+            var cutoff = day.AddDays(-14);
+            foreach (var old in _seconds.Keys.Where(k => !DateOnly.TryParseExact(k[(k.IndexOf('|') + 1)..], "yyyy-MM-dd", out var d) || d < cutoff).ToList())
+                _seconds.Remove(old);
+            if (DateTime.UtcNow - _lastWrite >= WriteEvery) WriteFile();
+            return _seconds[key];
+        }
+    }
+
+    public void Flush() { lock (_gate) WriteFile(); }
+
+    private void WriteFile()
+    {
         ProtectedFolder.Ensure();
         AtomicFile.Write(FilePath, JsonSerializer.Serialize(_seconds));
-        return _seconds[key];
+        _lastWrite = DateTime.UtcNow;
     }
 }

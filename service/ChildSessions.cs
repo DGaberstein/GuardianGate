@@ -1,0 +1,203 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+
+namespace GuardianGate.Service;
+
+// What the service knows about the small GuardianGate window in each child's Windows session.
+// The window shows time left, warnings, and the full-screen "time is up" screen with the parent unlock.
+// The window is a convenience: the service still decides, and signs the child out when the window
+// is closed, killed, or pushed to the back while the PC should be blocked.
+public class ChildSessions
+{
+    // How long the "time is up" screen may stay up, waiting for a parent, before the child is signed out.
+    public static readonly TimeSpan ParentWait = TimeSpan.FromMinutes(3);
+    // Time the window gets to appear after the PC becomes blocked.
+    public static readonly TimeSpan StartupGrace = TimeSpan.FromSeconds(15);
+    // The window reports every 2 seconds. Silence longer than this means it was closed or killed.
+    public static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(12);
+    // The blocking screen must be in front. Being behind another window for longer than this signs the child out.
+    public static readonly TimeSpan ForegroundTolerance = TimeSpan.FromSeconds(8);
+
+    public record Helper(string Sid, DateTime LastSeen, bool OverlayShown, DateTime ForegroundOkAt);
+
+    public ConcurrentDictionary<int, Helper> Helpers { get; } = new();
+    public ConcurrentDictionary<int, DateTime> BlockedSince { get; } = new();
+    public ConcurrentDictionary<int, DateTime> LastLaunch { get; } = new();
+
+    public void Report(int sessionId, string sid, bool overlayShown, bool overlayInFront, DateTime now)
+    {
+        var okAt = Helpers.TryGetValue(sessionId, out var old) && old.Sid == sid ? old.ForegroundOkAt : DateTime.MinValue;
+        if (overlayShown && overlayInFront) okAt = now;
+        if (!overlayShown) okAt = now; // nothing to keep in front
+        Helpers[sessionId] = new Helper(sid, now, overlayShown, okAt);
+    }
+
+    public bool HelperAlive(int sessionId, string sid, DateTime now) =>
+        Helpers.TryGetValue(sessionId, out var h) && h.Sid == sid && now - h.LastSeen <= HelperTimeout;
+
+    // Called while the rules say "blocked". True means: keep the session, the blocking screen is up and a parent may come.
+    public bool KeepWhileBlocked(int sessionId, string sid, DateTime now)
+    {
+        var since = BlockedSince.GetOrAdd(sessionId, now);
+        var waited = now - since;
+        if (waited > ParentWait) return false;
+        if (waited <= StartupGrace) return true;
+        if (!Helpers.TryGetValue(sessionId, out var h) || h.Sid != sid) return false;
+        if (now - h.LastSeen > HelperTimeout) return false;
+        if (!h.OverlayShown) return false;
+        return now - h.ForegroundOkAt <= ForegroundTolerance;
+    }
+
+    public int? SecondsUntilSignOut(int sessionId, DateTime now) =>
+        BlockedSince.TryGetValue(sessionId, out var since) ? Math.Max(0, (int)(ParentWait - (now - since)).TotalSeconds) : null;
+
+    public void Unblocked(int sessionId) => BlockedSince.TryRemove(sessionId, out _);
+}
+
+// Checks a Windows user name and password. Returns the account's SID, or null when they do not match.
+public interface IPasswordCheck
+{
+    string? Check(string user, string password);
+}
+
+// Requests from the child window. Each request carries the caller's real Windows account (taken from the
+// pipe, not from the message), so a child can only ever see and change their own rules.
+public class ChildRequests
+{
+    public const int MaxFailures = 5;
+    public static readonly TimeSpan TokenLife = TimeSpan.FromMinutes(2);
+
+    private readonly SettingsStore _store;
+    private readonly Func<string, DateOnly, int> _usedSeconds;
+    private readonly Func<List<WinAccount>> _accounts;
+    private readonly IPasswordCheck _passwords;
+    private readonly ChildSessions _sessions;
+    private readonly Func<DateTime> _now;
+    private readonly Action<string> _audit;
+
+    private record Failures(int Count, DateTime BlockedUntil);
+    private record ParentToken(int SessionId, string ParentName, DateTime Expires);
+    private readonly ConcurrentDictionary<string, Failures> _failures = new();
+    private readonly ConcurrentDictionary<string, ParentToken> _tokens = new();
+
+    public ChildRequests(SettingsStore store, Func<string, DateOnly, int> usedSeconds, Func<List<WinAccount>> accounts,
+        IPasswordCheck passwords, ChildSessions sessions, Func<DateTime>? now = null, Action<string>? audit = null)
+    {
+        _store = store; _usedSeconds = usedSeconds; _accounts = accounts; _passwords = passwords; _sessions = sessions;
+        _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { });
+    }
+
+    public JsonObject Handle(string callerSid, int sessionId, JsonObject msg)
+    {
+        var type = msg["type"]?.GetValue<string>();
+        try
+        {
+            return type switch
+            {
+                "status" => Status(callerSid, sessionId, msg),
+                "parent-login" => Login(callerSid, sessionId, msg),
+                "parent-action" => Action(callerSid, sessionId, msg),
+                _ => Error("unknown type"),
+            };
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            return Error("invalid value");
+        }
+    }
+
+    private static JsonObject Error(string e) => new() { ["type"] = "error", ["error"] = e };
+
+    private ChildLink? LinkOf(string sid) => _store.Load().Links.FirstOrDefault(l => l.Sid == sid);
+
+    private JsonObject Status(string sid, int sessionId, JsonObject msg)
+    {
+        var now = _now();
+        _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now);
+        var link = LinkOf(sid);
+        if (link == null) return new JsonObject { ["type"] = "status", ["linked"] = false };
+
+        var day = DateOnly.FromDateTime(now);
+        var used = _usedSeconds(sid, day);
+        var verdict = RuleEngine.Evaluate(link, used, now);
+        var rule = RuleEngine.RuleFor(link, day);
+        var night = RuleEngine.NightNow(link, now);
+        var later = RuleEngine.MinutesUntilBedtime(link, now);
+        return new JsonObject
+        {
+            ["type"] = "status", ["linked"] = true, ["name"] = link.ChildName, ["verdict"] = verdict.ToString(),
+            ["minutesLeft"] = RuleEngine.MinutesLeft(link, used, now),
+            ["usedMinutes"] = used / 60, ["limitMinutes"] = RuleEngine.LimitMinutes(link, day),
+            ["bedtimeAt"] = rule.BedtimeOn && later != null ? rule.Start.ToString("HH:mm") : null,
+            ["freeAt"] = night is DateOnly n ? RuleEngine.RuleFor(link, n).End.ToString("HH:mm") : null,
+            ["secondsUntilSignOut"] = verdict == Verdict.Allowed ? null : _sessions.SecondsUntilSignOut(sessionId, now),
+            ["parents"] = new JsonArray(_accounts().Where(a => a.IsAdministrator).Select(a => (JsonNode)a.Name).ToArray()),
+        };
+    }
+
+    private JsonObject Login(string callerSid, int sessionId, JsonObject msg)
+    {
+        var now = _now();
+        if (_failures.TryGetValue(callerSid, out var f) && f.BlockedUntil > now)
+            return new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wait", ["waitSeconds"] = (int)Math.Ceiling((f.BlockedUntil - now).TotalSeconds) };
+
+        var user = (msg["user"]?.GetValue<string>() ?? "").Trim();
+        var password = msg["password"]?.GetValue<string>() ?? "";
+        if (user.Length is 0 or > 256 || password.Length is 0 or > 256) return Fail(callerSid, now, user);
+
+        var sid = _passwords.Check(user, password);
+        var parent = sid == null ? null : _accounts().FirstOrDefault(a => a.Sid == sid && a.IsAdministrator);
+        if (parent == null) return Fail(callerSid, now, user);
+
+        _failures.TryRemove(callerSid, out _);
+        foreach (var old in _tokens.Where(t => t.Value.Expires < now).Select(t => t.Key).ToList()) _tokens.TryRemove(old, out _);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        _tokens[token] = new ParentToken(sessionId, parent.Name, now + TokenLife);
+        _audit($"Parent {parent.Name} signed in on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid}");
+        return new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = token, ["parent"] = parent.Name };
+    }
+
+    // 5 wrong tries: wait 1 minute. Every further wrong try doubles the wait, up to 30 minutes.
+    private JsonObject Fail(string callerSid, DateTime now, string user)
+    {
+        var count = (_failures.TryGetValue(callerSid, out var f) ? f.Count : 0) + 1;
+        var until = count >= MaxFailures ? now + TimeSpan.FromMinutes(Math.Min(30, Math.Pow(2, count - MaxFailures))) : DateTime.MinValue;
+        _failures[callerSid] = new Failures(count, until);
+        _audit($"Wrong parent password on the child screen (account typed: {user}, try {count})");
+        var reply = new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wrong" };
+        if (until > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds); }
+        return reply;
+    }
+
+    private JsonObject Action(string callerSid, int sessionId, JsonObject msg)
+    {
+        var now = _now();
+        var token = msg["token"]?.GetValue<string>() ?? "";
+        if (!_tokens.TryGetValue(token, out var t) || t.Expires < now || t.SessionId != sessionId)
+            return new JsonObject { ["type"] = "action", ["ok"] = false, ["error"] = "signed out" };
+
+        var action = msg["action"]?.GetValue<string>();
+        var minutes = Math.Clamp(msg["minutes"]?.GetValue<int>() ?? 0, 0, 240);
+        var today = DateOnly.FromDateTime(now);
+        var found = false;
+        _store.Update(s => s with { Links = s.Links.Select(l =>
+        {
+            if (l.Sid != callerSid) return l;
+            found = true;
+            return action switch
+            {
+                "unlock" => l with { Locked = false },
+                "extra" => l with { ExtraMinutes = (l.ExtraDate == today ? l.ExtraMinutes : 0) + minutes, ExtraDate = today },
+                "skip-bedtime" => l with { BedtimeSkipDate = RuleEngine.TonightDate(l, now) },
+                _ => throw new FormatException("unknown action"),
+            };
+        }).ToList() });
+        if (!found) return new JsonObject { ["type"] = "action", ["ok"] = false, ["error"] = "not linked" };
+
+        _tokens[token] = t with { Expires = now + TokenLife }; // stays signed in for a moment, for a second change
+        _sessions.Unblocked(sessionId);
+        _audit($"Parent {t.ParentName} on the child screen: {action}{(action == "extra" ? $" {minutes} min" : "")}");
+        return new JsonObject { ["type"] = "action", ["ok"] = true };
+    }
+}

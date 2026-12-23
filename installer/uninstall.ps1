@@ -9,6 +9,8 @@ $dest = Join-Path $env:ProgramFiles 'GuardianGate'
 $exe  = Join-Path $dest 'GuardianGate.exe'
 if (Get-Service GuardianGate -ErrorAction SilentlyContinue) {
     Stop-Service GuardianGate -Force -ErrorAction SilentlyContinue
+    # The small window in each child's session runs from the same program file; close it too.
+    Get-Process -Name GuardianGate -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     sc.exe delete GuardianGate | Out-Null
 }
 # Give Windows back its defaults: no Safe Mode entry, standard users may change the time zone again.

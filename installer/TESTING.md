@@ -9,9 +9,25 @@ Use a test PC (or a VM) first. You need two Windows accounts on it: your own **a
    - `gg list-accounts` shows accounts; the child must say `standard`.
    - `gg link --user kid --name "Kid" --limit 2 --bedtime 21:00-07:00` (2 minutes makes testing quick).
    - `gg status`
-5. Sign in as the child and use the PC. After the limit is reached, the session is disconnected (back to the lock screen) within 30 seconds. Signing back in ends it again.
+5. Sign in as the child and use the PC. A shield icon in the tray shows the time left; warnings appear at 10, 5 and 1 minute. When the limit is reached, a full-screen "Your time is up" screen appears (see below). If no parent unlocks it within 3 minutes, the child goes back to the sign-in screen. Signing back in shows the screen again.
 6. `gg lock --user kid` ends the session at once; `gg unlock --user kid` allows it again.
 7. Remove everything: `.\uninstall.ps1 -RemoveData`
+
+## The "time is up" screen and the parent password
+When time is up, at bedtime, or when a parent locked the PC, the child sees a full-screen message on every monitor.
+- **Parent: unlock or more time** asks for a parent account (any administrator on this PC) and its Windows password. Then choose **+15 / +30 / +60 min**, **Unlock** or **No bedtime tonight**.
+- The password is checked by the GuardianGate service, never stored. After 5 wrong tries there is a 1-minute wait, which doubles with each further wrong try (up to 30 minutes).
+- Every parent sign-in and every change is written to the log, with the parent's name.
+- From the tray icon, a parent can also give more time before it runs out (**Parent: more time**).
+- A parent who only uses Windows Hello (PIN or face) still needs the account's real password here. For a Microsoft account, that is the Microsoft account password.
+
+Things to try (the child should **not** get more PC time):
+- Alt+F4 on the screen: nothing happens.
+- Ctrl+Shift+Esc and end the GuardianGate task: within about 15 seconds the child is signed out.
+- Alt+Tab or the Start menu to get to another window: if the screen is not back in front within about 8 seconds, the child is signed out.
+- Wait 3 minutes without a parent: the child is signed out.
+
+Changing settings, uninstalling or stopping the service still needs the administrator account; the child's screen can only unlock, add time or skip bedtime.
 
 ## Weekly plan and exceptions
 - `gg schedule --user kid` shows the plan for every day and the coming exceptions.
@@ -60,4 +76,4 @@ Deploy the relay (`cd relay; npx wrangler deploy`) at the same time as you updat
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
-Not in this version: the phone app UI wired to the relay, on-request screenshot and the "ask for more time" window on the PC.
+Not in this version: the phone app UI wired to the relay, on-request screenshot, and the setup wizard (install still uses `install.ps1` and `gg`).

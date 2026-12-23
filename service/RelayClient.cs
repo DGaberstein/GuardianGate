@@ -122,9 +122,10 @@ public class RelayClient : BackgroundService
     private readonly ILogger<RelayClient> _log;
     private readonly SettingsStore _settings;
     private readonly AccountService _accounts;
+    private readonly UsageStore _usage;
 
-    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts)
-    { _log = log; _settings = settings; _accounts = accounts; }
+    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage)
+    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -154,7 +155,7 @@ public class RelayClient : BackgroundService
         await ws.ConnectAsync(wsUrl, stop);
         _log.LogInformation("Connected to relay");
 
-        var handler = new CommandHandler(_settings, _accounts.ListAccounts, (sid, day) => new UsageStore().Get(sid, day));
+        var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get);
         await Send(ws, handler.State().ToJsonString(), stop);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
