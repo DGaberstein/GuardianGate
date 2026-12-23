@@ -64,3 +64,6 @@ const stranger = new WebSocket(`${wsUrl}/phone`, { headers: { authorization: "Be
 stranger.addEventListener("error", () => check("unknown phone token refused", true));
 stranger.addEventListener("open", () => { check("unknown phone token refused", false); stranger.close(); });
 setTimeout(() => process.exit(0), 4000);
+
+const root = await fetch(base + "/");
+check("root shows the relay is running", root.status === 200 && (await root.json()).status === "running");

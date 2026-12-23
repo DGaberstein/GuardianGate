@@ -176,7 +176,10 @@ export class FamilyRoom {
 
 export default {
   async fetch(request, env) {
-    const match = new URL(request.url).pathname.match(FAMILY_ID);
+    const path = new URL(request.url).pathname;
+    // Opening the relay address in a browser shows that it is up. No family data is shown here.
+    if (path === "/" && request.method === "GET") return json({ service: "GuardianGate relay", status: "running" });
+    const match = path.match(FAMILY_ID);
     if (!match) return json({ error: "not found" }, 404);
     const stub = env.FAMILY.get(env.FAMILY.idFromName(match[1]));
     return stub.fetch(request);
