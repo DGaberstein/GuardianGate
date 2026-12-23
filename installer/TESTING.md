@@ -40,6 +40,8 @@ The child should **not** get more time with any of these:
 ## 4. Settings
 **Children and rules**: the weekly plan, websites and days with other rules for each child; **+ Add a child**, **Remove child**. **Save** applies within a few seconds.
 
+**Activity**: the last 7 days per child: time used against the limit, the apps used most, and events such as "+30 min from a parent" or "tried to get around the notice". Only app names are kept, never window titles or screens, and the child's tray window says that parents can see this.
+
 **Phones**: **Pair a phone** shows a 6-digit code (valid 10 minutes). The phone app is not finished; test with the simulator on any computer with Node:
 ```
 node tools/phone-sim.mjs pair https://guardiangate-relay.dgaberstein.workers.dev <family id> <code> "My phone"
@@ -62,7 +64,7 @@ Run the new `GuardianGate-Setup.exe`. It shows **Update GuardianGate** and keeps
 Deploy the relay (`cd relay`, `npx wrangler deploy`) at the same time as you update the PC: the new relay and the new PC version work only with each other.
 
 ## 7. Uninstall
-Settings, Apps, GuardianGate, Uninstall (or the button on the Protection page). The children's accounts stay. Safe Mode and time zone settings go back to the Windows defaults, and website rules are removed. Untick **Keep the rules and used time** to remove those too.
+Settings, Apps, GuardianGate, Uninstall (or the button on the Protection page). The children's accounts stay. Safe Mode and time zone settings go back to the Windows defaults, and website rules are removed. Untick **Keep the rules and used time** to remove those too; this also deletes the family on the relay, so no paired phone can reach the PC again.
 
 ## Commands for advanced use
 Setup also adds the `gg` command (in a new administrator prompt). Everything in the screens can be done with it as well:
@@ -78,6 +80,7 @@ Setup also adds the `gg` command (in a new administrator prompt). Everything in 
 | `gg extra --user Kai --minutes 30`, `--no-bedtime-tonight` | more time today, or no bedtime tonight |
 | `gg lock --user Kai`, `gg unlock --user Kai` | lock now, unlock |
 | `gg web --user Kai --block tiktok.com --only school.edu --safesearch on --private-windows off` | website rules |
+| `gg report --user Kai --days 7` | time per day and per app, sign-outs and parent actions |
 | `gg relay-setup`, `gg relay-invite`, `gg phones`, `gg phone-remove --id <id>` | phones |
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.

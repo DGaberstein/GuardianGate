@@ -21,6 +21,7 @@
     <!-- Keep Forms and Drawing names out of the service code; the UI file imports them itself. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <InternalsVisibleTo Include="GuardianGate.Service.Tests" />
   </ItemGroup>
 </Project>
 

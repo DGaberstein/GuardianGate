@@ -3,7 +3,8 @@ import { statusPage, pickLanguage, STATUS_PAGE_HEADERS } from "./status-page.js"
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
 const OLDER_PC_KEY = "agent"; // key used before version 2
-const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|pc|phone)$/;
+const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|forget|pc|phone)$/;
+const PROTOCOL = "gg.v1";
 
 function randomHex(bytes) {
   const a = new Uint8Array(bytes);
@@ -31,6 +32,24 @@ function bearer(request) {
   return header.startsWith("Bearer ") ? header.slice(7) : "";
 }
 
+// Browsers cannot set headers on a WebSocket, so the phone app sends its key as a second WebSocket
+// protocol: ["gg.v1", "auth.<token>"]. It stays out of the URL, so it does not end up in logs.
+export function credential(request) {
+  const fromHeader = bearer(request);
+  if (fromHeader) return { token: fromHeader, viaProtocol: false };
+  const offered = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map((p) => p.trim());
+  const auth = offered.find((p) => p.startsWith("auth."));
+  return { token: auth ? auth.slice(5) : "", viaProtocol: !!auth && offered.includes(PROTOCOL) };
+}
+
+// The pairing step is called from the phone app's own web address.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "86400",
+};
+
 export class FamilyRoom {
   constructor(state, env) {
     this.state = state;
@@ -45,6 +64,7 @@ export class FamilyRoom {
     if (step === "join") return this.join(request);
     if (step === "phones") return this.phones(request);
     if (step === "revoke") return this.revoke(request);
+    if (step === "forget") return this.forget(request);
     if (step === "pc" || step === "phone") return this.connect(request, step);
     return json({ error: "not found" }, 404);
   }
@@ -152,7 +172,8 @@ export class FamilyRoom {
     if (request.headers.get("Upgrade") !== "websocket") return json({ error: "expected websocket" }, 426);
     const tokens = await this.loadTokens();
     if (!tokens) return json({ error: "unauthorized" }, 401);
-    const hash = await sha256Hex(bearer(request));
+    const cred = credential(request);
+    const hash = await sha256Hex(cred.token);
     const phone = role === "phone" ? tokens.phones.find((p) => p.hash === hash) : null;
     const allowed = role === "pc" ? hash === tokens.pc : !!phone;
     if (!allowed) return json({ error: "unauthorized" }, 401);
@@ -162,7 +183,37 @@ export class FamilyRoom {
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.state.acceptWebSocket(server, role === "pc" ? ["pc"] : ["phone", phone.id]);
-    return new Response(null, { status: 101, webSocket: client });
+    if (role === "pc") {
+      await this.state.storage.put("pcSeen", Date.now());
+      await this.announce(true);
+    } else {
+      server.send(JSON.stringify(await this.presence()));
+    }
+    const headers = cred.viaProtocol ? { "Sec-WebSocket-Protocol": PROTOCOL } : undefined;
+    return new Response(null, { status: 101, webSocket: client, headers });
+  }
+
+  // Whether the PC is connected, and when it was last seen. Sent to phones; never to the PC.
+  async presence(excluding) {
+    const online = this.state.getWebSockets("pc").some((ws) => ws !== excluding);
+    return { type: "relay", pcOnline: online, pcLastSeen: (await this.state.storage.get("pcSeen")) ?? null };
+  }
+
+  async announce(online, excluding) {
+    const msg = JSON.stringify({ ...(await this.presence(excluding)), pcOnline: online });
+    for (const peer of this.state.getWebSockets("phone")) {
+      try { peer.send(msg); } catch { /* closing */ }
+    }
+  }
+
+  // PC only: delete the family (used when GuardianGate is uninstalled with its data). Every phone is unpaired.
+  async forget(request) {
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+    const tokens = await this.loadTokens();
+    if (!(await this.isPc(request, tokens))) return json({ error: "unauthorized" }, 401);
+    for (const ws of this.state.getWebSockets()) ws.close(4002, "family removed");
+    await this.state.storage.deleteAll();
+    return json({ removed: true });
   }
 
   // Relay opaque messages: PC to phones, phones to PC. The Worker never reads the content.
@@ -174,12 +225,28 @@ export class FamilyRoom {
       return;
     }
     if (typeof message !== "string") return; // the protocol is JSON text only
+    const pcs = this.state.getWebSockets("pc");
+    if (pcs.length === 0) { ws.send(JSON.stringify(await this.presence())); return; } // tell the phone the PC is away
     const wrapped = JSON.stringify({ from: phoneId, msg: message });
-    for (const peer of this.state.getWebSockets("pc")) peer.send(wrapped);
+    for (const peer of pcs) peer.send(wrapped);
   }
 
   async webSocketClose(ws, code, reason) {
-    ws.close(code, reason);
+    try { ws.close(code, reason); } catch { /* already closed */ }
+    await this.closed(ws);
+  }
+
+  async webSocketError(ws) {
+    await this.closed(ws);
+  }
+
+  async closed(ws) {
+    const [role] = this.state.getTags(ws);
+    if (role !== "pc") return;
+    if (this.state.getWebSockets("pc").some((other) => other !== ws)) return; // replaced by a new connection
+    if (!(await this.state.storage.get("tokens"))) return; // family was just removed
+    await this.state.storage.put("pcSeen", Date.now());
+    await this.announce(false, ws);
   }
 }
 
@@ -194,7 +261,12 @@ export default {
     }
     const match = path.match(FAMILY_ID);
     if (!match) return json({ error: "not found" }, 404);
+    if (match[2] === "join" && request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const stub = env.FAMILY.get(env.FAMILY.idFromName(match[1]));
-    return stub.fetch(request);
+    const response = await stub.fetch(request);
+    if (match[2] !== "join") return response;
+    const withCors = new Response(response.body, response);
+    for (const [k, v] of Object.entries(CORS)) withCors.headers.set(k, v);
+    return withCors;
   },
 };

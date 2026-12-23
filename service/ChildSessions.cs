@@ -19,18 +19,18 @@ public class ChildSessions
     // The blocking screen must be in front. Being behind another window for longer than this signs the child out.
     public static readonly TimeSpan ForegroundTolerance = TimeSpan.FromSeconds(8);
 
-    public record Helper(string Sid, DateTime LastSeen, bool OverlayShown, DateTime ForegroundOkAt);
+    public record Helper(string Sid, DateTime LastSeen, bool OverlayShown, DateTime ForegroundOkAt, string? App = null);
 
     public ConcurrentDictionary<int, Helper> Helpers { get; } = new();
     public ConcurrentDictionary<int, DateTime> BlockedSince { get; } = new();
     public ConcurrentDictionary<int, DateTime> LastLaunch { get; } = new();
 
-    public void Report(int sessionId, string sid, bool overlayShown, bool overlayInFront, DateTime now)
+    public void Report(int sessionId, string sid, bool overlayShown, bool overlayInFront, DateTime now, string? app = null)
     {
         var okAt = Helpers.TryGetValue(sessionId, out var old) && old.Sid == sid ? old.ForegroundOkAt : DateTime.MinValue;
         if (overlayShown && overlayInFront) okAt = now;
         if (!overlayShown) okAt = now; // nothing to keep in front
-        Helpers[sessionId] = new Helper(sid, now, overlayShown, okAt);
+        Helpers[sessionId] = new Helper(sid, now, overlayShown, okAt, app);
     }
 
     public bool HelperAlive(int sessionId, string sid, DateTime now) =>
@@ -47,6 +47,17 @@ public class ChildSessions
         if (now - h.LastSeen > HelperTimeout) return false;
         if (!h.OverlayShown) return false;
         return now - h.ForegroundOkAt <= ForegroundTolerance;
+    }
+
+    // The app in front in that session, as the child window last reported it (null when unknown).
+    public string? CurrentApp(int sessionId, string sid, DateTime now) =>
+        HelperAlive(sessionId, sid, now) ? Helpers[sessionId].App : null;
+
+    // Why a blocked session is being signed out: the parent wait ended, or the screen was got around.
+    public string SignOutReason(int sessionId, string sid, DateTime now)
+    {
+        var since = BlockedSince.TryGetValue(sessionId, out var s) ? s : now;
+        return now - since > ParentWait ? ActivityEvents.TimeUp : ActivityEvents.ScreenClosed;
     }
 
     public int? SecondsUntilSignOut(int sessionId, DateTime now) =>
@@ -75,6 +86,7 @@ public class ChildRequests
     private readonly ChildSessions _sessions;
     private readonly Func<DateTime> _now;
     private readonly Action<string> _audit;
+    private readonly Action<string, string, int> _record; // sid, event, count
 
     private record Failures(int Count, DateTime BlockedUntil);
     private record ParentToken(int SessionId, string ParentName, DateTime Expires);
@@ -82,10 +94,11 @@ public class ChildRequests
     private readonly ConcurrentDictionary<string, ParentToken> _tokens = new();
 
     public ChildRequests(SettingsStore store, Func<string, DateOnly, int> usedSeconds, Func<List<WinAccount>> accounts,
-        IPasswordCheck passwords, ChildSessions sessions, Func<DateTime>? now = null, Action<string>? audit = null)
+        IPasswordCheck passwords, ChildSessions sessions, Func<DateTime>? now = null, Action<string>? audit = null,
+        Action<string, string, int>? record = null)
     {
         _store = store; _usedSeconds = usedSeconds; _accounts = accounts; _passwords = passwords; _sessions = sessions;
-        _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { });
+        _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { }); _record = record ?? ((_, _, _) => { });
     }
 
     public JsonObject Handle(string callerSid, int sessionId, JsonObject msg)
@@ -114,7 +127,8 @@ public class ChildRequests
     private JsonObject Status(string sid, int sessionId, JsonObject msg)
     {
         var now = _now();
-        _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now);
+        _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now,
+            msg["app"]?.GetValue<string>() is string app ? ActivityStore.Clean(app) : null);
         var link = LinkOf(sid);
         if (link == null) return new JsonObject { ["type"] = "status", ["linked"] = false };
 
@@ -164,6 +178,7 @@ public class ChildRequests
         var count = (_failures.TryGetValue(callerSid, out var f) ? f.Count : 0) + 1;
         var until = count >= MaxFailures ? now + TimeSpan.FromMinutes(Math.Min(30, Math.Pow(2, count - MaxFailures))) : DateTime.MinValue;
         _failures[callerSid] = new Failures(count, until);
+        _record(callerSid, ActivityEvents.WrongPassword, 1);
         _audit($"Wrong parent password on the child screen (account typed: {user}, try {count})");
         var reply = new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wrong" };
         if (until > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds); }
@@ -197,6 +212,8 @@ public class ChildRequests
 
         _tokens[token] = t with { Expires = now + TokenLife }; // stays signed in for a moment, for a second change
         _sessions.Unblocked(sessionId);
+        _record(callerSid, action switch { "unlock" => ActivityEvents.ParentUnlock, "extra" => ActivityEvents.ExtraMinutes, _ => ActivityEvents.BedtimeSkipped },
+            action == "extra" ? minutes : 1);
         _audit($"Parent {t.ParentName} on the child screen: {action}{(action == "extra" ? $" {minutes} min" : "")}");
         return new JsonObject { ["type"] = "action", ["ok"] = true };
     }

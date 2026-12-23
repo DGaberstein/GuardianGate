@@ -18,6 +18,7 @@ public class RulesWorker : BackgroundService
     private readonly SettingsStore _settings;
     private readonly UsageStore _usage;
     private readonly ChildSessions _children;
+    private readonly ActivityStore _activity;
     private readonly Dictionary<string, string> _appliedWeb = new();
     private readonly HashSet<string> _adminWarned = new();
     private readonly HashSet<int> _launchFailedLogged = new();
@@ -26,9 +27,9 @@ public class RulesWorker : BackgroundService
     private string? _timeZone;
     private readonly Stopwatch _sinceLastTick = new();
 
-    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children)
+    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity)
     {
-        _log = log; _accounts = accounts; _settings = settings; _usage = usage; _children = children;
+        _log = log; _accounts = accounts; _settings = settings; _usage = usage; _children = children; _activity = activity;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -51,7 +52,7 @@ public class RulesWorker : BackgroundService
                 await Task.Delay(Tick, stop);
             }
         }
-        finally { try { _usage.Flush(); } catch { } }
+        finally { try { _usage.Flush(); } catch { } try { _activity.Flush(); } catch { } }
     }
 
     private void RunTick()
@@ -113,7 +114,10 @@ public class RulesWorker : BackgroundService
         var used = _usage.Get(link.Sid, day);
         // Time only counts while the PC is allowed: the minutes on the "time is up" screen are not use.
         if (RuleEngine.CountsAsUse(session) && RuleEngine.Evaluate(link, used, now) == Verdict.Allowed)
+        {
             used = _usage.Add(link.Sid, day, elapsed);
+            _activity.AddApp(link.Sid, day, _children.CurrentApp(session.Id, link.Sid, now) ?? "Unknown", elapsed);
+        }
 
         if (!session.Active)
         {
@@ -126,7 +130,9 @@ public class RulesWorker : BackgroundService
         if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
         if (_children.KeepWhileBlocked(session.Id, link.Sid, now)) return;
 
-        _log.LogInformation("Ending session {Id} for {Child}: {Verdict}", session.Id, link.ChildName, verdict);
+        var reason = _children.SignOutReason(session.Id, link.Sid, now);
+        _activity.AddEvent(link.Sid, day, reason);
+        _log.LogInformation("Ending session {Id} for {Child}: {Verdict} ({Reason})", session.Id, link.ChildName, verdict, reason);
         SessionApi.Disconnect(session.Id);
         _children.Unblocked(session.Id);
     }

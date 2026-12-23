@@ -10,7 +10,7 @@ const TEXT = {
     facts: [
       ["Pairing", "A phone joins with a 6-digit code from the PC. The code works once, for 10 minutes, with 5 tries."],
       ["Passed on, not kept", "Messages between phone and PC are handed over and not stored."],
-      ["Little to keep", "The relay keeps only scrambled access keys and the names of paired phones."],
+      ["Little to keep", "The relay keeps only scrambled access keys, the names of paired phones and when the PC was last online."],
     ],
     footer: "Nothing to do here. Open GuardianGate on your phone.",
     source: "Source code",
@@ -23,7 +23,7 @@ const TEXT = {
     facts: [
       ["Kopplung", "Ein Handy verbindet sich mit einem 6-stelligen Code vom PC. Der Code gilt einmal, 10 Minuten lang, mit 5 Versuchen."],
       ["Weitergegeben, nicht gespeichert", "Nachrichten zwischen Handy und PC werden weitergereicht und nicht gespeichert."],
-      ["Wenig gespeichert", "Das Relay speichert nur unlesbar gemachte Zugangsschlüssel und die Namen gekoppelter Handys."],
+      ["Wenig gespeichert", "Das Relay speichert nur unlesbar gemachte Zugangsschlüssel, die Namen gekoppelter Handys und wann der PC zuletzt online war."],
     ],
     footer: "Hier gibt es nichts zu tun. Öffne GuardianGate auf deinem Handy.",
     source: "Quellcode",

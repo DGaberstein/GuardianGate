@@ -27,14 +27,17 @@ builder.Services.AddWindowsService(o => o.ServiceName = "GuardianGate");
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<UsageStore>();
+builder.Services.AddSingleton<ActivityStore>();
 builder.Services.AddSingleton<ChildSessions>();
 builder.Services.AddSingleton<IPasswordCheck, WindowsPasswordCheck>();
 builder.Services.AddSingleton(sp =>
 {
     var log = sp.GetRequiredService<ILogger<ChildRequests>>();
     var usage = sp.GetRequiredService<UsageStore>();
+    var activity = sp.GetRequiredService<ActivityStore>();
     return new ChildRequests(sp.GetRequiredService<SettingsStore>(), usage.Get, sp.GetRequiredService<AccountService>().ListAccounts,
-        sp.GetRequiredService<IPasswordCheck>(), sp.GetRequiredService<ChildSessions>(), audit: m => log.LogInformation("{Message}", m));
+        sp.GetRequiredService<IPasswordCheck>(), sp.GetRequiredService<ChildSessions>(), audit: m => log.LogInformation("{Message}", m),
+        record: (sid, kind, count) => activity.AddEvent(sid, DateOnly.FromDateTime(DateTime.Now), kind, count));
 });
 builder.Services.AddHostedService<RulesWorker>();
 builder.Services.AddHostedService<RelayClient>();

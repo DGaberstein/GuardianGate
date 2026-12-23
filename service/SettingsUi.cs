@@ -22,6 +22,7 @@ internal sealed class SettingsForm : ParentWindow
         foreach (var (label, open) in new (string, Action)[]
         {
             (Txt.S("Children and rules", "Kinder und Regeln"), ChildrenPage),
+            (Txt.S("Activity", "Aktivität"), ActivityPage),
             (Txt.S("Phones", "Handys"), PhonesPage),
             (Txt.S("Protection", "Schutz"), ProtectionPage),
         })
@@ -175,6 +176,68 @@ internal sealed class SettingsForm : ParentWindow
         ChildrenPage();
     }
 
+    // ---------- activity ----------
+
+    private void ActivityPage() => ActivityPage(null);
+
+    private void ActivityPage(string? sid)
+    {
+        KeepEditor();
+        _editor = null;
+        var links = _store.Load().Links;
+        var content = new List<Control> { Ui.Heading(Txt.S("Activity", "Aktivität"), 20f) };
+        var close = Ui.Button(Txt.S("Close", "Schließen"));
+        close.Click += (_, _) => Close();
+        if (links.Count == 0)
+        {
+            content.Add(Ui.Text(Txt.S("No child is linked yet.", "Noch kein Kind verknüpft."), 10.5f, Ui.Ink));
+            ShowPage(content.ToArray()); Buttons(close); return;
+        }
+        var link = links.FirstOrDefault(l => l.Sid == sid) ?? links[0];
+        var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Font = Ui.Body(11f) };
+        pick.Items.AddRange(links.Select(l => (object)l.ChildName).ToArray());
+        pick.SelectedIndex = links.IndexOf(link);
+        pick.SelectedIndexChanged += (_, _) => ActivityPage(links[pick.SelectedIndex].Sid);
+        content.Add(pick);
+        content.Add(Ui.Text(Txt.S("The last 7 days. Your child sees in their GuardianGate window that you can see this. Only app names are kept, never window titles or screens.",
+                                  "Die letzten 7 Tage. Dein Kind sieht in seinem GuardianGate-Fenster, dass du das sehen kannst. Gespeichert werden nur App-Namen, nie Fenstertitel oder Bildschirminhalte."), 10f));
+
+        var report = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get).Report(link, 7);
+        var days = Ui.Column(700);
+        foreach (var d in report["days"]!.AsArray().Reverse())
+        {
+            var date = DateOnly.ParseExact(d!["date"]!.GetValue<string>(), "yyyy-MM-dd");
+            var used = d["usedMinutes"]!.GetValue<int>();
+            var limit = d["limitMinutes"]!.GetValue<int>();
+            var apps = d["apps"]!.AsArray().Take(3).Select(a => $"{a!["app"]!.GetValue<string>()} {Txt.Minutes(a["minutes"]!.GetValue<int>())}");
+            var ev = d["events"]!.AsObject();
+            int E(string k) => ev[k]?.GetValue<int>() ?? 0;
+            var notes = new List<string>();
+            if (E(ActivityEvents.ExtraMinutes) > 0) notes.Add(Txt.S($"+{E(ActivityEvents.ExtraMinutes)} min from a parent", $"+{E(ActivityEvents.ExtraMinutes)} Min. von Eltern"));
+            if (E(ActivityEvents.ParentUnlock) > 0) notes.Add(Txt.S("unlocked by a parent", "von Eltern entsperrt"));
+            if (E(ActivityEvents.BedtimeSkipped) > 0) notes.Add(Txt.S("no bedtime", "keine Schlafenszeit"));
+            if (E(ActivityEvents.TimeUp) > 0) notes.Add(Txt.S($"signed out at the end {E(ActivityEvents.TimeUp)}×", $"am Ende abgemeldet {E(ActivityEvents.TimeUp)}×"));
+            if (E(ActivityEvents.ScreenClosed) > 0) notes.Add(Txt.S($"tried to get around the notice {E(ActivityEvents.ScreenClosed)}×", $"Hinweis umgangen {E(ActivityEvents.ScreenClosed)}×"));
+            if (E(ActivityEvents.WrongPassword) > 0) notes.Add(Txt.S($"wrong parent password {E(ActivityEvents.WrongPassword)}×", $"falsches Eltern-Passwort {E(ActivityEvents.WrongPassword)}×"));
+
+            var row = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
+            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 2, 12, 0), Width = 90 });
+            row.Controls.Add(new UsageBar(used, limit) { Margin = new Padding(0, 4, 12, 0) });
+            row.Controls.Add(new Label
+            {
+                Text = $"{Txt.Minutes(used)} / {(limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit))}", AutoSize = true, ForeColor = Ui.Ink, Margin = new Padding(0, 2, 0, 0),
+            });
+            var detail = string.Join(" · ", apps.Concat(notes));
+            var block = Ui.Column(700);
+            block.Controls.Add(row);
+            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Soft, 680));
+            days.Controls.Add(block);
+        }
+        content.Add(Ui.Boxed(days));
+        ShowPage(content.ToArray());
+        Buttons(close);
+    }
+
     // ---------- phones ----------
 
     private async void PhonesPage()
@@ -286,6 +349,24 @@ internal sealed class SettingsForm : ParentWindow
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
+    }
+}
+
+// Time used against the limit, in the app's colours: green while inside, tangerine once over.
+internal sealed class UsageBar : Control
+{
+    private readonly int _used, _limit;
+    public UsageBar(int used, int limit) { _used = used; _limit = limit; Size = new Size(260, 12); DoubleBuffered = true; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        using var back = new SolidBrush(Ui.Paper);
+        using var line = new Pen(Ui.Line);
+        e.Graphics.FillRectangle(back, 0, 0, Width - 1, Height - 1);
+        var share = _limit is <= 0 or >= 1440 ? (_used > 0 ? 0.25 : 0) : Math.Min(1.0, _used / (double)_limit);
+        using var fill = new SolidBrush(_limit > 0 && _limit < 1440 && _used > _limit ? Ui.Tang : Ui.Forest);
+        e.Graphics.FillRectangle(fill, 0, 0, (int)((Width - 1) * share), Height - 1);
+        e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
     }
 }
 

@@ -48,6 +48,15 @@ public static class RelayConfigStore
         return doc.RootElement.GetProperty("pairCode").GetString()!;
     }
 
+    // Deletes this family on the relay: every phone is unpaired and nothing about it stays there.
+    public static async Task ForgetFamilyAsync(RelayConfig c, TimeSpan timeout)
+    {
+        using var http = new HttpClient { Timeout = timeout };
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{c.RelayUrl}/family/{c.FamilyId}/forget");
+        req.Headers.Authorization = new("Bearer", c.PcToken);
+        (await http.SendAsync(req)).EnsureSuccessStatusCode();
+    }
+
     public record PhoneInfo(string Id, string Name, long? AddedAt, bool Online);
 
     public static async Task<List<PhoneInfo>> ListPhonesAsync(RelayConfig c)
@@ -123,9 +132,10 @@ public class RelayClient : BackgroundService
     private readonly SettingsStore _settings;
     private readonly AccountService _accounts;
     private readonly UsageStore _usage;
+    private readonly ActivityStore _activity;
 
-    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage)
-    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; }
+    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity)
+    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -155,7 +165,7 @@ public class RelayClient : BackgroundService
         await ws.ConnectAsync(wsUrl, stop);
         _log.LogInformation("Connected to relay");
 
-        var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get);
+        var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get);
         await Send(ws, handler.State().ToJsonString(), stop);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);

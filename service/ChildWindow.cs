@@ -137,7 +137,11 @@ internal sealed class ChildApp : ApplicationContext
         _busy = true;
         try
         {
-            var reply = await _service.Send(new JsonObject { ["type"] = "status", ["overlay"] = _block.Visible, ["inFront"] = _block.InFront() });
+            var reply = await _service.Send(new JsonObject
+            {
+                ["type"] = "status", ["overlay"] = _block.Visible, ["inFront"] = _block.InFront(),
+                ["app"] = _block.Visible ? null : ForegroundApp.Name(),
+            });
             if (reply == null || reply["type"]?.GetValue<string>() != "status")
             {
                 // The service is gone (uninstalled or stopped for an update). Leave after a minute of silence.
@@ -480,8 +484,8 @@ internal sealed class StatusForm : Form
         column.Controls.AddRange(new Control[]
         {
             _hello, _left, _bed,
-            Look.Label(Txt.S("Your parents set these rules. They can see your time, not your screen.",
-                             "Deine Eltern haben diese Regeln eingestellt. Sie sehen deine Zeit, nicht deinen Bildschirm."), 10, Look.Muted),
+            Look.Label(Txt.S("Your parents set these rules. They can see your time and which apps you used, not your screen.",
+                             "Deine Eltern haben diese Regeln eingestellt. Sie sehen deine Zeit und welche Apps du genutzt hast, nicht deinen Bildschirm."), 10, Look.Muted),
             _ask, _parent,
         });
         Controls.Add(column);
@@ -497,6 +501,40 @@ internal sealed class StatusForm : Form
         _left.Text = Txt.S($"{Txt.Minutes(left)} left today ({Txt.Minutes(used)} used)", $"Heute noch {Txt.Minutes(left)} ({Txt.Minutes(used)} genutzt)");
         _bed.Text = s["bedtimeAt"]?.GetValue<string>() is string b ? Txt.S($"Bedtime at {b}", $"Schlafenszeit um {b}") : "";
         _parent.Prepare(s);
+    }
+}
+
+// The name of the app in front ("Minecraft", "Microsoft Edge"), for the time-per-app report. Only the name:
+// never the window title, so no page names, chat names or documents.
+internal static class ForegroundApp
+{
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    private static readonly Dictionary<uint, string> Names = new();
+
+    public static string? Name()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0 || pid == Environment.ProcessId) return null;
+        if (Names.TryGetValue(pid, out var known)) return known;
+        string name;
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            name = p.ProcessName;
+            try
+            {
+                var description = p.MainModule?.FileVersionInfo.FileDescription;
+                if (!string.IsNullOrWhiteSpace(description)) name = description.Trim();
+            }
+            catch (Exception) { } // some programs do not allow reading their file details
+        }
+        catch (Exception) { return null; } // it just closed
+        if (Names.Count > 300) Names.Clear(); // process ids are reused; keep the list short
+        Names[pid] = name;
+        return name;
     }
 }
 

@@ -11,10 +11,34 @@ public class CommandHandler
     private readonly Func<List<WinAccount>> _accounts;
     private readonly Func<string, DateOnly, int> _usedSeconds;
     private readonly Func<DateTime> _now;
+    private readonly Func<string, DateOnly, DayActivity?> _activity;
 
-    public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null)
+    public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null,
+        Func<string, DateOnly, DayActivity?>? activity = null)
     {
-        _store = store; _accounts = accounts; _usedSeconds = usedSeconds; _now = now ?? (() => DateTime.Now);
+        _store = store; _accounts = accounts; _usedSeconds = usedSeconds; _now = now ?? (() => DateTime.Now); _activity = activity ?? ((_, _) => null);
+    }
+
+    // The last days for one child: time used against the limit, minutes per app, and events.
+    public JsonObject Report(ChildLink l, int days)
+    {
+        var today = DateOnly.FromDateTime(_now());
+        var list = new JsonArray();
+        for (var i = days - 1; i >= 0; i--)
+        {
+            var day = today.AddDays(-i);
+            var a = _activity(l.Sid, day);
+            var apps = new JsonArray((a?.AppSeconds ?? new()).OrderByDescending(kv => kv.Value).Where(kv => kv.Value >= 60)
+                .Select(kv => (JsonNode)new JsonObject { ["app"] = kv.Key, ["minutes"] = kv.Value / 60 }).ToArray());
+            var events = new JsonObject();
+            foreach (var (k, v) in a?.Events ?? new()) events[k] = v;
+            list.Add(new JsonObject
+            {
+                ["date"] = day.ToString("yyyy-MM-dd"), ["usedMinutes"] = _usedSeconds(l.Sid, day) / 60,
+                ["limitMinutes"] = RuleEngine.LimitMinutes(l, day), ["apps"] = apps, ["events"] = events,
+            });
+        }
+        return new JsonObject { ["type"] = "report", ["childId"] = l.ChildId, ["name"] = l.ChildName, ["days"] = list };
     }
 
     private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
@@ -104,6 +128,13 @@ public class CommandHandler
             switch (type)
             {
                 case "get-state": return Reply(State());
+
+                case "get-report":
+                {
+                    var link = _store.Load().Links.FirstOrDefault(l => l.ChildId == msg["childId"]?.GetValue<string>());
+                    if (link == null) return Error("unknown child");
+                    return Reply(Report(link, Math.Clamp(msg["days"]?.GetValue<int>() ?? 7, 1, ActivityStore.KeepDays)));
+                }
 
                 case "list-accounts":
                 {

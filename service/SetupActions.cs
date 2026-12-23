@@ -92,7 +92,16 @@ public static class SetupActions
         TryDelete(StartMenuLink);
         Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         RemoveFromPath();
-        if (removeData) try { Directory.Delete(ProtectedFolder.Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (removeData)
+        {
+            if (RelayConfigStore.Load() is RelayConfig relay)
+            {
+                step.Report(Txt.S("Removing this family from the relay", "Familie wird vom Relay entfernt"));
+                try { RelayConfigStore.ForgetFamilyAsync(relay, TimeSpan.FromSeconds(8)).GetAwaiter().GetResult(); }
+                catch (Exception ex) { step.Report("  " + Txt.S("Relay not reached: ", "Relay nicht erreicht: ") + ex.Message); }
+            }
+            try { Directory.Delete(ProtectedFolder.Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
 
         // This program may be running from the folder, so the folder is removed a moment after it closes.
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 4 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")

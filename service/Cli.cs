@@ -7,7 +7,7 @@ namespace GuardianGate.Service;
 public static class Cli
 {
     public static readonly string[] Commands = { "list-accounts", "link", "unlink", "lock", "unlock", "status", "web", "relay-setup", "relay-invite",
-        "phones", "phone-remove", "check", "sessions", "restore-system", "schedule", "exception", "extra", "help" };
+        "phones", "phone-remove", "check", "sessions", "restore-system", "schedule", "exception", "extra", "report", "help" };
 
     public static int Run(string[] args)
     {
@@ -326,6 +326,24 @@ public static class Cli
                 return 0;
             }
 
+            case "report":
+            {
+                if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
+                var sid = LinkedSid(accounts, store, user);
+                if (sid == null) return Fail($"'{user}' is not linked.");
+                var days = int.TryParse(opt.GetValueOrDefault("days", "7"), out var n) ? Math.Clamp(n, 1, ActivityStore.KeepDays) : 7;
+                var usage = new UsageStore();
+                var report = new CommandHandler(store, accounts.ListAccounts, usage.Get, activity: new ActivityStore().Get)
+                    .Report(store.Load().Links.First(l => l.Sid == sid), days);
+                foreach (var d in report["days"]!.AsArray())
+                {
+                    var apps = string.Join(", ", d!["apps"]!.AsArray().Take(4).Select(a => $"{a!["app"]} {a["minutes"]} min"));
+                    var events = string.Join(", ", d["events"]!.AsObject().Select(e => $"{e.Key} {e.Value}"));
+                    Console.WriteLine($"{d["date"]}  {d["usedMinutes"],4} of {d["limitMinutes"],4} min  {apps}{(events.Length > 0 ? "  [" + events + "]" : "")}");
+                }
+                return 0;
+            }
+
             case "status":
             {
                 var day = DateOnly.FromDateTime(DateTime.Now);
@@ -402,6 +420,7 @@ public static class Cli
   exception --user NAME --remove 24.12.2026      remove the exception on that date
   extra --user NAME --minutes 30                 more time today (negative takes time away)
   extra --user NAME --no-bedtime-tonight         no bedtime for tonight only (--bedtime-tonight undoes it)
+  report --user NAME [--days 7]                  time per day and per app, sign-outs and parent unlocks
   web --user NAME [--block a.com,b.com] [--only a.com,b.com] [--safesearch on|off] [--private-windows on|off] [--filter on|off]
   relay-setup [--url https://...]                connect this PC to the relay, prints a phone pairing code
   relay-invite                                   new pairing code for another phone

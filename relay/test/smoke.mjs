@@ -29,13 +29,25 @@ check("PC can invite a second phone", !!invite.pairCode);
 const wsUrl = base.replace("http", "ws") + `/family/${family}`;
 const pcWs = new WebSocket(`${wsUrl}/pc`, { headers: { authorization: `Bearer ${c.pcToken}` } });
 const phoneWs = new WebSocket(`${wsUrl}/phone`, { headers: { authorization: `Bearer ${j.phoneToken}` } });
-const got = new Promise((resolve) => phoneWs.addEventListener("message", (e) => resolve(e.data)));
+const presence = new Promise((resolve) => phoneWs.addEventListener("message", (e) => { if (JSON.parse(e.data).type === "relay") resolve(JSON.parse(e.data)); }));
+const got = new Promise((resolve) => phoneWs.addEventListener("message", (e) => { if (JSON.parse(e.data).type !== "relay") resolve(e.data); }));
 const opened = (ws) => new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
 try {
   await Promise.all([opened(pcWs), opened(phoneWs)]);
   pcWs.send(JSON.stringify({ type: "status", locked: false }));
   const msg = await Promise.race([got, new Promise((r) => setTimeout(() => r("timeout"), 3000))]);
   check("PC message reaches phone", String(msg).includes("status"));
+  check("phone hears whether the PC is online", typeof (await presence).pcOnline === "boolean");
+
+  // A browser cannot set headers on a WebSocket: the key goes in as a second protocol.
+  const browserWs = new WebSocket(`${wsUrl}/phone`, ["gg.v1", `auth.${j.phoneToken}`]);
+  const browserHello = await new Promise((resolve) => {
+    browserWs.addEventListener("message", (e) => resolve(JSON.parse(e.data)));
+    browserWs.addEventListener("error", () => resolve(null));
+    setTimeout(() => resolve(null), 3000);
+  });
+  check("browser-style sign-in works", browserHello?.type === "relay" && browserWs.protocol === "gg.v1");
+  browserWs.close();
 
   const toPc = new Promise((resolve) => pcWs.addEventListener("message", (e) => resolve(e.data)));
   phoneWs.send(JSON.stringify({ type: "get-state", reqId: 1 }));
