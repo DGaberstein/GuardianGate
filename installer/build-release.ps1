@@ -1,4 +1,5 @@
-# Builds dist\GuardianGate-win-x64.zip : GuardianGate as one self-contained exe (no .NET needed on the child PC) plus the install scripts.
+# Builds the release: dist\GuardianGate-Setup.exe (the one file a parent runs) and dist\GuardianGate-win-x64.zip.
+# The program is self-contained: the PC it is installed on needs no .NET.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out  = Join-Path $root 'dist\release'
@@ -9,7 +10,8 @@ dotnet publish (Join-Path $root 'service') -c Release -r win-x64 --self-containe
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
 Remove-Item "$out\*.pdb" -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $PSScriptRoot 'install.ps1'), (Join-Path $PSScriptRoot 'uninstall.ps1') $out
+Move-Item "$out\GuardianGate.exe" "$out\GuardianGate-Setup.exe" -Force
 Copy-Item (Join-Path $PSScriptRoot 'TESTING.md') $out
+Copy-Item "$out\GuardianGate-Setup.exe" (Join-Path $root 'dist\GuardianGate-Setup.exe') -Force
 Compress-Archive "$out\*" (Join-Path $root 'dist\GuardianGate-win-x64.zip') -Force
-Write-Host "Done: dist\GuardianGate-win-x64.zip"
+Write-Host "Done: dist\GuardianGate-Setup.exe and dist\GuardianGate-win-x64.zip"

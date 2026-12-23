@@ -1,11 +1,26 @@
+using System.Runtime.InteropServices;
 using GuardianGate.Service;
+using Microsoft.Extensions.Hosting.WindowsServices;
+
+// One program, several roles:
+//   gg <command>        the command line for admins (gg.cmd passes the arguments on)
+//   --child-window      the small window in a child's session (started by the service)
+//   --settings          GuardianGate settings (Start menu)
+//   --uninstall         uninstall (Apps & features)
+//   no arguments        setup, or settings when already installed; as a Windows service: the service itself
+//   --run               the service in a console window, for testing
 
 if (args.Length > 0 && Cli.Commands.Contains(args[0]))
+{
+    // The program has no console of its own (so the screens open without a black window);
+    // borrow the console of the command prompt that started gg.
+    AttachConsole(-1);
     return Cli.Run(args);
-
-// The small window in the child's session. The service starts it; it runs as the child, not as SYSTEM.
-if (args.Contains(RulesWorker.ChildWindowArgument))
-    return ChildWindow.Run();
+}
+if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
+if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
+if (args.Contains("--settings")) return ParentApp.Settings(args);
+if (!args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService()) return ParentApp.Setup(args);
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = "GuardianGate");
@@ -26,3 +41,6 @@ builder.Services.AddHostedService<RelayClient>();
 builder.Services.AddHostedService<ChildBridge>();
 builder.Build().Run();
 return 0;
+
+[DllImport("kernel32.dll")]
+static extern bool AttachConsole(int processId);

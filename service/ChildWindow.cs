@@ -42,12 +42,13 @@ internal static class Txt
 
 internal static class Look
 {
-    public static readonly Color Back = Color.FromArgb(18, 22, 28);
-    public static readonly Color Panel = Color.FromArgb(30, 36, 44);
-    public static readonly Color Text = Color.FromArgb(240, 242, 245);
-    public static readonly Color Muted = Color.FromArgb(160, 170, 182);
-    public static readonly Color Accent = Color.FromArgb(232, 120, 52);
-    public static readonly Color Error = Color.FromArgb(255, 120, 110);
+    // The phone app's dark theme, so every GuardianGate screen looks like one product.
+    public static readonly Color Back = Color.FromArgb(16, 24, 21);
+    public static readonly Color Panel = Color.FromArgb(28, 38, 34);
+    public static readonly Color Text = Color.FromArgb(237, 233, 224);
+    public static readonly Color Muted = Color.FromArgb(169, 179, 170);
+    public static readonly Color Accent = Color.FromArgb(232, 131, 58);
+    public static readonly Color Error = Color.FromArgb(224, 122, 112);
     public static Font Font(float size, FontStyle style = FontStyle.Regular) => new("Segoe UI", size, style);
 
     public static Label Label(string text, float size, Color color, FontStyle style = FontStyle.Regular) => new()
@@ -63,7 +64,7 @@ internal static class Look
             Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, Font = Font(13), Padding = new Padding(18, 6, 18, 6),
             ForeColor = primary ? Color.White : Text, BackColor = primary ? Accent : Panel, Margin = new Padding(6), Cursor = Cursors.Hand,
         };
-        b.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(70, 80, 92);
+        b.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(60, 76, 69);
         return b;
     }
 }

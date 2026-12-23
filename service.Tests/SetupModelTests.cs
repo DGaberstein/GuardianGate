@@ -1,0 +1,77 @@
+using GuardianGate.Service;
+using Xunit;
+
+namespace GuardianGate.Service.Tests;
+
+public class SetupModelTests
+{
+    private static ChildLink Kai() => new("kai", "Kai", "S-1-5-21-5", 120, true, null, null, Web: new WebFilterSettings());
+
+    [Fact]
+    public void PresetFridayHasAFreeNightAndSundayASchoolNight()
+    {
+        var week = Presets.Week(Presets.All[1]); // 10 to 13
+        Assert.Equal(120, week[4].LimitMinutes);            // Friday: school day time
+        Assert.Equal(new TimeOnly(21, 30), week[4].Start);  // but a free night
+        Assert.Equal(180, week[6].LimitMinutes);            // Sunday: free day time
+        Assert.Equal(new TimeOnly(20, 30), week[6].Start);  // but a school night
+    }
+
+    [Fact]
+    public void SevenEqualDaysAreStoredAsEverydayRules()
+    {
+        var day = new DayRule(90, true, new TimeOnly(20, 0), new TimeOnly(7, 0));
+        var link = WeekModel.ToLink(Kai(), Enumerable.Repeat(day, 7).ToArray());
+        Assert.Null(link.Week);
+        Assert.Equal(90, link.DailyLimitMinutes);
+        Assert.Equal(new TimeOnly(20, 0), link.BedtimeStart);
+    }
+
+    [Fact]
+    public void DefaultBedtimeWrittenEitherWayCountsAsEqual()
+    {
+        var days = Enumerable.Repeat(new DayRule(120), 6).Append(new DayRule(120, true, RuleEngine.DefaultBedStart, RuleEngine.DefaultBedEnd)).ToArray();
+        Assert.Null(WeekModel.ToLink(Kai(), days).Week);
+    }
+
+    [Fact]
+    public void DifferentDaysRoundTrip()
+    {
+        var week = Presets.Week(Presets.All[2]);
+        var link = WeekModel.ToLink(Kai(), week);
+        Assert.NotNull(link.Week);
+        Assert.Equal(7, link.Week!.Count);
+        Assert.Equal(week, WeekModel.FromLink(link));
+        // The rules engine sees the same thing the grid showed.
+        Assert.Equal(270, RuleEngine.LimitMinutes(link, new DateOnly(2026, 11, 14))); // a Saturday
+    }
+
+    [Fact]
+    public void OldEverydayLinkFillsTheWholeGrid()
+    {
+        var old = new ChildLink("a", "Kai", "S-1-5-21-5", 180, true, new TimeOnly(21, 0), new TimeOnly(7, 0));
+        Assert.All(WeekModel.FromLink(old), d => Assert.Equal(new DayRule(180, true, new TimeOnly(21, 0), new TimeOnly(7, 0)), d));
+    }
+
+    [Fact]
+    public void KeepsWhatTheGridDoesNotShow()
+    {
+        var link = Kai() with { Locked = true, ExtraMinutes = 30, ExtraDate = new DateOnly(2026, 11, 9) };
+        var after = WeekModel.ToLink(link, Presets.Week(Presets.All[0]));
+        Assert.True(after.Locked);
+        Assert.Equal(30, after.ExtraMinutes);
+        Assert.Equal("kai", after.ChildId);
+    }
+
+    [Theory]
+    [InlineData(0, 0)] [InlineData(7, 0)] [InlineData(8, 15)] [InlineData(100, 105)] [InlineData(5000, 1440)]
+    public void NearestChoice(int minutes, int expected) => Assert.Equal(expected, WeekModel.Nearest(minutes));
+
+    [Fact]
+    public void Labels()
+    {
+        Assert.Equal("1:30 h", WeekModel.Format(90, german: false));
+        Assert.Equal("No limit", WeekModel.Format(1440, german: false));
+        Assert.Equal("Unbegrenzt", WeekModel.Format(1440, german: true));
+    }
+}

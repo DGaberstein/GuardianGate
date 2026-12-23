@@ -1,0 +1,358 @@
+using System.Diagnostics;
+using System.DirectoryServices.AccountManagement;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.ServiceProcess;
+using Microsoft.Win32;
+
+namespace GuardianGate.Service;
+
+// Everything the setup, settings and uninstall screens do to Windows. All of it needs administrator rights;
+// the screens restart themselves elevated (Windows asks for the admin password) before calling any of it.
+public static class SetupActions
+{
+    public const string ServiceName = "GuardianGate";
+    public static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "GuardianGate");
+    public static string InstalledExe => Path.Combine(InstallDir, "GuardianGate.exe");
+    private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\GuardianGate";
+    private static string StartMenuLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "GuardianGate.lnk");
+
+    public static string Version =>
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0";
+
+    public static bool IsAdmin => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+
+    public static string CurrentUserSid => WindowsIdentity.GetCurrent().User!.Value;
+
+    public static bool IsInstalled => ServiceController.GetServices().Any(s => s.ServiceName == ServiceName);
+
+    public static bool RunningFromInstallDir =>
+        string.Equals(Path.GetFullPath(Environment.ProcessPath ?? ""), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
+
+    // Starts this program again with administrator rights. Windows shows its own prompt; on a child's
+    // account that prompt asks for an administrator's name and password. Returns false if it was cancelled.
+    public static bool RelaunchElevated(IEnumerable<string> args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            Process.Start(psi);
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; } // the person chose "No"
+    }
+
+    // ---------- install, update, uninstall ----------
+
+    public static void Install(IProgress<string> step)
+    {
+        step.Report(Txt.S("Stopping the old version", "Alte Version wird beendet"));
+        StopService();
+        StopOtherCopies();
+
+        step.Report(Txt.S("Copying the program", "Programm wird kopiert"));
+        Directory.CreateDirectory(InstallDir);
+        if (!RunningFromInstallDir)
+        {
+            foreach (var old in Directory.GetFiles(InstallDir, "*.exe")) TryDelete(old);
+            File.Copy(Environment.ProcessPath!, InstalledExe, overwrite: true);
+        }
+
+        step.Report(Txt.S("Setting up the GuardianGate service", "GuardianGate-Dienst wird eingerichtet"));
+        Scm.CreateOrUpdate(ServiceName, "GuardianGate", $"\"{InstalledExe}\"");
+        Run("sc.exe", "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
+        Run("sc.exe", "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
+        ProtectedFolder.Ensure();
+
+        step.Report(Txt.S("Adding GuardianGate to the Start menu and Apps", "GuardianGate wird ins Startmenü und zu den Apps hinzugefügt"));
+        WriteCommandShortcut();
+        CreateStartMenuLink();
+        WriteUninstallEntry();
+
+        step.Report(Txt.S("Starting protection", "Schutz wird gestartet"));
+        StartService();
+    }
+
+    public static void Uninstall(bool removeData, IProgress<string> step)
+    {
+        var links = new SettingsStore().Load().Links;
+
+        step.Report(Txt.S("Stopping GuardianGate", "GuardianGate wird beendet"));
+        StopService();
+        StopOtherCopies();
+        Scm.Delete(ServiceName);
+
+        step.Report(Txt.S("Giving Windows back its normal settings", "Windows-Einstellungen werden zurückgesetzt"));
+        try { SystemHardening.Undo(); } catch (Exception ex) { step.Report("  " + ex.Message); }
+        foreach (var l in links) RemoveBrowserRules(l.Sid, step);
+
+        step.Report(Txt.S("Removing the program", "Programm wird entfernt"));
+        TryDelete(StartMenuLink);
+        Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
+        RemoveFromPath();
+        if (removeData) try { Directory.Delete(ProtectedFolder.Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+
+        // This program may be running from the folder, so the folder is removed a moment after it closes.
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 4 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+    }
+
+    // ---------- protection on/off ----------
+
+    public static bool ProtectionOn
+    {
+        get
+        {
+            using var sc = Find();
+            return sc != null && sc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
+        }
+    }
+
+    // Off: the service stops and does not start with Windows. On: it starts now and with Windows again.
+    public static void SetProtection(bool on)
+    {
+        Scm.SetStartType(ServiceName, automatic: on);
+        if (on) StartService();
+        else { StopService(); StopOtherCopies(); }
+    }
+
+    public static void StartService()
+    {
+        using var sc = Find() ?? throw new InvalidOperationException("The GuardianGate service is not installed.");
+        if (sc.Status == ServiceControllerStatus.Running) return;
+        sc.Start();
+        sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
+    }
+
+    private static void StopService()
+    {
+        using var sc = Find();
+        if (sc == null || sc.Status == ServiceControllerStatus.Stopped) return;
+        try { sc.Stop(); sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20)); }
+        catch (InvalidOperationException) { }
+        catch (System.ServiceProcess.TimeoutException) { }
+    }
+
+    private static ServiceController? Find() =>
+        ServiceController.GetServices().FirstOrDefault(s => s.ServiceName == ServiceName);
+
+    // Child windows and older copies run from the program file; it cannot be replaced while they run.
+    private static void StopOtherCopies()
+    {
+        foreach (var p in Process.GetProcessesByName("GuardianGate"))
+        {
+            using (p)
+            {
+                if (p.Id == Environment.ProcessId) continue;
+                try { p.Kill(); p.WaitForExit(5000); } catch (Exception) { }
+            }
+        }
+    }
+
+    // ---------- accounts ----------
+
+    // True when the account has no password. A parent account without one would let a child pass the
+    // Windows admin prompt by just clicking Yes.
+    public static bool HasBlankPassword(string accountName)
+    {
+        if (LogonUser(accountName, ".", "", 3, 0, out var token)) { CloseHandle(token); return true; }
+        return Marshal.GetLastWin32Error() == 1327; // ERROR_ACCOUNT_RESTRICTION: blank passwords are refused for network sign-in
+    }
+
+    public static void SetPassword(string sid, string password)
+    {
+        using var ctx = new PrincipalContext(ContextType.Machine);
+        using var user = UserPrincipal.FindByIdentity(ctx, IdentityType.Sid, sid) ?? throw new InvalidOperationException("Account not found");
+        user.SetPassword(password);
+        user.Save();
+    }
+
+    // A new standard account for a child. An empty password means the child signs in without one.
+    public static WinAccount CreateChildAccount(string name, string? password)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > 20 || name.IndexOfAny("\"/\\[]:;|=,+*?<>@".ToCharArray()) >= 0)
+            throw new ArgumentException(Txt.S("Use up to 20 letters or numbers for the account name.", "Bitte bis zu 20 Buchstaben oder Ziffern für den Kontonamen."));
+        using var ctx = new PrincipalContext(ContextType.Machine);
+        if (UserPrincipal.FindByIdentity(ctx, IdentityType.SamAccountName, name) != null)
+            throw new ArgumentException(Txt.S($"There is already an account called {name}.", $"Es gibt schon ein Konto mit dem Namen {name}."));
+        using var user = new UserPrincipal(ctx) { SamAccountName = name, DisplayName = name, Enabled = true, PasswordNeverExpires = true };
+        if (string.IsNullOrEmpty(password)) user.PasswordNotRequired = true;
+        else user.SetPassword(password);
+        user.Save();
+        using var users = GroupPrincipal.FindByIdentity(ctx, IdentityType.Sid, "S-1-5-32-545");
+        if (users != null && !users.Members.Contains(user)) { users.Members.Add(user); users.Save(); }
+        return new WinAccount(user.SamAccountName, user.Sid.Value, false);
+    }
+
+    // ---------- pieces ----------
+
+    private static void WriteCommandShortcut()
+    {
+        File.WriteAllText(Path.Combine(InstallDir, "gg.cmd"), $"@echo off\r\n\"{InstalledExe}\" %*\r\n");
+        var path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
+        if (!path.Split(';').Any(p => p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase)))
+            Environment.SetEnvironmentVariable("Path", path.TrimEnd(';') + ";" + InstallDir, EnvironmentVariableTarget.Machine);
+    }
+
+    private static void RemoveFromPath()
+    {
+        var path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
+        var kept = path.Split(';').Where(p => p != "" && !p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase));
+        Environment.SetEnvironmentVariable("Path", string.Join(';', kept), EnvironmentVariableTarget.Machine);
+    }
+
+    private static void CreateStartMenuLink()
+    {
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return;
+            dynamic shell = Activator.CreateInstance(shellType)!;
+            dynamic link = shell.CreateShortcut(StartMenuLink);
+            link.TargetPath = InstalledExe;
+            link.Arguments = "--settings";
+            link.Description = Txt.S("GuardianGate settings (needs the parent's password)", "GuardianGate-Einstellungen (braucht das Eltern-Passwort)");
+            link.IconLocation = InstalledExe + ",0";
+            link.Save();
+        }
+        catch (Exception) { } // a missing shortcut is not worth failing the install
+    }
+
+    private static void WriteUninstallEntry()
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(UninstallKey);
+        key.SetValue("DisplayName", "GuardianGate");
+        key.SetValue("DisplayVersion", Version);
+        key.SetValue("Publisher", "GuardianGate");
+        key.SetValue("DisplayIcon", InstalledExe + ",0");
+        key.SetValue("InstallLocation", InstallDir);
+        key.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");
+        key.SetValue("ModifyPath", $"\"{InstalledExe}\" --settings");
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        try { key.SetValue("EstimatedSize", (int)(new FileInfo(InstalledExe).Length / 1024), RegistryValueKind.DWord); } catch (IOException) { }
+    }
+
+    // Browser rules live in the child's own registry. When the child is not signed in, their registry file
+    // is opened for a moment so the rules can be removed there too.
+    public static void RemoveBrowserRules(string sid, IProgress<string>? step = null)
+    {
+        try
+        {
+            if (WebFilterApplier.Apply(sid, null)) return; // signed in: their registry is already open
+            using var profile = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}");
+            var dir = profile?.GetValue("ProfileImagePath") as string;
+            if (dir == null) return;
+            var file = Path.Combine(Environment.ExpandEnvironmentVariables(dir), "NTUSER.DAT");
+            if (!File.Exists(file)) return;
+            const string temp = "GuardianGate_Cleanup";
+            if (Run("reg.exe", "load", $@"HKU\{temp}", file) != 0) return;
+            try
+            {
+                using var hive = Registry.Users.OpenSubKey(temp, writable: true);
+                if (hive != null) WebFilterApplier.ApplyTo(hive, null);
+            }
+            finally
+            {
+                GC.Collect(); GC.WaitForPendingFinalizers(); // registry handles must be closed before unloading
+                Run("reg.exe", "unload", $@"HKU\{temp}");
+            }
+        }
+        catch (Exception ex) { step?.Report("  " + ex.Message); }
+    }
+
+    private static int Run(string file, params string[] args)
+    {
+        var psi = new ProcessStartInfo(file) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        p.WaitForExit(30000);
+        return p.ExitCode;
+    }
+
+    private static void TryDelete(string file) { try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool LogonUser(string user, string? domain, string password, int type, int provider, out IntPtr token);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    // The Windows service list, through its own API (exact quoting of the program path, no command parsing).
+    private static class Scm
+    {
+        private const uint ManagerAll = 0xF003F, ServiceAll = 0xF01FF, NoChange = 0xFFFFFFFF;
+        private const uint OwnProcess = 0x10, AutoStart = 2, Disabled = 4, ErrorNormal = 1;
+        private const int ServiceExists = 1073, ServiceMissing = 1060;
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr CreateService(IntPtr scm, string name, string display, uint access, uint type, uint start, uint error,
+            string path, string? group, IntPtr tag, string? dependencies, string? account, string? password);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr OpenService(IntPtr scm, string name, uint access);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool ChangeServiceConfig(IntPtr service, uint type, uint start, uint error, string? path, string? group,
+            IntPtr tag, string? dependencies, string? account, string? password, string? display);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool DeleteService(IntPtr service);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool CloseServiceHandle(IntPtr handle);
+
+        private static T WithManager<T>(Func<IntPtr, T> use)
+        {
+            var scm = OpenSCManager(null, null, ManagerAll);
+            if (scm == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+            try { return use(scm); } finally { CloseServiceHandle(scm); }
+        }
+
+        public static void CreateOrUpdate(string name, string display, string path) => WithManager(scm =>
+        {
+            var svc = CreateService(scm, name, display, ServiceAll, OwnProcess, AutoStart, ErrorNormal, path, null, IntPtr.Zero, null, null, null);
+            if (svc == IntPtr.Zero)
+            {
+                if (Marshal.GetLastWin32Error() != ServiceExists) throw new System.ComponentModel.Win32Exception();
+                svc = OpenService(scm, name, ServiceAll);
+                if (svc == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+                try
+                {
+                    if (!ChangeServiceConfig(svc, NoChange, AutoStart, NoChange, path, null, IntPtr.Zero, null, null, null, display))
+                        throw new System.ComponentModel.Win32Exception();
+                }
+                finally { CloseServiceHandle(svc); }
+                return 0;
+            }
+            CloseServiceHandle(svc);
+            return 0;
+        });
+
+        public static void SetStartType(string name, bool automatic) => WithManager(scm =>
+        {
+            var svc = OpenService(scm, name, ServiceAll);
+            if (svc == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+            try
+            {
+                if (!ChangeServiceConfig(svc, NoChange, automatic ? AutoStart : Disabled, NoChange, null, null, IntPtr.Zero, null, null, null, null))
+                    throw new System.ComponentModel.Win32Exception();
+            }
+            finally { CloseServiceHandle(svc); }
+            return 0;
+        });
+
+        public static void Delete(string name) => WithManager(scm =>
+        {
+            var svc = OpenService(scm, name, ServiceAll);
+            if (svc == IntPtr.Zero)
+            {
+                if (Marshal.GetLastWin32Error() == ServiceMissing) return 0;
+                throw new System.ComponentModel.Win32Exception();
+            }
+            try { DeleteService(svc); } finally { CloseServiceHandle(svc); }
+            return 0;
+        });
+    }
+}
