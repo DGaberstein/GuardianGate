@@ -70,19 +70,21 @@ public class CommandHandler
                     var user = msg["user"]?.GetValue<string>() ?? "";
                     var acct = _accounts().FirstOrDefault(a => a.Name.Equals(user, StringComparison.OrdinalIgnoreCase));
                     if (acct == null) return Error("no such account");
-                    var s = _store.Load();
-                    var links = s.Links.Where(l => l.Sid != acct.Sid).ToList();
-                    links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], msg["name"]?.GetValue<string>() ?? acct.Name,
-                        acct.Sid, Clamp(msg["limitMinutes"]?.GetValue<int>() ?? 120)));
-                    _store.Save(new AgentSettings(links));
+                    var name = msg["name"]?.GetValue<string>() ?? acct.Name;
+                    var limit = Clamp(msg["limitMinutes"]?.GetValue<int>() ?? 120);
+                    _store.Update(s =>
+                    {
+                        var links = s.Links.Where(l => l.Sid != acct.Sid).ToList();
+                        links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], name, acct.Sid, limit));
+                        return new AgentSettings(links);
+                    });
                     return Reply(State());
                 }
 
                 case "unlink":
                 {
                     var id = msg["childId"]?.GetValue<string>();
-                    var s = _store.Load();
-                    _store.Save(new AgentSettings(s.Links.Where(l => l.ChildId != id).ToList()));
+                    _store.Update(s => new AgentSettings(s.Links.Where(l => l.ChildId != id).ToList()));
                     return Reply(State());
                 }
 
@@ -90,11 +92,16 @@ public class CommandHandler
                 case "extra-time":
                 {
                     var id = msg["childId"]?.GetValue<string>();
-                    var s = _store.Load();
-                    var link = s.Links.FirstOrDefault(l => l.ChildId == id);
-                    if (link == null) return Error("unknown child");
-                    var updated = type == "extra-time" ? AddExtra(link, msg) : Update(link, msg);
-                    _store.Save(new AgentSettings(s.Links.Select(l => l.ChildId == id ? updated : l).ToList()));
+                    var found = false;
+                    _store.Update(s =>
+                    {
+                        var link = s.Links.FirstOrDefault(l => l.ChildId == id);
+                        if (link == null) return s;
+                        found = true;
+                        var updated = type == "extra-time" ? AddExtra(link, msg) : Update(link, msg);
+                        return new AgentSettings(s.Links.Select(l => l.ChildId == id ? updated : l).ToList());
+                    });
+                    if (!found) return Error("unknown child");
                     return Reply(State());
                 }
             }

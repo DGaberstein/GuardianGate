@@ -9,9 +9,8 @@ public record RelayConfig(string RelayUrl, string FamilyId, string AgentToken);
 public static class RelayConfigStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "relay.json");
-    public static RelayConfig? Load() =>
-        File.Exists(FilePath) ? JsonSerializer.Deserialize<RelayConfig>(File.ReadAllText(FilePath)) : null;
-    public static void Save(RelayConfig c) { ProtectedFolder.Ensure(); File.WriteAllText(FilePath, JsonSerializer.Serialize(c)); }
+    public static RelayConfig? Load() => AtomicFile.ReadJson<RelayConfig>(FilePath);
+    public static void Save(RelayConfig c) { ProtectedFolder.Ensure(); AtomicFile.Write(FilePath, JsonSerializer.Serialize(c)); }
 
     // One-time setup: creates the family on the relay and returns the pairing code for the first phone.
     public static async Task<string> CreateFamilyAsync(string relayUrl)
@@ -35,6 +34,72 @@ public static class RelayConfigStore
         res.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         return doc.RootElement.GetProperty("pairCode").GetString()!;
+    }
+
+    public record PhoneInfo(string Id, string Name, long? AddedAt, bool Online);
+
+    public static async Task<List<PhoneInfo>> ListPhonesAsync(RelayConfig c)
+    {
+        using var http = new HttpClient();
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{c.RelayUrl}/family/{c.FamilyId}/phones");
+        req.Headers.Authorization = new("Bearer", c.AgentToken);
+        var res = await http.SendAsync(req);
+        res.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        return doc.RootElement.GetProperty("phones").EnumerateArray().Select(p => new PhoneInfo(
+            p.GetProperty("id").GetString()!, p.GetProperty("name").GetString() ?? "",
+            p.TryGetProperty("addedAt", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetInt64() : null,
+            p.TryGetProperty("online", out var o) && o.GetBoolean())).ToList();
+    }
+
+    // Removes a phone from the family. Its token stops working at once and any open connection is closed.
+    public static async Task<bool> RevokePhoneAsync(RelayConfig c, string phoneId)
+    {
+        using var http = new HttpClient();
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{c.RelayUrl}/family/{c.FamilyId}/revoke")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { phoneId }), Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Authorization = new("Bearer", c.AgentToken);
+        var res = await http.SendAsync(req);
+        if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+        res.EnsureSuccessStatusCode();
+        return true;
+    }
+}
+
+// The relay wraps each phone message as {"from":"<phone id>","msg":"<original text>"} so the agent knows
+// which phone sent it. Older relays send the bare message; both are accepted.
+public static class RelayEnvelope
+{
+    public static string Unwrap(string raw, out string? from)
+    {
+        from = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty("type", out _)
+                && root.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.String
+                && root.TryGetProperty("msg", out var m) && m.ValueKind == JsonValueKind.String)
+            {
+                from = f.GetString();
+                return m.GetString()!;
+            }
+        }
+        catch (JsonException) { }
+        return raw;
+    }
+
+    // For the log: the message type, without any other content.
+    public static string TypeOf(string message)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(message);
+            return doc.RootElement.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "?";
+        }
+        catch (JsonException) { return "?"; }
     }
 }
 
@@ -103,7 +168,11 @@ public class RelayClient : BackgroundService
                     if (r.MessageType == WebSocketMessageType.Close) return;
                     sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
                 } while (!r.EndOfMessage && sb.Length < 256 * 1024);
-                var reply = handler.Handle(sb.ToString());
+                var message = RelayEnvelope.Unwrap(sb.ToString(), out var from);
+                var type = RelayEnvelope.TypeOf(message);
+                if (type != "get-state" && type != "list-accounts")
+                    _log.LogInformation("Phone {Phone} sent {Type}", from ?? "(unknown)", type);
+                var reply = handler.Handle(message);
                 await Send(ws, reply.ToJsonString(), stop);
             }
         }

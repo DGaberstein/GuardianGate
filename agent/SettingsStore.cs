@@ -1,5 +1,6 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 
 namespace GuardianGate.Agent;
@@ -44,21 +45,93 @@ public static class ProtectedFolder
     }
 }
 
+// Writes never leave a half-written file: the new content goes to a temp file, which then replaces the
+// real one in a single step. The previous version is kept as ".bak", so a damaged file can fall back to it.
+public static class AtomicFile
+{
+    public static void Write(string path, string text)
+    {
+        var tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(text);
+            fs.Write(bytes);
+            fs.Flush(true); // on disk before the swap, so a power cut cannot leave an empty file
+        }
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", ignoreMetadataErrors: true);
+                else File.Move(tmp, path);
+                return;
+            }
+            catch (IOException) when (attempt < 10) { Thread.Sleep(50); } // a reader has it open for a moment
+        }
+    }
+
+    // Reads and parses the file, falling back to the ".bak" copy when the main file is missing or damaged.
+    // Returns default when neither can be read.
+    public static T? ReadJson<T>(string path) where T : class =>
+        TryRead<T>(path) ?? TryRead<T>(path + ".bak");
+
+    private static T? TryRead<T>(string path) where T : class
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            if (!File.Exists(path)) return null;
+            try
+            {
+                // Share Delete so a writer can swap the file while we read.
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                return JsonSerializer.Deserialize<T>(fs);
+            }
+            catch (JsonException) { return null; }
+            catch (IOException) { Thread.Sleep(50); }
+        }
+        return null;
+    }
+}
+
 public class SettingsStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "settings.json");
+    private readonly object _gate = new();
+    private AgentSettings? _lastGood;
 
+    // Fails closed: if the file and its backup are both unreadable, the last settings that loaded keep applying.
     public AgentSettings Load()
     {
-        if (!File.Exists(FilePath)) return new AgentSettings(new List<ChildLink>());
-        return JsonSerializer.Deserialize<AgentSettings>(File.ReadAllText(FilePath))
-               ?? new AgentSettings(new List<ChildLink>());
+        lock (_gate)
+        {
+            if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak"))
+                return _lastGood = new AgentSettings(new List<ChildLink>());
+            var loaded = AtomicFile.ReadJson<AgentSettings>(FilePath);
+            if (loaded?.Links != null) return _lastGood = loaded;
+            return _lastGood ?? throw new InvalidDataException("settings.json and settings.json.bak are both unreadable");
+        }
     }
 
     public void Save(AgentSettings settings)
     {
-        ProtectedFolder.Ensure();
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(settings));
+        lock (_gate)
+        {
+            ProtectedFolder.Ensure();
+            AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings));
+            _lastGood = settings;
+        }
+    }
+
+    // Read, change and save as one step, so two phone commands at once cannot overwrite each other.
+    public AgentSettings Update(Func<AgentSettings, AgentSettings> change)
+    {
+        lock (_gate)
+        {
+            var before = Load();
+            var after = change(before);
+            if (!ReferenceEquals(before, after)) Save(after);
+            return after;
+        }
     }
 }
 
@@ -70,9 +143,7 @@ public class UsageStore
 
     public UsageStore()
     {
-        _seconds = File.Exists(FilePath)
-            ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(FilePath)) ?? new()
-            : new();
+        _seconds = AtomicFile.ReadJson<Dictionary<string, int>>(FilePath) ?? new();
     }
 
     private static string Key(string sid, DateOnly day) => $"{sid}|{day:yyyy-MM-dd}";
@@ -84,10 +155,10 @@ public class UsageStore
         var key = Key(sid, day);
         _seconds[key] = _seconds.GetValueOrDefault(key) + seconds;
         var cutoff = day.AddDays(-14);
-        foreach (var old in _seconds.Keys.Where(k => DateOnly.ParseExact(k[(k.IndexOf('|') + 1)..], "yyyy-MM-dd") < cutoff).ToList())
+        foreach (var old in _seconds.Keys.Where(k => !DateOnly.TryParseExact(k[(k.IndexOf('|') + 1)..], "yyyy-MM-dd", out var d) || d < cutoff).ToList())
             _seconds.Remove(old);
         ProtectedFolder.Ensure();
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(_seconds));
+        AtomicFile.Write(FilePath, JsonSerializer.Serialize(_seconds));
         return _seconds[key];
     }
 }

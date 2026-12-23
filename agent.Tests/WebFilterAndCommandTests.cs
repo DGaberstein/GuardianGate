@@ -37,6 +37,7 @@ public class WebFilterTests
     public void OffMeansNoPlan() => Assert.Null(WebFilterPolicy.Build(new WebFilterSettings(On: false)));
 }
 
+[Collection("data-dir")]
 public class CommandHandlerTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-test-" + Guid.NewGuid().ToString("N"));

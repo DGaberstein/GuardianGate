@@ -22,6 +22,9 @@ public static class RuleEngine
         return Verdict.Allowed;
     }
 
+    // Time counts only while the session is on screen and not behind the lock screen.
+    public static bool CountsAsUse(UserSession s) => s.Active && !s.Locked;
+
     // The window may cross midnight, for example 21:00 to 07:00.
     public static bool InWindow(TimeOnly start, TimeOnly end, TimeOnly t) =>
         start <= end ? t >= start && t < end : t >= start || t < end;

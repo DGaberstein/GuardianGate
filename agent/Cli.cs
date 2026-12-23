@@ -6,9 +6,25 @@ namespace GuardianGate.Agent;
 // Run from an administrator prompt. The service picks up changes within 30 seconds.
 public static class Cli
 {
-    public static readonly string[] Commands = { "list-accounts", "link", "unlink", "lock", "unlock", "status", "web", "relay-setup", "relay-invite", "help" };
+    public static readonly string[] Commands = { "list-accounts", "link", "unlink", "lock", "unlock", "status", "web", "relay-setup", "relay-invite",
+        "phones", "phone-remove", "check", "sessions", "restore-system", "help" };
 
     public static int Run(string[] args)
+    {
+        try { return RunCommand(args); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
+                                       || ex is System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x80070005) }
+                                       || ex is System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
+        {
+            return Fail("Access denied. Run this in an administrator PowerShell (right-click, Run as administrator).");
+        }
+        catch (HttpRequestException ex)
+        {
+            return Fail($"Could not reach the relay: {ex.Message}");
+        }
+    }
+
+    private static int RunCommand(string[] args)
     {
         var accounts = new AccountService();
         var store = new SettingsStore();
@@ -108,6 +124,57 @@ public static class Cli
                 return 0;
             }
 
+            case "phones":
+            {
+                var cfg = RelayConfigStore.Load();
+                if (cfg == null) return Fail("Run relay-setup first.");
+                var phones = RelayConfigStore.ListPhonesAsync(cfg).GetAwaiter().GetResult();
+                if (phones.Count == 0) Console.WriteLine("No phones paired.");
+                foreach (var p in phones)
+                {
+                    var added = p.AddedAt is long ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("yyyy-MM-dd HH:mm") : "before this version";
+                    Console.WriteLine($"{p.Id,-12} {p.Name,-24} paired {added}{(p.Online ? ", online now" : "")}");
+                }
+                return 0;
+            }
+
+            case "phone-remove":
+            {
+                if (!opt.TryGetValue("id", out var id)) return Fail("Missing --id <phone id>. See: phones");
+                var cfg = RelayConfigStore.Load();
+                if (cfg == null) return Fail("Run relay-setup first.");
+                if (!RelayConfigStore.RevokePhoneAsync(cfg, id).GetAwaiter().GetResult()) return Fail($"No phone with id '{id}'. See: phones");
+                Console.WriteLine($"Phone {id} removed. It can no longer connect.");
+                return 0;
+            }
+
+            case "check":
+            {
+                var ok = true;
+                void Line(bool good, string text) { ok &= good; Console.WriteLine($"{(good ? "OK  " : "FIX ")} {text}"); }
+                var hs = SystemHardening.Check();
+                Line(hs.SafeModeProtected, hs.SafeModeProtected ? "Service also runs in Safe Mode" : "Service does not run in Safe Mode (start the service to fix)");
+                Line(!hs.UsersCanChangeTimeZone, hs.UsersCanChangeTimeZone ? "Standard users can change the time zone (start the service to fix)" : "Standard users cannot change the time zone");
+                var all = accounts.ListAccounts();
+                foreach (var l in store.Load().Links)
+                {
+                    var a = all.FirstOrDefault(x => x.Sid == l.Sid);
+                    if (a == null) Line(false, $"{l.ChildName}: linked account no longer exists");
+                    else Line(!a.IsAdministrator, a.IsAdministrator ? $"{l.ChildName} ({a.Name}) is an administrator and can switch protection off" : $"{l.ChildName} ({a.Name}) is a standard account");
+                }
+                return ok ? 0 : 2;
+            }
+
+            case "sessions":
+                foreach (var s in SessionApi.List())
+                    Console.WriteLine($"#{s.Id,-3} {s.Domain}\\{s.User,-20} {(s.Active ? "active" : "not active")}{(s.Locked ? ", locked" : "")}  counts: {(RuleEngine.CountsAsUse(s) ? "yes" : "no")}");
+                return 0;
+
+            case "restore-system":
+                SystemHardening.Undo();
+                Console.WriteLine("Safe Mode entry removed and the time zone right given back to standard users.");
+                return 0;
+
             case "status":
             {
                 var day = DateOnly.FromDateTime(DateTime.Now);
@@ -143,5 +210,10 @@ public static class Cli
   web --user NAME [--block a.com,b.com] [--only a.com,b.com] [--safesearch on|off] [--private-windows on|off] [--filter on|off]
   relay-setup [--url https://...]                connect this PC to the relay, prints a phone pairing code
   relay-invite                                   new pairing code for another phone
-  status                                         today's use per linked child";
+  phones                                         list paired phones
+  phone-remove --id ID                           unpair a phone (for example a lost one)
+  status                                         today's use per linked child
+  check                                          is this PC protected? (Safe Mode, time zone, account types)
+  sessions                                       signed-in sessions and whether their time counts
+  restore-system                                 undo the Safe Mode and time zone changes (the uninstaller runs this)";
 }

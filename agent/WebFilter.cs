@@ -54,12 +54,36 @@ public static class WebFilterApplier
     {
         using var hive = Registry.Users.OpenSubKey(sid, writable: true);
         if (hive == null) return false;
+        ApplyTo(hive, settings);
+        return true;
+    }
+
+    // Only the values GuardianGate manages are removed and rewritten. Any other browser policy a parent set stays.
+    private static readonly string[] ManagedLists = { "URLBlocklist", "URLAllowlist" };
+    private static readonly string[] ManagedValues =
+        { "ForceGoogleSafeSearch", "ForceBingSafeSearch", "ForceYouTubeRestrict", "InPrivateModeAvailability", "IncognitoModeAvailability" };
+
+    public static void ApplyTo(RegistryKey hive, WebFilterSettings? settings)
+    {
         var plan = WebFilterPolicy.Build(settings);
         foreach (var path in Browsers)
         {
             var edge = path.EndsWith("Edge");
-            hive.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
-            if (plan == null) continue;
+            using (var existing = hive.OpenSubKey(path, writable: true))
+            {
+                if (existing != null)
+                {
+                    foreach (var list in ManagedLists) existing.DeleteSubKeyTree(list, throwOnMissingSubKey: false);
+                    foreach (var value in ManagedValues) existing.DeleteValue(value, throwOnMissingValue: false);
+                }
+            }
+            if (plan == null)
+            {
+                using (var left = hive.OpenSubKey(path))
+                    if (left == null || left.ValueCount > 0 || left.SubKeyCount > 0) continue;
+                hive.DeleteSubKey(path, throwOnMissingSubKey: false); // tidy up an empty key we created
+                continue;
+            }
             using var key = hive.CreateSubKey(path);
             WriteList(key, "URLBlocklist", plan.Blocklist);
             WriteList(key, "URLAllowlist", plan.Allowlist);
@@ -72,7 +96,6 @@ public static class WebFilterApplier
             if (plan.NoPrivate)
                 key.SetValue(edge ? "InPrivateModeAvailability" : "IncognitoModeAvailability", 1, RegistryValueKind.DWord);
         }
-        return true;
     }
 
     private static void WriteList(RegistryKey parent, string name, List<string> items)

@@ -1,5 +1,5 @@
 // Pretends to be the phone. Pairs with a code, then sends one command to the agent and prints the reply.
-//   node tools/phone-sim.mjs pair  <relayUrl> <familyId> <code>      -> saves phone.json
+//   node tools/phone-sim.mjs pair  <relayUrl> <familyId> <code> [name] -> saves phone.json
 //   node tools/phone-sim.mjs send  type=get-state
 //   node tools/phone-sim.mjs send  type=update-child childId=ab12 limitMinutes=90
 // The family id is printed by the agent: see "gg relay-setup".
@@ -9,14 +9,14 @@ const [, , mode, ...rest] = process.argv;
 const file = new URL("./phone.json", import.meta.url);
 
 if (mode === "pair") {
-  const [relay, family, code] = rest;
+  const [relay, family, code, name = "Phone simulator"] = rest;
   const res = await fetch(`${relay.replace(/\/$/, "")}/family/${family}/join`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pairCode: code }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pairCode: code, name }),
   });
   const body = await res.json();
   if (!res.ok) { console.error("Pairing failed:", body.error); process.exit(1); }
   fs.writeFileSync(file, JSON.stringify({ relay: relay.replace(/\/$/, ""), family, phoneToken: body.phoneToken }));
-  console.log("Paired. Saved phone.json");
+  console.log(`Paired as ${body.phoneId}. Saved phone.json`);
 } else if (mode === "send") {
   const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
   // Either one JSON argument, or key=value pairs (easier in PowerShell): send type=update-child childId=ab12 locked=true
@@ -39,5 +39,5 @@ if (mode === "pair") {
     ws.close(); process.exit(0);
   };
 } else {
-  console.log("Usage: pair <relayUrl> <familyId> <code> | send '<json>'");
+  console.log("Usage: pair <relayUrl> <familyId> <code> [name] | send '<json>'");
 }

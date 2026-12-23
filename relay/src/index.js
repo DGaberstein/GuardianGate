@@ -1,6 +1,6 @@
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
-const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|agent|phone)$/;
+const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|agent|phone)$/;
 
 function randomHex(bytes) {
   const a = new Uint8Array(bytes);
@@ -40,8 +40,26 @@ export class FamilyRoom {
     if (step === "create") return this.create(request);
     if (step === "invite") return this.invite(request);
     if (step === "join") return this.join(request);
+    if (step === "phones") return this.phones(request);
+    if (step === "revoke") return this.revoke(request);
     if (step === "agent" || step === "phone") return this.connect(request, step);
     return json({ error: "not found" }, 404);
+  }
+
+  // Phones are stored as { id, hash, name, addedAt }. Families created before phone ids existed stored bare
+  // hashes; those are given an id the first time they are read.
+  async loadTokens() {
+    const tokens = await this.state.storage.get("tokens");
+    if (!tokens) return null;
+    if (tokens.phones.some((p) => typeof p === "string")) {
+      tokens.phones = tokens.phones.map((p) => (typeof p === "string" ? { id: "p" + randomHex(4), hash: p, name: "Phone", addedAt: null } : p));
+      await this.state.storage.put("tokens", tokens);
+    }
+    return tokens;
+  }
+
+  async isAgent(request, tokens) {
+    return !!tokens && (await sha256Hex(bearer(request))) === tokens.agent;
   }
 
   // Agent calls this once, on first setup. Returns the agent token and a pairing code for the first phone.
@@ -57,8 +75,8 @@ export class FamilyRoom {
   // An authorized agent asks for a new pairing code, for example to add a second parent's phone.
   async invite(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
-    const tokens = await this.state.storage.get("tokens");
-    if (!tokens || (await sha256Hex(bearer(request))) !== tokens.agent) return json({ error: "unauthorized" }, 401);
+    const tokens = await this.loadTokens();
+    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
     const pairCode = await this.newPairing();
     return json({ pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
@@ -68,7 +86,8 @@ export class FamilyRoom {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     const body = await request.json().catch(() => null);
     const code = body && typeof body.pairCode === "string" ? body.pairCode.trim() : "";
-    const tokens = await this.state.storage.get("tokens");
+    const name = body && typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 40) : "Phone";
+    const tokens = await this.loadTokens();
     const pairing = await this.state.storage.get("pairing");
     if (!tokens || !pairing) return json({ error: "no pairing code is waiting" }, 404);
     if (pairing.attempts >= MAX_PAIR_ATTEMPTS) return json({ error: "too many attempts, ask for a new code" }, 429);
@@ -79,10 +98,35 @@ export class FamilyRoom {
       return json({ error: "wrong code" }, 403);
     }
     const phoneToken = randomHex(32);
-    tokens.phones.push(await sha256Hex(phoneToken));
+    const phoneId = "p" + randomHex(4);
+    tokens.phones.push({ id: phoneId, hash: await sha256Hex(phoneToken), name, addedAt: Date.now() });
     await this.state.storage.put("tokens", tokens);
     await this.state.storage.delete("pairing");
-    return json({ phoneToken });
+    return json({ phoneToken, phoneId });
+  }
+
+  // Agent only: the paired phones, without their tokens.
+  async phones(request) {
+    if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
+    const tokens = await this.loadTokens();
+    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
+    return json({
+      phones: tokens.phones.map((p) => ({ id: p.id, name: p.name, addedAt: p.addedAt, online: this.state.getWebSockets(p.id).length > 0 })),
+    });
+  }
+
+  // Agent only: unpair a phone. Its token stops working and any open connection is closed at once.
+  async revoke(request) {
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+    const tokens = await this.loadTokens();
+    if (!(await this.isAgent(request, tokens))) return json({ error: "unauthorized" }, 401);
+    const body = await request.json().catch(() => null);
+    const phoneId = body && typeof body.phoneId === "string" ? body.phoneId : "";
+    if (!tokens.phones.some((p) => p.id === phoneId)) return json({ error: "no such phone" }, 404);
+    tokens.phones = tokens.phones.filter((p) => p.id !== phoneId);
+    await this.state.storage.put("tokens", tokens);
+    for (const ws of this.state.getWebSockets(phoneId)) ws.close(4001, "removed");
+    return json({ removed: phoneId });
   }
 
   async newPairing() {
@@ -97,25 +141,32 @@ export class FamilyRoom {
 
   async connect(request, role) {
     if (request.headers.get("Upgrade") !== "websocket") return json({ error: "expected websocket" }, 426);
-    const tokens = await this.state.storage.get("tokens");
+    const tokens = await this.loadTokens();
     if (!tokens) return json({ error: "unauthorized" }, 401);
     const hash = await sha256Hex(bearer(request));
-    const allowed = role === "agent" ? hash === tokens.agent : tokens.phones.includes(hash);
+    const phone = role === "phone" ? tokens.phones.find((p) => p.hash === hash) : null;
+    const allowed = role === "agent" ? hash === tokens.agent : !!phone;
     if (!allowed) return json({ error: "unauthorized" }, 401);
     if (role === "agent") {
       // Only one agent connection at a time: a new one replaces the old one.
       for (const old of this.state.getWebSockets("agent")) old.close(4000, "replaced");
     }
     const [client, server] = Object.values(new WebSocketPair());
-    this.state.acceptWebSocket(server, [role]);
+    this.state.acceptWebSocket(server, role === "agent" ? ["agent"] : ["phone", phone.id]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   // Relay opaque messages: agent to phones, phones to agent. The Worker never reads the content.
+  // Phone messages are wrapped as {"from":"<phone id>","msg":"<original text>"} so the agent can log who sent what.
   async webSocketMessage(ws, message) {
-    const [role] = this.state.getTags(ws);
-    const target = role === "agent" ? "phone" : "agent";
-    for (const peer of this.state.getWebSockets(target)) peer.send(message);
+    const [role, phoneId] = this.state.getTags(ws);
+    if (role === "agent") {
+      for (const peer of this.state.getWebSockets("phone")) peer.send(message);
+      return;
+    }
+    if (typeof message !== "string") return; // the protocol is JSON text only
+    const wrapped = JSON.stringify({ from: phoneId, msg: message });
+    for (const peer of this.state.getWebSockets("agent")) peer.send(wrapped);
   }
 
   async webSocketClose(ws, code, reason) {
