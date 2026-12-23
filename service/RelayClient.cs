@@ -9,7 +9,19 @@ public record RelayConfig(string RelayUrl, string FamilyId, string PcToken);
 public static class RelayConfigStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "relay.json");
-    public static RelayConfig? Load() => AtomicFile.ReadJson<RelayConfig>(FilePath);
+    // Files written before version 2 named the token differently. They are read and saved again in the new format.
+    private const string OlderTokenName = "AgentToken";
+
+    public static RelayConfig? Load()
+    {
+        var c = AtomicFile.ReadJson<RelayConfig>(FilePath);
+        if (c == null || !string.IsNullOrEmpty(c.PcToken)) return c;
+        var old = AtomicFile.ReadJson<Dictionary<string, JsonElement>>(FilePath);
+        if (old == null || !old.TryGetValue(OlderTokenName, out var t) || t.ValueKind != JsonValueKind.String) return null;
+        c = c with { PcToken = t.GetString()! };
+        try { Save(c); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return c;
+    }
     public static void Save(RelayConfig c) { ProtectedFolder.Ensure(); AtomicFile.Write(FilePath, JsonSerializer.Serialize(c)); }
 
     // One-time setup: creates the family on the relay and returns the pairing code for the first phone.

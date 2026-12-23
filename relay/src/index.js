@@ -1,5 +1,6 @@
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
+const OLDER_PC_KEY = "agent"; // key used before version 2
 const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|pc|phone)$/;
 
 function randomHex(bytes) {
@@ -51,6 +52,12 @@ export class FamilyRoom {
   async loadTokens() {
     const tokens = await this.state.storage.get("tokens");
     if (!tokens) return null;
+    // Families created before the rename stored the PC token under an older key. Move it once.
+    if (!tokens.pc && tokens[OLDER_PC_KEY]) {
+      tokens.pc = tokens[OLDER_PC_KEY];
+      delete tokens[OLDER_PC_KEY];
+      await this.state.storage.put("tokens", tokens);
+    }
     if (tokens.phones.some((p) => typeof p === "string")) {
       tokens.phones = tokens.phones.map((p) => (typeof p === "string" ? { id: "p" + randomHex(4), hash: p, name: "Phone", addedAt: null } : p));
       await this.state.storage.put("tokens", tokens);

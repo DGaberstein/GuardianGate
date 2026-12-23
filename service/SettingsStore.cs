@@ -2,6 +2,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GuardianGate.Service;
 
@@ -16,9 +17,22 @@ public record ChildLink(
     bool Locked = false,
     int ExtraMinutes = 0,
     DateOnly? ExtraDate = null,
-    WebFilterSettings? Web = null);
+    WebFilterSettings? Web = null,
+    // Added with the weekly plan. Older settings files do not have these, so they mean "same every day".
+    Dictionary<DayOfWeek, DayRule>? Week = null,
+    List<DayException>? Exceptions = null,
+    DateOnly? BedtimeSkipDate = null)   // no bedtime for the night that starts on this date
+{
+    // Fields written by a newer version are kept as they are, so updating and going back never loses settings.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
+}
 
-public record FamilySettings(List<ChildLink> Links);
+// Version 0: files from before the version number existed. Version 2: weekly plan and exceptions.
+public record FamilySettings(List<ChildLink> Links, int Version = 0)
+{
+    public const int CurrentVersion = 2;
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
+}
 
 // Shared by the settings and usage files. Only SYSTEM and Administrators may touch the folder.
 public static class ProtectedFolder
@@ -107,9 +121,24 @@ public class SettingsStore
             if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak"))
                 return _lastGood = new FamilySettings(new List<ChildLink>());
             var loaded = AtomicFile.ReadJson<FamilySettings>(FilePath);
-            if (loaded?.Links != null) return _lastGood = loaded;
+            if (loaded?.Links != null)
+            {
+                KeepCopyOfOlderVersion(loaded.Version);
+                return _lastGood = loaded;
+            }
             return _lastGood ?? throw new InvalidDataException("settings.json and settings.json.bak are both unreadable");
         }
+    }
+
+    // Settings from an older version load as they are: every new field has a default that means "behave as before".
+    // Before the first save in the new format, a copy of the old file is kept (settings.v0.json) in case it is needed.
+    private static void KeepCopyOfOlderVersion(int version)
+    {
+        if (version >= FamilySettings.CurrentVersion) return;
+        var copy = Path.Combine(ProtectedFolder.Dir, $"settings.v{version}.json");
+        try { if (!File.Exists(copy) && File.Exists(FilePath)) File.Copy(FilePath, copy); }
+        catch (IOException) { } // a missing copy must never stop the rules
+        catch (UnauthorizedAccessException) { }
     }
 
     public void Save(FamilySettings settings)
@@ -117,10 +146,18 @@ public class SettingsStore
         lock (_gate)
         {
             ProtectedFolder.Ensure();
-            AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings));
+            // Never lower the version number or drop fields a newer version wrote.
+            settings = settings with
+            {
+                Version = Math.Max(FamilySettings.CurrentVersion, Math.Max(settings.Version, _lastGood?.Version ?? 0)),
+                Extra = settings.Extra ?? _lastGood?.Extra,
+            };
+            AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings, Json));
             _lastGood = settings;
         }
     }
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     // Read, change and save as one step, so two phone commands at once cannot overwrite each other.
     public FamilySettings Update(Func<FamilySettings, FamilySettings> change)

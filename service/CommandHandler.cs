@@ -36,9 +36,57 @@ public class CommandHandler
                 ["bedtimeEnd"] = (l.BedtimeEnd ?? RuleEngine.DefaultBedEnd).ToString("HH:mm"),
                 ["status"] = verdict.ToString(),
                 ["web"] = JsonSerializer.SerializeToNode(l.Web ?? new WebFilterSettings(On: false), CamelCase),
+                ["today"] = TodayJson(l, day),
+                ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
+                ["week"] = WeekJson(l),
+                ["exceptions"] = new JsonArray(ScheduleText.Tidy(l.Exceptions ?? new(), day).Select(e => (JsonNode)new JsonObject
+                {
+                    ["from"] = e.From.ToString("yyyy-MM-dd"), ["to"] = e.To.ToString("yyyy-MM-dd"), ["note"] = e.Note, ["rule"] = RuleJson(e.Rule),
+                }).ToArray()),
             });
         }
         return new JsonObject { ["type"] = "state", ["machine"] = Environment.MachineName, ["children"] = children };
+    }
+
+    private static JsonObject RuleJson(DayRule r) => new()
+    {
+        ["limitMinutes"] = r.LimitMinutes, ["bedtimeOn"] = r.BedtimeOn,
+        ["bedtimeStart"] = r.Start.ToString("HH:mm"), ["bedtimeEnd"] = r.End.ToString("HH:mm"),
+    };
+
+    private static JsonObject TodayJson(ChildLink l, DateOnly day)
+    {
+        var rule = RuleEngine.RuleFor(l, day, out var source, out var note);
+        var o = RuleJson(rule);
+        o["limitWithExtraMinutes"] = RuleEngine.LimitMinutes(l, day);
+        o["source"] = source.ToString().ToLowerInvariant();
+        o["note"] = note;
+        return o;
+    }
+
+    // All seven days, so the app can show the plan without knowing the defaults.
+    private static JsonObject WeekJson(ChildLink l)
+    {
+        var o = new JsonObject();
+        foreach (var d in ScheduleText.WeekOrder)
+        {
+            var custom = l.Week != null && l.Week.ContainsKey(d);
+            var r = custom ? l.Week![d] : new DayRule(l.DailyLimitMinutes, l.BedtimeOn, l.BedtimeStart, l.BedtimeEnd);
+            var j = RuleJson(r);
+            j["custom"] = custom;
+            o[d.ToString().ToLowerInvariant()] = j;
+        }
+        return o;
+    }
+
+    private static DayRule ParseRule(JsonObject j, DayRule? basis = null)
+    {
+        var b = basis ?? new DayRule(120);
+        return new DayRule(
+            j["limitMinutes"] != null ? Clamp(j["limitMinutes"]!.GetValue<int>()) : b.LimitMinutes,
+            j["bedtimeOn"]?.GetValue<bool>() ?? b.BedtimeOn,
+            j["bedtimeStart"] != null ? TimeOnly.Parse(j["bedtimeStart"]!.GetValue<string>()) : b.BedtimeStart,
+            j["bedtimeEnd"] != null ? TimeOnly.Parse(j["bedtimeEnd"]!.GetValue<string>()) : b.BedtimeEnd);
     }
 
     public JsonObject Handle(string message)
@@ -72,19 +120,15 @@ public class CommandHandler
                     if (acct == null) return Error("no such account");
                     var name = msg["name"]?.GetValue<string>() ?? acct.Name;
                     var limit = Clamp(msg["limitMinutes"]?.GetValue<int>() ?? 120);
-                    _store.Update(s =>
-                    {
-                        var links = s.Links.Where(l => l.Sid != acct.Sid).ToList();
-                        links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], name, acct.Sid, limit));
-                        return new FamilySettings(links);
-                    });
+                    // Linking an account that is already linked keeps its id, weekly plan, exceptions and web filter.
+                    _store.Update(s => s with { Links = Upsert(s.Links, acct.Sid, name, limit) });
                     return Reply(State());
                 }
 
                 case "unlink":
                 {
                     var id = msg["childId"]?.GetValue<string>();
-                    _store.Update(s => new FamilySettings(s.Links.Where(l => l.ChildId != id).ToList()));
+                    _store.Update(s => s with { Links = s.Links.Where(l => l.ChildId != id).ToList() });
                     return Reply(State());
                 }
 
@@ -99,7 +143,7 @@ public class CommandHandler
                         if (link == null) return s;
                         found = true;
                         var updated = type == "extra-time" ? AddExtra(link, msg) : Update(link, msg);
-                        return new FamilySettings(s.Links.Select(l => l.ChildId == id ? updated : l).ToList());
+                        return s with { Links = s.Links.Select(l => l.ChildId == id ? updated : l).ToList() };
                     });
                     if (!found) return Error("unknown child");
                     return Reply(State());
@@ -115,6 +159,18 @@ public class CommandHandler
 
     private static int Clamp(int minutes) => Math.Clamp(minutes, 0, 24 * 60);
 
+    // Adds a new child link, or updates name and everyday limit of an existing one and keeps everything else.
+    public static List<ChildLink> Upsert(List<ChildLink> links, string sid, string name, int limitMinutes,
+        bool? bedtimeOn = null, TimeOnly? bedStart = null, TimeOnly? bedEnd = null)
+    {
+        var existing = links.FirstOrDefault(l => l.Sid == sid);
+        var link = existing == null
+            ? new ChildLink(Guid.NewGuid().ToString("N")[..8], name, sid, limitMinutes)
+            : existing with { ChildName = name, DailyLimitMinutes = limitMinutes };
+        if (bedtimeOn != null) link = link with { BedtimeOn = bedtimeOn.Value, BedtimeStart = bedStart ?? link.BedtimeStart, BedtimeEnd = bedEnd ?? link.BedtimeEnd };
+        return links.Where(l => l.Sid != sid).Append(link).ToList();
+    }
+
     private ChildLink AddExtra(ChildLink l, JsonObject m)
     {
         var today = DateOnly.FromDateTime(_now());
@@ -123,8 +179,48 @@ public class CommandHandler
         return l with { ExtraMinutes = Math.Max(0, current + add), ExtraDate = today };
     }
 
-    private static ChildLink Update(ChildLink l, JsonObject m)
+    private ChildLink Update(ChildLink l, JsonObject m)
     {
+        var now = _now();
+        var today = DateOnly.FromDateTime(now);
+
+        // "week": { "friday": { "limitMinutes": 180, "bedtimeStart": "22:00" }, "monday": null }
+        // A day set to null goes back to the everyday rules.
+        if (m["week"] is JsonObject week)
+        {
+            var plan = new Dictionary<DayOfWeek, DayRule>(l.Week ?? new());
+            foreach (var (key, value) in week)
+            {
+                var day = ScheduleText.ParseDay(key) ?? throw new FormatException("unknown day " + key);
+                if (value == null) { plan.Remove(day); continue; }
+                var basis = plan.TryGetValue(day, out var cur) ? cur : RuleEngine.RuleFor(l with { Week = null, Exceptions = null }, today);
+                plan[day] = ParseRule(value as JsonObject ?? throw new FormatException("day must be an object"), basis);
+            }
+            l = l with { Week = plan.Count == 0 ? null : plan };
+        }
+
+        // "exceptions": the complete new list, [{ "from": "2026-12-24", "to": "2026-12-26", "note": "Christmas", "rule": {...} }]
+        if (m["exceptions"] is JsonArray list)
+        {
+            var parsed = new List<DayException>();
+            foreach (var item in list)
+            {
+                var o = item as JsonObject ?? throw new FormatException("exception must be an object");
+                var from = ScheduleText.ParseDate(o["from"]?.GetValue<string>() ?? "") ?? throw new FormatException("bad date");
+                var to = o["to"] != null ? ScheduleText.ParseDate(o["to"]!.GetValue<string>()) ?? throw new FormatException("bad date") : from;
+                if (to < from || to.DayNumber - from.DayNumber >= ScheduleText.MaxExceptionDays) throw new FormatException("bad date range");
+                var note = o["note"]?.GetValue<string>();
+                if (note?.Length > 60) note = note[..60];
+                var rule = o["rule"] == null ? new JsonObject() : o["rule"] as JsonObject ?? throw new FormatException("rule must be an object");
+                parsed.Add(new DayException(from, to, ParseRule(rule, RuleEngine.RuleFor(l with { Exceptions = null }, from)), note));
+            }
+            if (parsed.Count > ScheduleText.MaxExceptions) throw new FormatException("too many exceptions");
+            l = l with { Exceptions = ScheduleText.Tidy(parsed, today) };
+        }
+
+        if (m["skipBedtimeTonight"] != null)
+            l = l with { BedtimeSkipDate = m["skipBedtimeTonight"]!.GetValue<bool>() ? RuleEngine.TonightDate(l, now) : null };
+
         if (m["limitMinutes"] != null) l = l with { DailyLimitMinutes = Clamp(m["limitMinutes"]!.GetValue<int>()) };
         if (m["locked"] != null) l = l with { Locked = m["locked"]!.GetValue<bool>() };
         if (m["bedtimeOn"] != null) l = l with { BedtimeOn = m["bedtimeOn"]!.GetValue<bool>() };

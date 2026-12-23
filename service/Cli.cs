@@ -7,7 +7,7 @@ namespace GuardianGate.Service;
 public static class Cli
 {
     public static readonly string[] Commands = { "list-accounts", "link", "unlink", "lock", "unlock", "status", "web", "relay-setup", "relay-invite",
-        "phones", "phone-remove", "check", "sessions", "restore-system", "help" };
+        "phones", "phone-remove", "check", "sessions", "restore-system", "schedule", "exception", "extra", "help" };
 
     public static int Run(string[] args)
     {
@@ -50,21 +50,140 @@ public static class Cli
                 if (acct.IsAdministrator)
                     Console.WriteLine($"WARNING: '{acct.Name}' is an administrator and can switch the protection off. Use a standard account.");
 
-                var limit = int.Parse(opt.GetValueOrDefault("limit", "120"));
-                TimeOnly? bs = null, be = null;
+                if (!int.TryParse(opt.GetValueOrDefault("limit", "120"), out var limit) || limit < 0 || limit > 1440)
+                    return Fail("--limit must be minutes from 0 to 1440");
+                bool? bedOn = null; TimeOnly? bs = null, be = null;
                 if (opt.TryGetValue("bedtime", out var bt))
                 {
-                    var parts = bt.Split('-');
-                    if (parts.Length != 2) return Fail("--bedtime must look like 21:00-07:00");
-                    bs = TimeOnly.Parse(parts[0]); be = TimeOnly.Parse(parts[1]);
+                    if (!ScheduleText.TryParseBedtime(bt, out var on, out bs, out be)) return Fail("--bedtime must look like 21:00-07:00, or off");
+                    bedOn = on;
                 }
                 var name = opt.GetValueOrDefault("name", acct.Name);
-                var settings = store.Load();
-                var links = settings.Links.Where(l => l.Sid != acct.Sid).ToList();
-                links.Add(new ChildLink(Guid.NewGuid().ToString("N")[..8], name, acct.Sid, limit,
-                    BedtimeOn: bs != null, BedtimeStart: bs, BedtimeEnd: be));
-                store.Save(new FamilySettings(links));
-                Console.WriteLine($"Linked {acct.Name} as '{name}': {limit} min a day" + (bs != null ? $", bedtime {bs:HH\\:mm}-{be:HH\\:mm}" : ", no bedtime"));
+                // Linking again changes name, everyday limit and bedtime, and keeps the weekly plan, exceptions and web filter.
+                var settings = store.Update(s =>
+                {
+                    var isNew = s.Links.All(l => l.Sid != acct.Sid);
+                    return s with { Links = CommandHandler.Upsert(s.Links, acct.Sid, name, limit, bedOn ?? (isNew ? false : null), bs, be) };
+                });
+                var link = settings.Links.First(l => l.Sid == acct.Sid);
+                Console.WriteLine($"Linked {acct.Name} as '{name}': every day {ScheduleText.Describe(new DayRule(link.DailyLimitMinutes, link.BedtimeOn, link.BedtimeStart, link.BedtimeEnd))}");
+                if (link.Week != null || link.Exceptions is { Count: > 0 }) Console.WriteLine($"The weekly plan and exceptions are kept. See: schedule --user {acct.Name}");
+                return 0;
+            }
+
+            case "schedule":
+            {
+                if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
+                var sid = LinkedSid(accounts, store, user);
+                if (sid == null) return Fail($"'{user}' is not linked. Use: link --user {user}");
+
+                if (opt.TryGetValue("days", out var daysText))
+                {
+                    var days = ScheduleText.ParseDays(daysText);
+                    if (days == null) return Fail("--days must look like fri, mon-thu, sat,sun, weekend or all");
+                    var clear = opt.ContainsKey("clear");
+                    int? limit = null; bool? bedOn = null; TimeOnly? bs = null, be = null;
+                    if (opt.TryGetValue("limit", out var lt))
+                    {
+                        if (!int.TryParse(lt, out var v) || v < 0 || v > 1440) return Fail("--limit must be minutes from 0 to 1440");
+                        limit = v;
+                    }
+                    if (opt.TryGetValue("bedtime", out var bt))
+                    {
+                        if (!ScheduleText.TryParseBedtime(bt, out var on, out bs, out be)) return Fail("--bedtime must look like 22:00-08:00, or off");
+                        bedOn = on;
+                    }
+                    if (!clear && limit == null && bedOn == null) return Fail("Give --limit, --bedtime or --clear");
+                    store.Update(s => s with { Links = s.Links.Select(l =>
+                    {
+                        if (l.Sid != sid) return l;
+                        var week = new Dictionary<DayOfWeek, DayRule>(l.Week ?? new());
+                        var everyday = new DayRule(l.DailyLimitMinutes, l.BedtimeOn, l.BedtimeStart, l.BedtimeEnd);
+                        foreach (var d in days)
+                        {
+                            if (clear) { week.Remove(d); continue; }
+                            var cur = week.TryGetValue(d, out var r) ? r : everyday;
+                            week[d] = cur with
+                            {
+                                LimitMinutes = limit ?? cur.LimitMinutes,
+                                BedtimeOn = bedOn ?? cur.BedtimeOn,
+                                BedtimeStart = bedOn == true ? bs : cur.BedtimeStart,
+                                BedtimeEnd = bedOn == true ? be : cur.BedtimeEnd,
+                            };
+                        }
+                        return l with { Week = week.Count == 0 ? null : week };
+                    }).ToList() });
+                }
+                PrintSchedule(store.Load().Links.First(l => l.Sid == sid));
+                return 0;
+            }
+
+            case "exception":
+            {
+                if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
+                var sid = LinkedSid(accounts, store, user);
+                if (sid == null) return Fail($"'{user}' is not linked. Use: link --user {user}");
+                var today = DateOnly.FromDateTime(DateTime.Now);
+
+                if (opt.TryGetValue("remove", out var rm))
+                {
+                    var date = ScheduleText.ParseDate(rm);
+                    if (date == null) return Fail("--remove needs a date like 2026-12-24 or 24.12.2026");
+                    var removed = 0;
+                    store.Update(s => s with { Links = s.Links.Select(l =>
+                    {
+                        if (l.Sid != sid || l.Exceptions == null) return l;
+                        var keep = l.Exceptions.Where(e => !(e.From <= date && date <= e.To)).ToList();
+                        removed = l.Exceptions.Count - keep.Count;
+                        return l with { Exceptions = keep };
+                    }).ToList() });
+                    Console.WriteLine(removed == 0 ? $"No exception covers {date:yyyy-MM-dd}." : $"Removed {removed} exception(s).");
+                    PrintSchedule(store.Load().Links.First(l => l.Sid == sid));
+                    return 0;
+                }
+
+                if (!opt.TryGetValue("from", out var fromText)) return Fail("Missing --from <date>. Example: exception --user Kai --from 24.12.2026 --to 26.12.2026 --limit 300 --note Christmas");
+                var from = ScheduleText.ParseDate(fromText);
+                var to = opt.TryGetValue("to", out var toText) ? ScheduleText.ParseDate(toText) : from;
+                if (from == null || to == null) return Fail("Dates must look like 2026-12-24 or 24.12.2026");
+                if (to < from) return Fail("--to is before --from");
+                if (to.Value.DayNumber - from.Value.DayNumber >= ScheduleText.MaxExceptionDays) return Fail("An exception can be at most one year long");
+                if (to < today) return Fail("That date is already over");
+
+                int? exLimit = null; bool? exBed = null; TimeOnly? exStart = null, exEnd = null;
+                if (opt.TryGetValue("limit", out var el))
+                {
+                    if (!int.TryParse(el, out var v) || v < 0 || v > 1440) return Fail("--limit must be minutes from 0 to 1440 (0 = no PC that day, 1440 = no limit)");
+                    exLimit = v;
+                }
+                if (opt.TryGetValue("bedtime", out var eb))
+                {
+                    if (!ScheduleText.TryParseBedtime(eb, out var on, out exStart, out exEnd)) return Fail("--bedtime must look like 23:00-09:00, or off");
+                    exBed = on;
+                }
+                if (exLimit == null && exBed == null) return Fail("Give --limit and/or --bedtime for the exception");
+                var note = opt.GetValueOrDefault("note");
+                if (note?.Length > 60) note = note[..60];
+
+                var tooMany = false;
+                store.Update(s => s with { Links = s.Links.Select(l =>
+                {
+                    if (l.Sid != sid) return l;
+                    var basis = RuleEngine.RuleFor(l with { Exceptions = null }, from.Value);
+                    var rule = basis with
+                    {
+                        LimitMinutes = exLimit ?? basis.LimitMinutes,
+                        BedtimeOn = exBed ?? basis.BedtimeOn,
+                        BedtimeStart = exBed == true ? exStart : basis.BedtimeStart,
+                        BedtimeEnd = exBed == true ? exEnd : basis.BedtimeEnd,
+                    };
+                    var list = ScheduleText.Tidy(l.Exceptions ?? new(), today);
+                    if (list.Count >= ScheduleText.MaxExceptions) { tooMany = true; return l; }
+                    list.Add(new DayException(from.Value, to.Value, rule, note));
+                    return l with { Exceptions = list };
+                }).ToList() });
+                if (tooMany) return Fail($"There are already {ScheduleText.MaxExceptions} exceptions. Remove one first.");
+                PrintSchedule(store.Load().Links.First(l => l.Sid == sid));
                 return 0;
             }
 
@@ -80,7 +199,7 @@ public static class Cli
                 var links = cmd == "unlink"
                     ? settings.Links.Where(l => l.Sid != acct.Sid).ToList()
                     : settings.Links.Select(l => l.Sid == acct.Sid ? l with { Locked = cmd == "lock" } : l).ToList();
-                store.Save(new FamilySettings(links));
+                store.Save(settings with { Links = links });
                 if (cmd == "unlink") try { WebFilterApplier.Apply(acct.Sid, null); } catch { }
                 Console.WriteLine($"{cmd} done for {user}");
                 return 0;
@@ -99,7 +218,7 @@ public static class Cli
                 if (opt.TryGetValue("safesearch", out var ss)) w = w with { SafeSearch = ss == "on" };
                 if (opt.TryGetValue("private-windows", out var pw)) w = w with { NoPrivateWindows = pw == "off" };
                 if (opt.TryGetValue("filter", out var f)) w = w with { On = f == "on" };
-                store.Save(new FamilySettings(settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = w } : l).ToList()));
+                store.Save(settings with { Links = settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = w } : l).ToList() });
                 Console.WriteLine($"Web filter for {user}: {(w.On ? "on" : "off")}, blocked: {string.Join(' ', w.Blocked ?? new())}, " +
                                   $"only-allowed: {string.Join(' ', w.OnlyAllowed ?? new())}, safe search {(w.SafeSearch ? "on" : "off")}, " +
                                   $"private windows {(w.NoPrivateWindows ? "blocked" : "allowed")}. Applies the next time the child is signed in (within 30 s).");
@@ -175,16 +294,56 @@ public static class Cli
                 Console.WriteLine("Safe Mode entry removed and the time zone right given back to standard users.");
                 return 0;
 
+            case "extra":
+            {
+                if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
+                var sid = LinkedSid(accounts, store, user);
+                if (sid == null) return Fail($"'{user}' is not linked. Use: link --user {user}");
+                var now = DateTime.Now;
+                var today = DateOnly.FromDateTime(now);
+                int? minutes = null;
+                if (opt.TryGetValue("minutes", out var mt))
+                {
+                    if (!int.TryParse(mt, out var v) || v < -240 || v > 240) return Fail("--minutes must be from -240 to 240");
+                    minutes = v;
+                }
+                bool? skip = opt.ContainsKey("no-bedtime-tonight") ? true : opt.ContainsKey("bedtime-tonight") ? false : null;
+                if (minutes == null && skip == null) return Fail("Give --minutes 30, --no-bedtime-tonight or --bedtime-tonight");
+                store.Update(s => s with { Links = s.Links.Select(l =>
+                {
+                    if (l.Sid != sid) return l;
+                    if (minutes != null)
+                    {
+                        var current = l.ExtraDate == today ? l.ExtraMinutes : 0;
+                        l = l with { ExtraMinutes = Math.Max(0, current + minutes.Value), ExtraDate = today };
+                    }
+                    if (skip != null) l = l with { BedtimeSkipDate = skip.Value ? RuleEngine.TonightDate(l, now) : null };
+                    return l;
+                }).ToList() });
+                var link = store.Load().Links.First(l => l.Sid == sid);
+                Console.WriteLine($"{link.ChildName}: {RuleEngine.LimitMinutes(link, today)} min today" +
+                                  (link.BedtimeSkipDate == RuleEngine.TonightDate(link, now) ? ", no bedtime tonight" : ""));
+                return 0;
+            }
+
             case "status":
             {
                 var day = DateOnly.FromDateTime(DateTime.Now);
                 var usage = new UsageStore();
                 var settings = store.Load();
                 if (settings.Links.Count == 0) Console.WriteLine("No linked accounts.");
+                var now = DateTime.Now;
                 foreach (var l in settings.Links)
-                    Console.WriteLine($"{l.ChildName}: used {usage.Get(l.Sid, day) / 60} of {l.DailyLimitMinutes} min today" +
-                                      $"{(l.Locked ? ", LOCKED" : "")}" +
-                                      $"{(l.BedtimeOn ? $", bedtime {l.BedtimeStart:HH\\:mm}-{l.BedtimeEnd:HH\\:mm}" : "")}");
+                {
+                    var used = usage.Get(l.Sid, day);
+                    var rule = RuleEngine.RuleFor(l, day, out var source, out var note);
+                    var why = source switch { RuleEngine.RuleSource.Exception => $" (exception{(note != null ? ": " + note : "")})", RuleEngine.RuleSource.Week => $" ({day.DayOfWeek} plan)", _ => "" };
+                    Console.WriteLine($"{l.ChildName}: used {used / 60} of {RuleEngine.LimitMinutes(l, day)} min today{why}, " +
+                                      $"{RuleEngine.MinutesLeft(l, used, now)} min left" +
+                                      (rule.BedtimeOn ? $", bedtime {rule.Start:HH\\:mm}-{rule.End:HH\\:mm}" : ", no bedtime") +
+                                      (l.BedtimeSkipDate == RuleEngine.TonightDate(l, now) ? " (skipped tonight)" : "") +
+                                      (l.Locked ? ", LOCKED" : ""));
+                }
                 return 0;
             }
         }
@@ -193,12 +352,39 @@ public static class Cli
 
     private static int Fail(string msg) { Console.Error.WriteLine(msg); return 1; }
 
+    private static string? LinkedSid(AccountService accounts, SettingsStore store, string user)
+    {
+        var acct = accounts.ListAccounts().FirstOrDefault(a => a.Name.Equals(user, StringComparison.OrdinalIgnoreCase));
+        return acct != null && store.Load().Links.Any(l => l.Sid == acct.Sid) ? acct.Sid : null;
+    }
+
+    private static void PrintSchedule(ChildLink l)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        Console.WriteLine($"Weekly plan for {l.ChildName}:");
+        foreach (var d in ScheduleText.WeekOrder)
+        {
+            var custom = l.Week != null && l.Week.ContainsKey(d);
+            var r = custom ? l.Week![d] : new DayRule(l.DailyLimitMinutes, l.BedtimeOn, l.BedtimeStart, l.BedtimeEnd);
+            Console.WriteLine($"  {d,-10} {ScheduleText.Describe(r)}{(custom ? "" : "  (everyday rules)")}");
+        }
+        var ex = ScheduleText.Tidy(l.Exceptions ?? new(), today);
+        Console.WriteLine(ex.Count == 0 ? "No exceptions." : "Exceptions:");
+        foreach (var e in ex)
+            Console.WriteLine($"  {e.From:yyyy-MM-dd}{(e.To != e.From ? $" to {e.To:yyyy-MM-dd}" : ""),-15} {ScheduleText.Describe(e.Rule)}{(e.Note != null ? "  " + e.Note : "")}");
+    }
+
     private static Dictionary<string, string> ParseOptions(IEnumerable<string> args)
     {
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var list = args.ToList();
         for (var i = 0; i < list.Count; i++)
-            if (list[i].StartsWith("--") && i + 1 < list.Count) d[list[i][2..]] = list[++i];
+        {
+            // "--key value"; a "--key" followed by another option or nothing is a switch (--clear, --force).
+            if (!list[i].StartsWith("--")) continue;
+            var hasValue = i + 1 < list.Count && !list[i + 1].StartsWith("--");
+            d[list[i][2..]] = hasValue ? list[++i] : "";
+        }
         return d;
     }
 
@@ -207,6 +393,15 @@ public static class Cli
   link --user NAME [--name Display] [--limit 120] [--bedtime 21:00-07:00]
   unlink --user NAME
   lock --user NAME | unlock --user NAME
+  schedule --user NAME                           show the weekly plan and exceptions
+  schedule --user NAME --days fri --limit 180 [--bedtime 22:00-08:00|off]
+                                                 own rules for some days (fri, mon-thu, sat,sun, weekend, all; also German: fr, mo-do)
+  schedule --user NAME --days fri --clear        that day goes back to the everyday rules
+  exception --user NAME --from 24.12.2026 [--to 26.12.2026] [--limit 300] [--bedtime 23:00-09:00|off] [--note Christmas]
+                                                 different rules on dates (holidays, exam day). --limit 0 = no PC, 1440 = no limit
+  exception --user NAME --remove 24.12.2026      remove the exception on that date
+  extra --user NAME --minutes 30                 more time today (negative takes time away)
+  extra --user NAME --no-bedtime-tonight         no bedtime for tonight only (--bedtime-tonight undoes it)
   web --user NAME [--block a.com,b.com] [--only a.com,b.com] [--safesearch on|off] [--private-windows on|off] [--filter on|off]
   relay-setup [--url https://...]                connect this PC to the relay, prints a phone pairing code
   relay-invite                                   new pairing code for another phone

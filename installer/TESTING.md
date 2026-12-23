@@ -13,6 +13,16 @@ Use a test PC (or a VM) first. You need two Windows accounts on it: your own **a
 6. `gg lock --user kid` ends the session at once; `gg unlock --user kid` allows it again.
 7. Remove everything: `.\uninstall.ps1 -RemoveData`
 
+## Weekly plan and exceptions
+- `gg schedule --user kid` shows the plan for every day and the coming exceptions.
+- `gg schedule --user kid --days fri --limit 180 --bedtime 22:00-08:00` gives Friday its own rules. `--days` takes `fri`, `mon-thu`, `sat,sun`, `weekend`, `all` (German works too: `fr`, `mo-do`).
+- `gg schedule --user kid --days fri --clear` puts Friday back on the everyday rules.
+- `gg exception --user kid --from 24.12.2026 --to 26.12.2026 --limit 300 --bedtime off --note Christmas` sets different rules on those dates. `--limit 0` means no PC that day.
+- `gg exception --user kid --remove 24.12.2026` removes it.
+- `gg extra --user kid --minutes 30` gives more time today; `gg extra --user kid --no-bedtime-tonight` skips bedtime for one night.
+- A bedtime that crosses midnight belongs to the evening it starts: with Friday 22:00-08:00, Saturday 07:30 is still bedtime.
+- `gg link` on an already linked child changes the everyday rules and keeps the plan, exceptions and web filter.
+
 ## Website filter (Edge and Chrome)
 - `gg web --user kid --block tiktok.com,example.com` blocks those sites and their subdomains.
 - `gg web --user kid --only wikipedia.org,school.edu` allows only those sites, everything else is blocked.
@@ -44,7 +54,9 @@ Run `gg check` after installing. Every line should start with `OK`.
 `uninstall.ps1` gives Windows back its defaults (no Safe Mode entry, the time zone can be changed again).
 
 ## Updating an existing test PC
-Install the new version on the PC and deploy the relay (`cd relay; npx wrangler deploy`) together: the new relay and the new PC version only work with each other. A PC that was connected to the relay before this version needs `gg relay-setup --force` and a new phone pairing. Phones paired before this version keep working and show up as "Phone" in `gg phones`.
+Run `install.ps1` from the new version. It keeps everything in `C:\ProgramData\GuardianGate`: linked children, rules, used time, the relay connection and paired phones. The first time the new version saves, it keeps a copy of the old settings as `settings.v0.json`. Settings a newer version adds are kept if you go back to an older one.
+
+Deploy the relay (`cd relay; npx wrangler deploy`) at the same time as you update the PC. The new relay and the new PC version only work with each other. Existing families and phones carry over. Phones paired before this version keep working and show up as "Phone" in `gg phones`.
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
