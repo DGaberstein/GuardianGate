@@ -155,6 +155,16 @@ public class LocalLink : BackgroundService
 
     public static void RemoveFirewallRule() => Netsh("advfirewall", "firewall", "delete", "rule", $"name={RuleName}");
 
+    public static bool FirewallRuleExists()
+    {
+        var psi = new ProcessStartInfo("netsh.exe") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "advfirewall", "firewall", "show", "rule", $"name={RuleName}" }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        p.WaitForExit(15000);
+        return p.ExitCode == 0; // netsh returns 1 when no rule has that name
+    }
+
     private static void Netsh(params string[] args)
     {
         var psi = new ProcessStartInfo("netsh.exe") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };

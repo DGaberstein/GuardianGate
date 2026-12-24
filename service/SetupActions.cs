@@ -75,7 +75,7 @@ public static class SetupActions
         StartService();
     }
 
-    public static void Uninstall(bool removeData, IProgress<string> step)
+    public static List<Leftover> Uninstall(bool removeData, IProgress<string> step)
     {
         var links = new SettingsStore().Load().Links;
 
@@ -105,10 +105,75 @@ public static class SetupActions
             try { Directory.Delete(ProtectedFolder.Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
+        step.Report(Txt.S("Checking for anything left over", "Prüfe, ob etwas übrig ist"));
+        var leftovers = CleanupLeftovers();
+
         // This program may be running from the folder, so the folder is removed a moment after it closes.
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 4 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
-            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+        if (Directory.Exists(InstallDir))
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 4 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
+                { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+        return leftovers;
     }
+
+    // ---------- leftover check ----------
+
+    public record Leftover(string What, bool WasLeft, string? Error = null);
+
+    // Looks for everything GuardianGate may have changed and puts back what is still there. Safe to run any
+    // number of times, also when GuardianGate was never installed. Run as the last step of uninstalling,
+    // and on its own with "GuardianGate-Setup.exe --cleanup".
+    public static List<Leftover> CleanupLeftovers()
+    {
+        var result = new List<Leftover>();
+        void Check(string what, Func<bool> isLeft, Action fix)
+        {
+            try
+            {
+                if (!isLeft()) { result.Add(new Leftover(what, false)); return; }
+                fix();
+                result.Add(new Leftover(what, true, isLeft() ? Txt.S("could not be removed", "konnte nicht entfernt werden") : null));
+            }
+            catch (Exception ex) { result.Add(new Leftover(what, true, ex.Message)); }
+        }
+
+        Check(Txt.S("GuardianGate service", "GuardianGate-Dienst"),
+            () => Find() is { } sc && Dispose(sc),
+            () => { StopService(); Scm.Delete(ServiceName); Thread.Sleep(1000); });
+        Check(Txt.S("Running GuardianGate windows", "Laufende GuardianGate-Fenster"),
+            () => Process.GetProcessesByName("GuardianGate").Any(p => p.Id != Environment.ProcessId),
+            StopOtherCopies);
+        Check(Txt.S("Safe Mode entry", "Eintrag für den abgesicherten Modus"),
+            () => new[] { "Minimal", "Network" }.Any(m => Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\SafeBoot\{m}\{ServiceName}") is { } k && Dispose(k)),
+            SystemHardening.Undo);
+        Check(Txt.S("Time zone right for standard accounts", "Zeitzonen-Recht für Standard-Konten"),
+            () => !SystemHardening.Check().UsersCanChangeTimeZone,
+            SystemHardening.Undo);
+        Check(Txt.S("DNS settings of the network adapters", "DNS-Einstellungen der Netzwerkadapter"),
+            DnsLeft,
+            () => { DnsFilter.Apply(DnsFilter.Off); DnsFilter.ClearOwnServers(); });
+        Check(Txt.S("Browser secure-DNS policies", "Browser-Richtlinien für sicheres DNS"),
+            DnsFilter.BrowserPoliciesLeft,
+            () => DnsFilter.Apply(DnsFilter.Off));
+        Check(Txt.S("Firewall rule for the home Wi-Fi link", "Firewall-Regel für die WLAN-Verbindung"),
+            LocalLink.FirewallRuleExists,
+            LocalLink.RemoveFirewallRule);
+        Check(Txt.S("Start menu entry", "Eintrag im Startmenü"),
+            () => File.Exists(StartMenuLink),
+            () => TryDelete(StartMenuLink));
+        Check(Txt.S("Entry in Apps & features", "Eintrag in Apps & Features"),
+            () => Registry.LocalMachine.OpenSubKey(UninstallKey) is { } k && Dispose(k),
+            () => Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
+        Check(Txt.S("gg command in the system PATH", "gg-Befehl im System-PATH"),
+            () => (Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "").Split(';')
+                .Any(p => p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase)),
+            RemoveFromPath);
+        return result;
+    }
+
+    private static bool Dispose(IDisposable d) { d.Dispose(); return true; }
+
+    // Adapters still using the filter servers (also without a saved backup, for example after a broken uninstall).
+    private static bool DnsLeft() => File.Exists(Path.Combine(ProtectedFolder.Dir, "dns-backup.json")) || DnsFilter.UsesOwnServers();
 
     // ---------- protection on/off ----------
 

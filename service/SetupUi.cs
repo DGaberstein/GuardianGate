@@ -11,6 +11,7 @@ public static class ParentApp
     public static int Setup(string[] args) => Start(args, () => SetupActions.IsInstalled && SetupActions.RunningFromInstallDir ? new SettingsForm() : new SetupWizard());
     public static int Settings(string[] args) => Start(args, () => SetupActions.IsInstalled ? new SettingsForm() : new SetupWizard());
     public static int Uninstall(string[] args) => Start(args, () => new UninstallForm());
+    public static int Cleanup(string[] args) => Start(args, () => new UninstallForm(cleanupOnly: true));
 
     private static int Start(string[] args, Func<Form> make)
     {
@@ -446,9 +447,54 @@ internal sealed class NewAccountDialog : Form
 
 internal sealed class UninstallForm : ParentWindow
 {
-    public UninstallForm() : base(Txt.S("Uninstall GuardianGate", "GuardianGate deinstallieren"))
+    // One line per item: nothing left, removed now, or could not be removed (with what to do).
+    private static void ShowLeftovers(FlowLayoutPanel log, List<SetupActions.Leftover> items)
     {
-        ClientSize = new Size(720, 460);
+        var col = Ui.Column(640);
+        col.Controls.Add(Ui.Heading(Txt.S("Checked for leftovers", "Auf Reste geprüft"), 13f));
+        foreach (var i in items)
+        {
+            var (mark, color, note) = i switch
+            {
+                { WasLeft: false } => ("✓", Ui.Forest, Txt.S("nothing left", "nichts übrig")),
+                { Error: null } => ("✓", Ui.Forest, Txt.S("was left, removed now", "war übrig, jetzt entfernt")),
+                _ => ("!", Ui.Berry, i.Error!),
+            };
+            col.Controls.Add(Ui.Text($"{mark}  {i.What}: {note}", 10f, color));
+        }
+        var failed = items.Count(i => i.Error != null);
+        log.Controls.Add(Ui.Boxed(col));
+        log.Controls.Add(failed == 0
+            ? Ui.Notice(Txt.S("GuardianGate is removed. Nothing is left on this PC.", "GuardianGate ist entfernt. Auf diesem PC ist nichts übrig."), warning: false)
+            : Ui.Notice(Txt.S("Some things could not be removed. Restart the PC and run GuardianGate-Setup.exe --cleanup, or use the restore point.",
+                              "Einiges konnte nicht entfernt werden. Starte den PC neu und führe GuardianGate-Setup.exe --cleanup aus, oder nutze den Wiederherstellungspunkt."), warning: true));
+    }
+
+    private void CleanupOnly()
+    {
+        Header.Text = Txt.S("Clean up", "Aufräumen");
+        var log = Ui.Column(640);
+        ShowPage(Ui.Heading(Txt.S("Remove what GuardianGate left behind", "Reste von GuardianGate entfernen"), 20f),
+             Ui.Text(Txt.S("Checks the service, Safe Mode entry, time zone right, DNS settings, browser policies, firewall rule, Start menu, Apps entry and PATH, and puts back whatever is still there. Your rules and used time are not touched.",
+                           "Prüft Dienst, Eintrag für den abgesicherten Modus, Zeitzonen-Recht, DNS-Einstellungen, Browser-Richtlinien, Firewall-Regel, Startmenü, Apps-Eintrag und PATH und setzt zurück, was noch da ist. Regeln und genutzte Zeit bleiben unberührt."), 10.5f, Ui.Ink),
+             log);
+        var go = Ui.Button(Txt.S("Check and clean up", "Prüfen und aufräumen"), primary: true);
+        var close = Ui.Button(Txt.S("Close", "Schließen"));
+        close.Click += (_, _) => Close();
+        go.Click += async (_, _) =>
+        {
+            go.Enabled = false;
+            log.Controls.Clear();
+            ShowLeftovers(log, await Task.Run(SetupActions.CleanupLeftovers));
+            go.Enabled = true;
+        };
+        Buttons(go, close);
+    }
+
+    public UninstallForm(bool cleanupOnly = false) : base(Txt.S("Uninstall GuardianGate", "GuardianGate deinstallieren"))
+    {
+        ClientSize = new Size(720, 560);
+        if (cleanupOnly) { CleanupOnly(); return; }
         Header.Text = Txt.S("Uninstall", "Deinstallieren");
         var keep = new CheckBox
         {
@@ -470,8 +516,8 @@ internal sealed class UninstallForm : ParentWindow
             var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Ink)));
             try
             {
-                await Task.Run(() => SetupActions.Uninstall(!keep.Checked, progress));
-                log.Controls.Add(Ui.Notice(Txt.S("GuardianGate is removed.", "GuardianGate ist entfernt."), warning: false));
+                var leftovers = await Task.Run(() => SetupActions.Uninstall(!keep.Checked, progress));
+                ShowLeftovers(log, leftovers);
             }
             catch (Exception ex) { log.Controls.Add(Ui.Notice(Err(ex), warning: true)); }
             var close = Ui.Button(Txt.S("Close", "Schließen"), primary: true);

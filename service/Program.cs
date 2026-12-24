@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 //   --child-window      the small window in a child's session (started by the service)
 //   --settings          GuardianGate settings (Start menu)
 //   --uninstall         uninstall (Apps & features)
+//   --cleanup           remove anything a broken uninstall left behind
 //   no arguments        setup, or settings when already installed; as a Windows service: the service itself
 //   --run               the service in a console window, for testing
 
@@ -19,6 +20,7 @@ if (args.Length > 0 && Cli.Commands.Contains(args[0]))
 }
 if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
 if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
+if (args.Contains("--cleanup")) return ParentApp.Cleanup(args);
 if (args.Contains("--settings")) return ParentApp.Settings(args);
 if (!args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService()) return ParentApp.Setup(args);
 

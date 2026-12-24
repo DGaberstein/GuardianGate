@@ -123,6 +123,39 @@ public static class DnsFilter
         else Registry.LocalMachine.DeleteSubKeyTree(firefox, throwOnMissingSubKey: false);
     }
 
+    // An adapter whose static DNS is exactly one of GuardianGate's filter sets.
+    private static bool IsOwnSet(string value)
+    {
+        var set = Parse(value);
+        return set.Length > 0 && new[] { Malware, Family }.Any(l => set.SequenceEqual(ServersFor(l)!.V4, StringComparer.OrdinalIgnoreCase)
+                                                                    || set.SequenceEqual(ServersFor(l)!.V6, StringComparer.OrdinalIgnoreCase));
+    }
+
+    public static bool UsesOwnServers() => Adapters().Any(n => IsOwnSet(ReadNameServer(V4Key, n.Id)) || IsOwnSet(ReadNameServer(V6Key, n.Id)));
+
+    // Leftover clean-up when the backup is gone: adapters still set to the filter go back to "from the network".
+    public static void ClearOwnServers()
+    {
+        foreach (var nic in Adapters())
+        {
+            int index;
+            try { index = nic.GetIPProperties().GetIPv4Properties().Index; } catch (NetworkInformationException) { continue; }
+            if (IsOwnSet(ReadNameServer(V4Key, nic.Id))) SetServers("ipv4", index, Array.Empty<string>());
+            if (IsOwnSet(ReadNameServer(V6Key, nic.Id))) SetServers("ipv6", index, Array.Empty<string>());
+        }
+    }
+
+    public static bool BrowserPoliciesLeft()
+    {
+        foreach (var path in new[] { @"SOFTWARE\Policies\Microsoft\Edge", @"SOFTWARE\Policies\Google\Chrome" })
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(path);
+            if (k?.GetValue("DnsOverHttpsMode") != null) return true;
+        }
+        using var ff = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS");
+        return ff != null;
+    }
+
     // Whether this PC currently uses the filter servers (for the check list).
     public static bool InPlace(string? level)
     {
