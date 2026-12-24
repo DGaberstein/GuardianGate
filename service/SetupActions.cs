@@ -65,8 +65,11 @@ public static class SetupActions
         Directory.CreateDirectory(InstallDir);
         if (!RunningFromInstallDir)
         {
-            foreach (var old in Directory.GetFiles(InstallDir, "*.exe")) TryDelete(old);
-            File.Copy(Environment.ProcessPath!, InstalledExe, overwrite: true);
+            foreach (var old in Directory.GetFiles(InstallDir, "*.exe").Where(f => !f.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase))) TryDelete(old);
+            // Copied next to it first, then swapped in one step: a power cut during an update leaves the old
+            // program or the new one, never half a file.
+            File.Copy(Environment.ProcessPath!, InstalledExe + ".new", overwrite: true);
+            File.Move(InstalledExe + ".new", InstalledExe, overwrite: true);
         }
 
         step.Report(Txt.S("Setting up the GuardianGate service", "GuardianGate-Dienst wird eingerichtet"));

@@ -29,6 +29,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          # a normal release (not a pre-release): PCs only update to those
+          prerelease: false
           files: |
             dist/GuardianGate-Setup.exe
             dist/GuardianGate-Setup.exe.sha256
