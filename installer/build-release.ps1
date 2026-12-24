@@ -1,6 +1,8 @@
 # Builds the release: dist\GuardianGate-Setup.exe (the one file a parent runs) and dist\GuardianGate-win-x64.zip.
 # The program is self-contained: the PC it is installed on needs no .NET.
 $ErrorActionPreference = 'Stop'
+# The tests target .NET 8; with only a newer .NET installed, let them run on it.
+if (-not $env:DOTNET_ROLL_FORWARD) { $env:DOTNET_ROLL_FORWARD = 'Major' }
 $root = Split-Path $PSScriptRoot -Parent
 $out  = Join-Path $root 'dist\release'
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
