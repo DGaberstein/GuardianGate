@@ -24,6 +24,18 @@ public class RulesEditorTests
     }
 
     [Fact]
+    public void AllowOnlyModeIsKept()
+    {
+        var link = new ChildLink("kai", "Kai", "S-1-5-21-5", 120, Web: new WebFilterSettings(Blocked: new() { "tiktok.com" }, OnlyAllowed: new() { "school.edu", "wikipedia.org" }));
+        using var editor = new RulesEditor();
+        editor.Load(link);
+        var back = editor.Apply(link);
+        Assert.Equal(new[] { "school.edu", "wikipedia.org" }, back.Web!.OnlyAllowed);
+        Assert.Equal(new[] { "tiktok.com" }, back.Web.Blocked); // kept for when the parent switches back
+        Assert.Equal(new[] { "*" }, WebFilterPolicy.Build(back.Web)!.Blocklist);
+    }
+
+    [Fact]
     public void WizardAndSettingsWindowsCanBeBuilt()
     {
         using var dialog = new ExceptionDialog(new DayRule(120));

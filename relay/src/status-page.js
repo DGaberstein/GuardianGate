@@ -9,7 +9,7 @@ const TEXT = {
     lead: "This relay connects a parent's phone with the family PC. Both only make outgoing connections, so nothing has to be opened on the home network.",
     facts: [
       ["Pairing", "A phone joins with a 6-digit code from the PC. The code works once, for 10 minutes, with 5 tries."],
-      ["Passed on, not kept", "Messages between phone and PC are handed over and not stored."],
+      ["Encrypted, not kept", "Messages between phone and PC are end-to-end encrypted: the relay hands them over without being able to read them, and does not store them."],
       ["Little to keep", "The relay keeps only scrambled access keys, the names of paired phones and when the PC was last online."],
     ],
     footer: "Parents: open the GuardianGate app on your phone.",
@@ -23,7 +23,7 @@ const TEXT = {
     lead: "Dieses Relay verbindet das Handy der Eltern mit dem Familien-PC. Beide bauen nur ausgehende Verbindungen auf, im Heimnetz muss nichts geöffnet werden.",
     facts: [
       ["Kopplung", "Ein Handy verbindet sich mit einem 6-stelligen Code vom PC. Der Code gilt einmal, 10 Minuten lang, mit 5 Versuchen."],
-      ["Weitergegeben, nicht gespeichert", "Nachrichten zwischen Handy und PC werden weitergereicht und nicht gespeichert."],
+      ["Verschlüsselt, nicht gespeichert", "Nachrichten zwischen Handy und PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können, und speichert sie nicht."],
       ["Wenig gespeichert", "Das Relay speichert nur unlesbar gemachte Zugangsschlüssel, die Namen gekoppelter Handys und wann der PC zuletzt online war."],
     ],
     footer: "Eltern: Öffne die GuardianGate-App auf deinem Handy.",

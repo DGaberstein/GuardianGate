@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace GuardianGate.Service;
 
@@ -12,6 +13,12 @@ public static class RelayConfigStore
     // Files written before version 2 named the token differently. They are read and saved again in the new format.
     private const string OlderTokenName = "AgentToken";
 
+    // Starts over: this PC forgets its relay family and every phone key (phones must pair again).
+    public static void Forget()
+    {
+        foreach (var f in new[] { FilePath, FilePath + ".bak" }) if (File.Exists(f)) File.Delete(f);
+        PhoneKeys.Change(_ => new PhoneKeyFile(new(), new()));
+    }
     public static RelayConfig? Load()
     {
         var c = AtomicFile.ReadJson<RelayConfig>(FilePath);
@@ -34,9 +41,31 @@ public static class RelayConfigStore
         res.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         Save(new RelayConfig(relayUrl, familyId, doc.RootElement.GetProperty("pcToken").GetString()!));
+        PhoneKeys.Change(_ => new PhoneKeyFile(new(), new())); // a new family starts with no phone keys
         return doc.RootElement.GetProperty("pairCode").GetString()!;
     }
 
+    // What the phone opens by scanning the QR code: the app address, then after "#" the code and the phone's
+    // own key. The part after "#" stays on the phone; browsers do not send it to any server.
+    public static string PairingLink(string relayUrl, string code, byte[] key) =>
+        AppUrl(relayUrl) + "#pair=" + code + "." + PhoneCrypto.ToBase64Url(key);
+
+    // A pairing code from the relay, plus a new key waiting for the phone that uses it.
+    // Connects this PC to the relay the first time it is needed.
+    public static async Task<(string Code, string Link)> NewPairingAsync(string relayUrl)
+    {
+        var c = Load();
+        string code;
+        if (c == null) { code = await CreateFamilyAsync(relayUrl); c = Load()!; }
+        else code = await NewInviteAsync(c);
+        return (code, PairingLink(c.RelayUrl, code, PhoneKeys.AddPending(DateTime.UtcNow)));
+    }
+
+    public static async Task<(string Code, string Link)> NewPairingAsync(RelayConfig c)
+    {
+        var code = await NewInviteAsync(c);
+        return (code, PairingLink(c.RelayUrl, code, PhoneKeys.AddPending(DateTime.UtcNow)));
+    }
     // "K7QF3MZP" is shown as "K7QF-3MZP", which is easier to read out and type.
     public static string FormatCode(string code) => code.Length == 8 ? $"{code[..4]}-{code[4..]}" : code;
 
@@ -91,6 +120,7 @@ public static class RelayConfigStore
         var res = await http.SendAsync(req);
         if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
         res.EnsureSuccessStatusCode();
+        PhoneKeys.Remove(phoneId); // its message key is gone too
         return true;
     }
 }
@@ -172,7 +202,21 @@ public class RelayClient : BackgroundService
         _log.LogInformation("Connected to relay");
 
         var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get);
-        await Send(ws, handler.State().ToJsonString(), stop);
+        var phones = new PhoneChannel(cfg.FamilyId);
+        var sending = new SemaphoreSlim(1, 1); // a WebSocket allows one send at a time
+        async Task SendTo(string phoneId, JsonObject message, CancellationToken ct)
+        {
+            var sealedText = phones.Seal(phoneId, message);
+            if (sealedText == null) return;
+            await sending.WaitAsync(ct);
+            try { await ws.SendAsync(Encoding.UTF8.GetBytes(sealedText), WebSocketMessageType.Text, true, ct); }
+            finally { sending.Release(); }
+        }
+        async Task PushState(CancellationToken ct)
+        {
+            foreach (var phone in phones.Phones) await SendTo(phone, handler.State(), ct);
+        }
+        await PushState(stop);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var pusher = Task.Run(async () =>
@@ -180,11 +224,12 @@ public class RelayClient : BackgroundService
             while (!linked.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(60), linked.Token);
-                await Send(ws, handler.State().ToJsonString(), linked.Token);
+                await PushState(linked.Token);
             }
         }, linked.Token);
 
         var buf = new byte[64 * 1024];
+        var refused = new HashSet<string>();
         try
         {
             while (ws.State == WebSocketState.Open)
@@ -197,17 +242,25 @@ public class RelayClient : BackgroundService
                     if (r.MessageType == WebSocketMessageType.Close) return;
                     sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
                 } while (!r.EndOfMessage && sb.Length < 256 * 1024);
-                var message = RelayEnvelope.Unwrap(sb.ToString(), out var from);
-                var type = RelayEnvelope.TypeOf(message);
-                if (type != "get-state" && type != "list-accounts")
-                    _log.LogInformation("Phone {Phone} sent {Type}", from ?? "(unknown)", type);
-                var reply = handler.Handle(message);
-                await Send(ws, reply.ToJsonString(), stop);
+
+                var raw = RelayEnvelope.Unwrap(sb.ToString(), out var from);
+                JsonObject? command;
+                string? why;
+                try { command = phones.Open(from, raw, out why); }
+                catch (JsonException) { command = null; why = "bad message"; }
+                if (command == null)
+                {
+                    // Logged once per phone and reason, so a confused phone cannot fill the log.
+                    if (refused.Add($"{from}|{why}")) _log.LogWarning("Ignored a message from phone {Phone}: {Why}", from ?? "(unknown)", why);
+                    continue;
+                }
+                var type = command["type"]?.GetValue<string>() ?? "?";
+                if (type != "get-state" && type != "get-report" && type != "list-accounts")
+                    _log.LogInformation("Phone {Phone} sent {Type}", from, type);
+                command.Remove("ts"); command.Remove("id");
+                await SendTo(from!, handler.Handle(command.ToJsonString()), stop);
             }
         }
         finally { linked.Cancel(); try { await pusher; } catch { } }
     }
-
-    private static Task Send(ClientWebSocket ws, string text, CancellationToken ct) =>
-        ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
 }

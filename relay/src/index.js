@@ -245,7 +245,12 @@ export class FamilyRoom {
   async webSocketMessage(ws, message) {
     const [role, phoneId] = this.state.getTags(ws);
     if (role === "pc") {
-      for (const peer of this.state.getWebSockets("phone")) peer.send(message);
+      // {"to": phone id, "e": ...} goes to that phone only. Each phone has its own key, so it could not read
+      // another phone's message anyway; this also keeps traffic down.
+      let to = null;
+      try { to = typeof message === "string" ? JSON.parse(message).to ?? null : null; } catch { /* not JSON */ }
+      const targets = typeof to === "string" ? this.state.getWebSockets(to) : this.state.getWebSockets("phone");
+      for (const peer of targets) peer.send(message);
       return;
     }
     if (typeof message !== "string") return; // the protocol is JSON text only

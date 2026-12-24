@@ -1,6 +1,9 @@
 // The parent app's link to the family PC, through the GuardianGate relay.
-// Pairing gives this phone its own key; it is kept on this phone only (localStorage) and sent to the relay
-// inside the WebSocket protocol list, because a browser cannot set headers on a WebSocket.
+// Two secrets live on this phone only (localStorage):
+//  - the relay key, which lets the relay connect this phone; sent inside the WebSocket protocol list,
+//    because a browser cannot set headers on a WebSocket;
+//  - the message key, from the pairing QR code, which the relay never sees. Every message is
+//    end-to-end encrypted with it (AES-GCM), so the relay passes on what it cannot read.
 
 const DEFAULT_RELAY = "https://guardiangate-relay.dgaberstein.workers.dev";
 const KEY = "gg.pairing";
@@ -15,7 +18,7 @@ export function relayUrl() {
 export function loadPairing() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY));
-    return p && p.family && p.phoneToken ? p : null;
+    return p && p.family && p.phoneToken && p.key ? p : null; // pairings from before encryption must pair again
   } catch {
     return null;
   }
@@ -25,8 +28,42 @@ export function forgetPairing() {
   localStorage.removeItem(KEY);
 }
 
+// The QR code on the PC opens ".../app/#pair=K7QF3MZP.<key>". Also accepts the link pasted, or "code.key".
+export function parsePairLink(text) {
+  const m = String(text ?? "").trim().match(/(?:#pair=)?([A-Za-z0-9-]{8,9})\.([A-Za-z0-9_-]{43})$/);
+  return m ? { code: m[1].replace("-", "").toUpperCase(), key: m[2] } : null;
+}
+
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const unb64url = (text) => unb64(text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4));
+const aad = (family, direction) => new TextEncoder().encode(`gg1|${family}|${direction}`);
+
+export async function importKey(keyB64url) {
+  return crypto.subtle.importKey("raw", unb64url(keyB64url), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+// base64(nonce 12 | ciphertext | tag 16), the same layout as the PC (PhoneCrypto.cs).
+export async function seal(key, family, direction, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(family, direction) }, key, new TextEncoder().encode(text));
+  const out = new Uint8Array(12 + ct.byteLength);
+  out.set(iv); out.set(new Uint8Array(ct), 12);
+  return b64(out);
+}
+
+export async function open(key, family, direction, sealed) {
+  try {
+    const bytes = unb64(sealed);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: aad(family, direction) }, key, bytes.slice(12));
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
 // Returns the saved pairing, or throws an Error with a message for the parent.
-export async function pair(code, phoneName) {
+export async function pair(code, phoneName, messageKey) {
   const relay = relayUrl();
   let res;
   try {
@@ -40,7 +77,7 @@ export async function pair(code, phoneName) {
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(res.status === 404 || res.status === 403 || res.status === 410 ? "code" : res.status === 429 ? "tries" : "other");
-  const pairing = { relay, family: body.family, phoneToken: body.phoneToken, phoneId: body.phoneId, name: phoneName };
+  const pairing = { relay, family: body.family, phoneToken: body.phoneToken, phoneId: body.phoneId, name: phoneName, key: messageKey };
   localStorage.setItem(KEY, JSON.stringify(pairing));
   return pairing;
 }
@@ -57,6 +94,7 @@ export class Connection {
     this.closed = false;
     this.pcOnline = false;
     this.lastSeen = null;
+    this.key = importKey(pairing.key);
     this.open();
   }
 
@@ -67,7 +105,7 @@ export class Connection {
     const ws = new WebSocket(url, ["gg.v1", "auth." + this.pairing.phoneToken]);
     this.ws = ws;
     ws.onopen = () => { this.delay = 1000; };
-    ws.onmessage = (e) => this.receive(e.data);
+    ws.onmessage = (e) => { this.receive(e.data).catch(() => {}); };
     ws.onclose = (e) => {
       this.failAll("offline");
       if (this.closed) return;
@@ -78,9 +116,18 @@ export class Connection {
     };
   }
 
-  receive(text) {
+  async receive(text) {
     let msg;
     try { msg = JSON.parse(text); } catch { return; }
+    if (typeof msg.e === "string") {
+      // From the PC: only what opens with our key is believed.
+      const plain = await open(await this.key, this.pairing.family, "to-phone", msg.e);
+      if (plain == null) return;
+      try { msg = JSON.parse(plain); } catch { return; }
+      if (msg.type === "relay") return; // the PC never sends these; only the relay does, in the clear
+    } else if (msg.type !== "relay") {
+      return; // not encrypted and not from the relay: ignore
+    }
     if (msg.type === "relay") {
       this.pcOnline = !!msg.pcOnline;
       this.lastSeen = msg.pcLastSeen ?? this.lastSeen;
@@ -108,10 +155,16 @@ export class Connection {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("offline"));
     if (!this.pcOnline && message.type !== "get-state") return Promise.reject(new Error("pc-offline"));
     const reqId = this.nextId++;
+    const ws = this.ws;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(reqId); reject(new Error("timeout")); }, REPLY_TIMEOUT_MS);
       this.pending.set(reqId, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ ...message, reqId }));
+      // A time and a one-off id inside the encryption, so a recorded message cannot be sent again.
+      const id = b64(crypto.getRandomValues(new Uint8Array(12)));
+      const body = JSON.stringify({ ...message, reqId, ts: Date.now(), id });
+      this.key.then((k) => seal(k, this.pairing.family, "to-pc", body))
+        .then((e) => ws.send(JSON.stringify({ e })))
+        .catch(() => { clearTimeout(timer); this.pending.delete(reqId); reject(new Error("offline")); });
     });
   }
 

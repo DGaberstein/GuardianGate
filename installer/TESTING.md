@@ -42,13 +42,15 @@ The child should **not** get more time with any of these:
 
 **Activity**: the last 7 days per child: time used against the limit, the apps used most, and events such as "+30 min from a parent" or "tried to get around the notice". Only app names are kept, never window titles or screens, and the child's tray window says that parents can see this.
 
-**Phones**: **Pair a phone** shows an 8-character code like `K7QF-3MZP` (valid 10 minutes, works once). On the phone, open https://guardiangate-relay.dgaberstein.workers.dev/app/, enter the code and a name for the phone, then add the page to the home screen. **Remove selected phone** closes its connection at once; the phone then shows "This phone was removed".
+**Phones**: **Pair a phone** shows a QR code (valid 10 minutes, works once). Scan it with the phone's camera: the GuardianGate app opens, asks for a name for the phone and connects. Then add the page to the home screen. Without a camera, **Copy link** and open the link on the phone. Messages are end-to-end encrypted with a key that is only in the QR code; the relay cannot read them. **Remove selected phone** closes its connection and deletes its key; the phone then shows "This phone was removed". Phones paired before this version must pair again.
+
+On the PC, the **Today** card above the rules has **Lock now**, **+15/+30/+60 min** and **No bedtime tonight**, and **Websites** can **Allow only these sites**. **Protection** lists who is signed in and whether their time counts.
 
 In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and **Report**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
 
 Without the phone, the simulator does the same from any computer with Node:
 ```
-node tools/phone-sim.mjs pair https://guardiangate-relay.dgaberstein.workers.dev K7QF-3MZP "Test phone"
+node tools/phone-sim.mjs pair "<link from Copy link>" "Test phone"
 node tools/phone-sim.mjs send type=get-state
 ```
 
@@ -84,8 +86,8 @@ Setup also adds the `gg` command (in a new administrator prompt). Everything in 
 | `gg lock --user Kai`, `gg unlock --user Kai` | lock now, unlock |
 | `gg web --user Kai --block tiktok.com --only school.edu --safesearch on --private-windows off` | website rules |
 | `gg report --user Kai --days 7` | time per day and per app, sign-outs and parent actions |
-| `gg relay-setup`, `gg relay-invite`, `gg phones`, `gg phone-remove --id <id>` | phones |
+| `gg relay-setup`, `gg relay-invite` (prints the QR code), `gg phones`, `gg phone-remove --id <id>` | phones |
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
-Not in this version: pairing by QR code with end-to-end encryption, a direct link on the home Wi-Fi, phone notifications, and a screenshot on request.
+Not in this version: a direct link on the home Wi-Fi, phone notifications, and a screenshot on request.

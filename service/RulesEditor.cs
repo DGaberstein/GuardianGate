@@ -85,6 +85,10 @@ internal sealed class RulesEditor : FlowLayoutPanel
     private readonly CheckBox _safeSearch = new() { AutoSize = true, Text = Txt.S("Safe search on Google, Bing and YouTube", "Sichere Suche bei Google, Bing und YouTube") };
     private readonly CheckBox _noPrivate = new() { AutoSize = true, Text = Txt.S("No private or incognito windows", "Keine privaten oder Inkognito-Fenster") };
     private readonly TextBox _blocked = new() { Multiline = true, Width = 560, Height = 60, ScrollBars = ScrollBars.Vertical, Font = Ui.Body(10f) };
+    private readonly TextBox _only = new() { Multiline = true, Width = 560, Height = 60, ScrollBars = ScrollBars.Vertical, Font = Ui.Body(10f), Visible = false };
+    private readonly RadioButton _modeBlock = new() { AutoSize = true, Checked = true, Text = Txt.S("Block these sites", "Diese Seiten sperren") };
+    private readonly RadioButton _modeOnly = new() { AutoSize = true, Text = Txt.S("Allow only these sites (everything else is blocked)", "Nur diese Seiten erlauben (alles andere ist gesperrt)") };
+    private readonly Label _listHint = Ui.Text("", 9.5f);
     private readonly ListView _exceptions = new()
     { View = View.Details, FullRowSelect = true, Width = 600, Height = 110, HeaderStyle = ColumnHeaderStyle.Nonclickable, Font = Ui.Body(9.5f) };
     private List<DayException> _exceptionList = new();
@@ -142,10 +146,15 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var web = Ui.Column(600);
         web.Controls.Add(Ui.Heading(Txt.S("Websites", "Webseiten"), 13f));
         web.Controls.AddRange(new Control[] { _webOn, _safeSearch, _noPrivate });
-        web.Controls.Add(Ui.Text(Txt.S("Blocked sites, one per line or separated by commas (subdomains are included):",
-                                       "Gesperrte Seiten, eine pro Zeile oder mit Komma getrennt (Unterseiten zählen mit):"), 9.5f));
+        var mode = Ui.Row();
+        mode.Controls.AddRange(new Control[] { _modeBlock, _modeOnly });
+        web.Controls.Add(mode);
+        web.Controls.Add(_listHint);
         web.Controls.Add(_blocked);
-        _webOn.CheckedChanged += (_, _) => _safeSearch.Enabled = _noPrivate.Enabled = _blocked.Enabled = _webOn.Checked;
+        web.Controls.Add(_only);
+        _modeOnly.CheckedChanged += (_, _) => ShowListMode();
+        _webOn.CheckedChanged += (_, _) => EnableWeb(_webOn.Checked);
+        ShowListMode();
         Controls.Add(Ui.Boxed(web));
 
         // Exceptions
@@ -171,6 +180,25 @@ internal sealed class RulesEditor : FlowLayoutPanel
         Controls.Add(Ui.Boxed(ex));
     }
 
+    private void EnableWeb(bool on) =>
+        _safeSearch.Enabled = _noPrivate.Enabled = _blocked.Enabled = _only.Enabled = _modeBlock.Enabled = _modeOnly.Enabled = on;
+
+    private void ShowListMode()
+    {
+        var only = _modeOnly.Checked;
+        _blocked.Visible = !only; _only.Visible = only;
+        _listHint.Text = only
+            ? Txt.S("Allowed sites, one per line (subdomains are included). Good for young children or school time.",
+                    "Erlaubte Seiten, eine pro Zeile (Unterseiten zählen mit). Gut für kleine Kinder oder die Schulzeit.")
+            : Txt.S("Blocked sites, one per line or separated by commas (subdomains are included):",
+                    "Gesperrte Seiten, eine pro Zeile oder mit Komma getrennt (Unterseiten zählen mit):");
+    }
+
+    private static readonly char[] SiteSeparators = { ',', ';', '\n', '\r', ' ' };
+
+    private static List<string> Sites(TextBox box) =>
+        WebFilterPolicy.CleanList(box.Text.Split(SiteSeparators, StringSplitOptions.RemoveEmptyEntries));
+
     private static DateTimePicker TimePicker() => new()
     { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80, Font = Ui.Body() };
 
@@ -183,7 +211,11 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var w = link.Web ?? new WebFilterSettings();
         _webOn.Checked = w.On; _safeSearch.Checked = w.SafeSearch; _noPrivate.Checked = w.NoPrivateWindows;
         _blocked.Text = string.Join(Environment.NewLine, w.Blocked ?? new());
-        _safeSearch.Enabled = _noPrivate.Enabled = _blocked.Enabled = w.On;
+        _only.Text = string.Join(Environment.NewLine, w.OnlyAllowed ?? new());
+        _modeOnly.Checked = (w.OnlyAllowed?.Count ?? 0) > 0;
+        _modeBlock.Checked = !_modeOnly.Checked;
+        ShowListMode();
+        EnableWeb(w.On);
         _exceptionList = ScheduleText.Tidy(link.Exceptions ?? new(), DateOnly.FromDateTime(DateTime.Now));
         ShowExceptions();
     }
@@ -193,8 +225,12 @@ internal sealed class RulesEditor : FlowLayoutPanel
     {
         var name = ChildName.Length > 0 ? ChildName : link.ChildName;
         var cur = link.Web ?? new WebFilterSettings();
-        var blocked = WebFilterPolicy.CleanList(_blocked.Text.Split(new[] { ',', ';', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries));
-        var web = cur with { On = _webOn.Checked, SafeSearch = _safeSearch.Checked, NoPrivateWindows = _noPrivate.Checked, Blocked = blocked };
+        // Both lists are kept; "only these sites" is in force while that mode is chosen and its list is not empty.
+        var web = cur with
+        {
+            On = _webOn.Checked, SafeSearch = _safeSearch.Checked, NoPrivateWindows = _noPrivate.Checked,
+            Blocked = Sites(_blocked), OnlyAllowed = _modeOnly.Checked ? Sites(_only) : new List<string>(),
+        };
         return WeekModel.ToLink(link, GetWeek()) with { ChildName = name, Web = web, Exceptions = _exceptionList.Count == 0 ? null : _exceptionList.ToList() };
     }
 

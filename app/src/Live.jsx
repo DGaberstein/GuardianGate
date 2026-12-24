@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Connection, forgetPairing, loadPairing, pair } from "./relay.js";
+import { Connection, forgetPairing, loadPairing, pair, parsePairLink } from "./relay.js";
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT } from "./liveText.js";
 import { useTheme } from "./theme.js";
@@ -63,19 +63,23 @@ export default function Live() {
 }
 
 function Pair({ t, onPaired }) {
-  const [code, setCode] = useState("");
+  // Opened from the QR code: ".../app/#pair=CODE.KEY". The key is taken out of the address bar at once.
+  const [fromLink] = useState(() => {
+    const found = parsePairLink(location.hash);
+    if (found) history.replaceState(null, "", location.pathname + location.search);
+    return found;
+  });
+  const [pasted, setPasted] = useState("");
   const [name, setName] = useState(() => t("pair_name_default"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const typed = code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  const shown = typed.length > 4 ? typed.slice(0, 4) + "-" + typed.slice(4) : typed;
+  const link = fromLink ?? parsePairLink(pasted);
 
   const go = async (e) => {
     e.preventDefault();
-    if (typed.length !== 8 || busy) return;
+    if (!link || busy) return;
     setBusy(true); setError("");
-    try { onPaired(await pair(typed, name.trim() || t("pair_name_default"))); }
+    try { onPaired(await pair(link.code, name.trim() || t("pair_name_default"), link.key)); }
     catch (err) { setError(t("pair_err_" + (["code", "tries", "network"].includes(err.message) ? err.message : "other"))); }
     finally { setBusy(false); }
   };
@@ -88,29 +92,31 @@ function Pair({ t, onPaired }) {
             <path d="M16.5 24.5 22 30l10-11" fill="none" stroke="var(--paper)" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
         <h1>{t("pair_title")}</h1>
-        <p className="sub">{t("pair_intro")}</p>
+        <p className="sub">{fromLink ? t("pair_ready") : t("pair_intro")}</p>
         <form onSubmit={go}>
-          <label className="field">
-            <span>{t("pair_code")}</span>
-            <input className="code" value={shown} onChange={(e) => setCode(e.target.value)} placeholder="K7QF-3MZP"
-              autoCapitalize="characters" autoComplete="one-time-code" spellCheck="false" inputMode="text" aria-describedby="pair-error" />
-          </label>
+          {!fromLink && (
+            <label className="field">
+              <span>{t("pair_paste")}</span>
+              <input value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://…/app/#pair=…"
+                autoCapitalize="none" autoComplete="off" spellCheck="false" aria-describedby="pair-error" />
+            </label>
+          )}
           <label className="field">
             <span>{t("pair_name")}</span>
             <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
           </label>
           {error && <p className="err" id="pair-error" role="alert">{error}</p>}
-          <button className="btn" type="submit" disabled={typed.length !== 8 || busy} style={{ width: "100%" }}>
+          <button className="btn" type="submit" disabled={!link || busy} style={{ width: "100%" }}>
             {busy ? t("pair_busy") : t("pair_go")}
           </button>
         </form>
-        <p className="sub" style={{ marginTop: 18 }}>{t("pair_home")}</p>
+        <p className="sub" style={{ marginTop: 18 }}>{t("pair_secure")}</p>
+        <p className="sub">{t("pair_home")}</p>
         <a className="demo" href="#demo">{t("pair_demo")}</a>
       </div>
     </div>
   );
 }
-
 function Home({ t, lang, pairing, onUnpair, appearance }) {
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
   const [state, setState] = useState(null);
@@ -367,9 +373,12 @@ function Web({ t, kid, send }) {
   const [safe, setSafe] = useState(w.safeSearch ?? true);
   const [priv, setPriv] = useState(w.noPrivateWindows ?? true);
   const [blocked, setBlocked] = useState((w.blocked ?? []).join("\n"));
+  const [only, setOnly] = useState((w.onlyAllowed ?? []).join("\n"));
+  const [mode, setMode] = useState((w.onlyAllowed ?? []).length > 0 ? "only" : "block");
+  const sites = (text) => text.split(/[\s,;]+/).filter(Boolean);
   const save = () => send({
     type: "update-child", childId: kid.childId,
-    web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: blocked.split(/[\s,;]+/).filter(Boolean) },
+    web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [] },
   }, t("t_saved"));
   return (
     <div className="view on">
@@ -380,11 +389,22 @@ function Web({ t, kid, send }) {
         <Row title={t("web_safe")} hint={t("web_safe_hint")}><Switch label={t("web_safe")} on={safe} onChange={setSafe} disabled={!on} /></Row>
         <Row title={t("web_priv")} hint={t("web_priv_hint")}><Switch label={t("web_priv")} on={priv} onChange={setPriv} disabled={!on} /></Row>
       </ul>
-      <label className="field" style={{ marginTop: 14 }}>
-        <span>{t("web_block")}</span>
-        <textarea rows={5} value={blocked} disabled={!on} onChange={(e) => setBlocked(e.target.value)} placeholder="tiktok.com" spellCheck="false" autoCapitalize="none" />
-        <small>{t("web_block_hint")}</small>
-      </label>
+      <div style={{ marginTop: 14 }}>
+        <Choice value={mode} onChange={setMode} options={[["block", t("web_mode_block")], ["only", t("web_mode_only")]]} />
+      </div>
+      {mode === "block" ? (
+        <label className="field" style={{ marginTop: 10 }}>
+          <span>{t("web_block")}</span>
+          <textarea rows={5} value={blocked} disabled={!on} onChange={(e) => setBlocked(e.target.value)} placeholder="tiktok.com" spellCheck="false" autoCapitalize="none" />
+          <small>{t("web_block_hint")}</small>
+        </label>
+      ) : (
+        <label className="field" style={{ marginTop: 10 }}>
+          <span>{t("web_only")}</span>
+          <textarea rows={5} value={only} disabled={!on} onChange={(e) => setOnly(e.target.value)} placeholder="wikipedia.org" spellCheck="false" autoCapitalize="none" />
+          <small>{t("web_only_hint")}</small>
+        </label>
+      )}
       <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={save}>{t("save")}</button>
     </div>
   );

@@ -17,7 +17,9 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 ## Install
 Download `GuardianGate-Setup.exe` from the latest [Actions run](../../actions) (Artifacts) or a Release, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
 
-To connect a phone: on the PC, open GuardianGate settings, Phones, Pair a phone. On the phone, open https://guardiangate-relay.dgaberstein.workers.dev/app/ and enter the 8-character code.
+To connect a phone: on the PC, open GuardianGate settings, Phones, Pair a phone, and scan the QR code with the phone's camera. Messages between phone and PC are end-to-end encrypted: each phone's key travels in its QR code and the relay never sees it.
+
+Everything can be done in the screens: setup, the settings window on the PC and the phone app. The `gg` command does the same from a terminal, for advanced use.
 
 Step-by-step testing, including what to try as the child: [`installer/TESTING.md`](installer/TESTING.md).
 
@@ -45,9 +47,8 @@ cd relay; npm install; npm run deploy  # builds the phone app into relay/public/
 ```
 
 ## Roadmap
-1. Pairing by QR code, with end-to-end encryption: the key travels in the QR code, so the relay cannot read rules, times or app names
-2. A direct link on the home Wi-Fi, in an installed phone app (the web app cannot reach a PC on the local network)
-3. Notifications on the phone (time is up, a parent was needed, the notice was got around)
-4. One daily time shared across several PCs
-5. Web filter for Firefox and DNS category lists
-6. A signed setup file, so Windows shows no warning
+1. A direct link on the home Wi-Fi, in an installed phone app (the web app cannot reach a PC on the local network)
+2. Notifications on the phone (time is up, a parent was needed, the notice was got around)
+3. One daily time shared across several PCs
+4. Web filter for Firefox and DNS category lists
+5. A signed setup file, so Windows shows no warning

@@ -123,6 +123,7 @@ internal sealed class SettingsForm : ParentWindow
         {
             var link = links.First(l => l.Sid == _current);
             pick.SelectedIndex = links.IndexOf(link);
+            if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved) content.Add(Ui.Boxed(TodayCard(saved)));
             _editor = new RulesEditor();
             _editor.Load(link);
             content.Add(_editor);
@@ -141,6 +142,60 @@ internal sealed class SettingsForm : ParentWindow
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(save, close);
+    }
+
+    // Today at a glance, with the same quick actions as the phone app and the child's screen.
+    private Control TodayCard(ChildLink saved)
+    {
+        var now = DateTime.Now;
+        var day = DateOnly.FromDateTime(now);
+        var used = new UsageStore().Get(saved.Sid, day);
+        var verdict = RuleEngine.Evaluate(saved, used, now);
+        var limit = RuleEngine.LimitMinutes(saved, day);
+        var left = RuleEngine.MinutesLeft(saved, used, now);
+        var rule = RuleEngine.RuleFor(saved, day);
+        var skipped = saved.BedtimeSkipDate == RuleEngine.TonightDate(saved, now);
+        var state = verdict switch
+        {
+            Verdict.Locked => Txt.S("locked by a parent", "von Eltern gesperrt"),
+            Verdict.Bedtime => Txt.S("bedtime", "Schlafenszeit"),
+            Verdict.OutOfTime => Txt.S("time is up", "Zeit ist um"),
+            _ => Txt.S("can use the PC", "darf den PC nutzen"),
+        };
+        var limitText = limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit);
+
+        var col = Ui.Column(680);
+        col.Controls.Add(Ui.Heading(Txt.S("Today", "Heute"), 13f));
+        col.Controls.Add(Ui.Text(Txt.S($"{Txt.Minutes(used / 60)} used of {limitText} · {Txt.Minutes(left)} left · {state}",
+                                       $"{Txt.Minutes(used / 60)} von {limitText} genutzt · noch {Txt.Minutes(left)} · {state}"), 10.5f, Ui.Ink));
+        if (rule.BedtimeOn)
+            col.Controls.Add(Ui.Text(skipped ? Txt.S("No bedtime tonight.", "Heute keine Schlafenszeit.")
+                                             : Txt.S($"Bedtime {rule.Start:HH\\:mm} to {rule.End:HH\\:mm}.", $"Schlafenszeit {rule.Start:HH\\:mm} bis {rule.End:HH\\:mm}."), 9.5f));
+
+        void Change(Func<ChildLink, ChildLink> f)
+        {
+            KeepEditor();
+            _store.Update(s => s with { Links = s.Links.Select(l => l.Sid == saved.Sid ? f(l) : l).ToList() });
+            ChildrenPage(saved.Sid);
+        }
+        var row = Ui.Row();
+        var lockButton = Ui.Button(saved.Locked ? Txt.S("Unlock", "Entsperren") : Txt.S("Lock now", "Jetzt sperren"), primary: !saved.Locked);
+        lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked });
+        row.Controls.Add(lockButton);
+        foreach (var m in new[] { 15, 30, 60 })
+        {
+            var b = Ui.Button($"+{m} min");
+            b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day });
+            row.Controls.Add(b);
+        }
+        if (rule.BedtimeOn)
+        {
+            var bed = Ui.Button(skipped ? Txt.S("Bedtime back on", "Schlafenszeit wieder an") : Txt.S("No bedtime tonight", "Heute keine Schlafenszeit"));
+            bed.Click += (_, _) => Change(l => l with { BedtimeSkipDate = skipped ? null : RuleEngine.TonightDate(l, DateTime.Now) });
+            row.Controls.Add(bed);
+        }
+        col.Controls.Add(row);
+        return col;
     }
 
     private void AddChild()
@@ -245,7 +300,12 @@ internal sealed class SettingsForm : ParentWindow
         KeepEditor();
         _editor = null;
         var status = Ui.Text("", 10f, Ui.Soft);
-        var code = new Label { AutoSize = true, Font = new Font("Consolas", 30f, FontStyle.Bold), ForeColor = Ui.Forest, Margin = new Padding(0, 4, 0, 4) };
+        var code = new Label { AutoSize = true, Font = new Font("Consolas", 22f, FontStyle.Bold), ForeColor = Ui.Forest, Margin = new Padding(0, 4, 0, 4) };
+        var qr = new PictureBox { SizeMode = PictureBoxSizeMode.AutoSize, Visible = false, Margin = new Padding(0, 6, 0, 6) };
+        var copy = Ui.Button(Txt.S("Copy link", "Link kopieren"));
+        copy.Visible = false;
+        string? link = null;
+        copy.Click += (_, _) => { if (link != null) { Clipboard.SetText(link); status.Text = Txt.S("Link copied. It holds the phone's key: send it only to your own phone.", "Link kopiert. Er enthält den Schlüssel des Handys: Schick ihn nur an dein eigenes Handy."); } };
         var list = new ListView { View = View.Details, FullRowSelect = true, Width = 600, Height = 150, HeaderStyle = ColumnHeaderStyle.Nonclickable };
         list.Columns.Add(Txt.S("Phone", "Handy"), 230);
         list.Columns.Add(Txt.S("Paired", "Gekoppelt"), 180);
@@ -256,10 +316,10 @@ internal sealed class SettingsForm : ParentWindow
         var cfg = RelayConfigStore.Load();
 
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
-             Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. On the phone, open the address below, enter the code, and add the page to the home screen.",
-                           "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Öffne auf dem Handy die Adresse unten, gib den Code ein und lege die Seite auf den Startbildschirm."), 10.5f),
+             Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
+                           "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
              new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 0, 0, 10) },
-             list, row, code, status);
+             list, row, qr, code, copy, status);
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
@@ -290,13 +350,15 @@ internal sealed class SettingsForm : ParentWindow
             pair.Enabled = false;
             try
             {
-                string c;
-                if (cfg == null) { c = await RelayConfigStore.CreateFamilyAsync(DefaultRelay); cfg = RelayConfigStore.Load(); }
-                else c = await RelayConfigStore.NewInviteAsync(cfg);
-                code.Text = RelayConfigStore.FormatCode(c);
-                status.Text = Txt.S("Enter this code on the phone within 10 minutes.", "Gib diesen Code innerhalb von 10 Minuten auf dem Handy ein.");
+                var (c, l) = await RelayConfigStore.NewPairingAsync(cfg?.RelayUrl ?? DefaultRelay);
+                cfg = RelayConfigStore.Load();
+                link = l;
+                qr.Image?.Dispose();
+                qr.Image = QrPicture.Make(QrCode.EncodeText(l), 6);
+                qr.Visible = copy.Visible = true;
+                code.Text = Txt.S("Code: ", "Code: ") + RelayConfigStore.FormatCode(c);
                 await Reload();
-                status.Text = Txt.S("Enter this code on the phone within 10 minutes.", "Gib diesen Code innerhalb von 10 Minuten auf dem Handy ein.");
+                status.Text = Txt.S("Scan the QR code with the phone's camera within 10 minutes. It works once.", "Scanne den QR-Code innerhalb von 10 Minuten mit der Kamera des Handys. Er funktioniert einmal.");
             }
             catch (Exception ex) { status.Text = Txt.S("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + ex.Message; }
             finally { pair.Enabled = true; }
@@ -343,14 +405,48 @@ internal sealed class SettingsForm : ParentWindow
             if (!SetupActions.IsInstalled) Close();
         };
         var actions = Ui.Row(); actions.Controls.AddRange(new Control[] { toggle, uninstall });
+
+        // Who is signed in right now, and whether their time counts.
+        var signedIn = Ui.Column(640);
+        signedIn.Controls.Add(Ui.Heading(Txt.S("Signed in now", "Gerade angemeldet"), 13f));
+        var linked = _store.Load().Links;
+        var sessions = SessionApi.List();
+        if (sessions.Count == 0) signedIn.Controls.Add(Ui.Text(Txt.S("Nobody.", "Niemand."), 10.5f, Ui.Ink));
+        foreach (var s in sessions)
+        {
+            var child = linked.FirstOrDefault(l => l.Sid == s.Sid);
+            var who = child != null ? $"{child.ChildName} ({s.User})" : s.User;
+            var what = child == null ? Txt.S("not limited", "nicht eingeschränkt")
+                : s.Locked ? Txt.S("lock screen: time stops", "Sperrbildschirm: Zeit läuft nicht")
+                : RuleEngine.CountsAsUse(s) ? Txt.S("using the PC: time counts", "nutzt den PC: Zeit läuft")
+                : Txt.S("in the background: time stops", "im Hintergrund: Zeit läuft nicht");
+            signedIn.Controls.Add(Ui.Text($"{who} · {what}", 10.5f, Ui.Ink));
+        }
         ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), Ui.Boxed(checks),
              Ui.Text(Txt.S("Turning protection off or uninstalling needs this administrator account, so your children cannot do it.",
                            "Schutz ausschalten oder deinstallieren geht nur mit diesem Administrator-Konto, deine Kinder können es nicht."), 10.5f),
-             actions);
+             actions, Ui.Boxed(signedIn));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
     }
+}
+
+// A QR code as a picture: black on white with the usual quiet border, so every phone camera reads it.
+internal static class QrPicture
+{
+public static Bitmap Make(QrCode qr, int scale)
+{
+    const int border = 4;
+    var size = (qr.Size + border * 2) * scale;
+    var bmp = new Bitmap(size, size);
+    using var g = Graphics.FromImage(bmp);
+    g.Clear(Color.White);
+    for (var y = 0; y < qr.Size; y++)
+        for (var x = 0; x < qr.Size; x++)
+            if (qr[x, y]) g.FillRectangle(Brushes.Black, (x + border) * scale, (y + border) * scale, scale, scale);
+    return bmp;
+}
 }
 
 // Time used against the limit, in the app's colours: green while inside, tangerine once over.

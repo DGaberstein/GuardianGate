@@ -4,7 +4,10 @@ import { makeT } from "./i18n.js";
 const LIVE = {
   en: {
     pair_title: "Connect to your child's PC",
-    pair_intro: "On the child's PC, open GuardianGate (Start menu), go to Phones and click Pair a phone. Enter the code it shows.",
+    pair_intro: "On the child's PC, open GuardianGate (Start menu), go to Phones and click Pair a phone. Then scan the QR code with this phone's camera.",
+    pair_ready: "Almost done: give this phone a name and connect.",
+    pair_paste: "Or paste the pairing link",
+    pair_secure: "Messages between this phone and the PC are end-to-end encrypted. The key came with the QR code and stays on this phone.",
     pair_code: "Pairing code",
     pair_name: "Name of this phone",
     pair_name_default: "My phone",
@@ -81,6 +84,10 @@ const LIVE = {
     web_priv_hint: "InPrivate and Incognito",
     web_block: "Blocked sites",
     web_block_hint: "One per line. Subdomains are included.",
+    web_mode_block: "Block some sites",
+    web_mode_only: "Only allow some",
+    web_only: "Allowed sites",
+    web_only_hint: "Everything else is blocked. One per line; subdomains are included.",
 
     rep_live_title: "Last 7 days",
     rep_live_sub: "{name} sees on the PC that you can see this. Only app names are kept.",
@@ -101,7 +108,10 @@ const LIVE = {
   },
   de: {
     pair_title: "Mit dem PC deines Kindes verbinden",
-    pair_intro: "Öffne auf dem PC deines Kindes GuardianGate (Startmenü), dann Handys und Handy koppeln. Gib den angezeigten Code ein.",
+    pair_intro: "Öffne auf dem PC deines Kindes GuardianGate (Startmenü), dann Handys und Handy koppeln. Scanne dann den QR-Code mit der Kamera dieses Handys.",
+    pair_ready: "Fast fertig: Gib diesem Handy einen Namen und verbinde.",
+    pair_paste: "Oder füge den Kopplungslink ein",
+    pair_secure: "Nachrichten zwischen diesem Handy und dem PC sind Ende-zu-Ende-verschlüsselt. Der Schlüssel kam mit dem QR-Code und bleibt auf diesem Handy.",
     pair_code: "Kopplungscode",
     pair_name: "Name dieses Handys",
     pair_name_default: "Mein Handy",
@@ -178,6 +188,10 @@ const LIVE = {
     web_priv_hint: "InPrivate und Inkognito",
     web_block: "Gesperrte Seiten",
     web_block_hint: "Eine pro Zeile. Unterseiten zählen mit.",
+    web_mode_block: "Einige sperren",
+    web_mode_only: "Nur einige erlauben",
+    web_only: "Erlaubte Seiten",
+    web_only_hint: "Alles andere ist gesperrt. Eine pro Zeile; Unterseiten zählen mit.",
 
     rep_live_title: "Letzte 7 Tage",
     rep_live_sub: "{name} sieht am PC, dass du das sehen kannst. Gespeichert werden nur App-Namen.",

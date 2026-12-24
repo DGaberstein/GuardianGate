@@ -230,8 +230,8 @@ public static class Cli
                 var url = opt.GetValueOrDefault("url", "https://guardiangate-relay.dgaberstein.workers.dev");
                 if (RelayConfigStore.Load() != null && !opt.ContainsKey("force"))
                     return Fail("Already set up. Use relay-invite for a new phone code, or add --force to start over.");
-                var code = RelayConfigStore.CreateFamilyAsync(url).GetAwaiter().GetResult();
-                Console.WriteLine($"Relay set up. On the phone, open {RelayConfigStore.AppUrl(url)} and enter this code (valid 10 minutes): {RelayConfigStore.FormatCode(code)}");
+                if (opt.ContainsKey("force")) RelayConfigStore.Forget();
+                PrintPairing(RelayConfigStore.NewPairingAsync(url).GetAwaiter().GetResult());
                 return 0;
             }
 
@@ -239,7 +239,7 @@ public static class Cli
             {
                 var cfg = RelayConfigStore.Load();
                 if (cfg == null) return Fail("Run relay-setup first.");
-                Console.WriteLine($"On the phone, open {RelayConfigStore.AppUrl(cfg.RelayUrl)} and enter this code (valid 10 minutes): {RelayConfigStore.FormatCode(RelayConfigStore.NewInviteAsync(cfg).GetAwaiter().GetResult())}");
+                PrintPairing(RelayConfigStore.NewPairingAsync(cfg).GetAwaiter().GetResult());
                 return 0;
             }
 
@@ -369,6 +369,18 @@ public static class Cli
     }
 
     private static int Fail(string msg) { Console.Error.WriteLine(msg); return 1; }
+
+    private static void PrintPairing((string Code, string Link) p)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.WriteLine("Scan this with the phone's camera (valid 10 minutes, works once):");
+        Console.WriteLine();
+        Console.Write(QrCode.EncodeText(p.Link).ToConsoleText());
+        Console.WriteLine();
+        Console.WriteLine($"Code: {RelayConfigStore.FormatCode(p.Code)}");
+        Console.WriteLine($"Or open this link on the phone: {p.Link}");
+        Console.WriteLine("The part after # is the phone's key: do not share it with anyone else.");
+    }
 
     private static string? LinkedSid(AccountService accounts, SettingsStore store, string user)
     {
