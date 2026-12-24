@@ -880,12 +880,6 @@ internal sealed class StatusForm : Form
     private readonly Section _can = new(280) { Margin = Padding.Empty };
     private bool _parentOpen;
 
-    // drawn off screen and shown in one go, so changes (ask, sign-in, time) do not flicker
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
-    }
-
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
 
@@ -977,11 +971,11 @@ internal sealed class StatusForm : Form
         _ask.Visible = askShown;
         _parent.Visible = _parentOpen;
         _askButton.Visible = _ask.CanAsk;
-        _parentLink.Margin = new Padding(_ask.CanAsk ? 6 : 0, 0, 0, 0);
+        var linkMargin = new Padding(_ask.CanAsk ? 6 : 0, 0, 0, 0);
+        if (_parentLink.Margin != linkMargin) _parentLink.Margin = linkMargin;
         _actions.Visible = !_parentOpen && !_ask.FormOpen;
         _asksLeft.Text = askShown ? "" : _ask.LeftText;
         _asksLeft.Visible = !_parentOpen && !askShown;
-        Invalidate();
     }
 
     public void Update(JsonObject s)
@@ -1195,14 +1189,11 @@ internal sealed class WarningToast : Form
         if (part > 0) using (var bar = new SolidBrush(_accent)) g.FillRectangle(bar, 22, Height - 9, (Width - 44) * part, 3);
     }
 }
-// The full-screen window: drawn off screen first and shown in one go (no flicker while it changes).
+// The full-screen window. Double-buffered; not "composited", because that redraws the whole window at every
+// blink of the cursor in a text box (the password and note fields), which flashes.
 internal sealed class LockForm : Form
 {
     public LockForm() { DoubleBuffered = true; }
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
-    }
 }
 
 // Behind the message: a soft violet glow. It stands still (a full-screen window that redraws all the time

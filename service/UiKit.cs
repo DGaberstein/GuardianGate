@@ -171,7 +171,7 @@ internal static class GlowClock
                 var f = c.FindForm();
                 // only the window in use moves (a dialog on top, or a window in the back, stays still)
                 if (f == null || !f.Visible || f.WindowState == FormWindowState.Minimized || f != Form.ActiveForm) continue;
-                c.Invalidate(false);
+                c.Invalidate(true); // with the text on it
             }
             if (Watchers.Count == 0) { _timer!.Stop(); _timer.Dispose(); _timer = null; }
         };

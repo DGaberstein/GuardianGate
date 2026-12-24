@@ -74,12 +74,6 @@ internal abstract class ParentWindow : Form
         DoubleBuffered = true;
     }
 
-    // Drawn off screen and shown in one go, so moving glows and page changes do not flicker.
-    protected override CreateParams CreateParams
-    {
-        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
-    }
-
     // A soft, still glow behind the page, like the background of the phone app.
     private void PaintPageGlow(object? sender, PaintEventArgs e)
     {
