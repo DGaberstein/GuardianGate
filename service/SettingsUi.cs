@@ -27,13 +27,11 @@ internal sealed class SettingsForm : ParentWindow
             (Txt.S("Protection", "Schutz"), ProtectionPage),
         })
         {
-            var b = new Button
+            var b = new RoundButton
             {
-                Text = label, Width = 164, Height = 38, FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleLeft, Font = Ui.Body(10.5f),
-                ForeColor = Ui.Ink, BackColor = Ui.Card, Margin = new Padding(0, 0, 0, 4), Cursor = Cursors.Hand, Padding = new Padding(8, 0, 0, 0),
+                Text = label, Width = 166, Height = 40, AlignLeft = true, Filled = true, Radius = 10, Font = Ui.Body(10.5f),
+                ForeColor = Ui.Ink, BackColor = Ui.Card, Margin = new Padding(0, 0, 0, 4),
             };
-            b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = Ui.Paper;
             b.Click += (_, _) => { Select(b); open(); };
             _nav.Add(b);
             nav.Controls.Add(b);
@@ -103,17 +101,16 @@ internal sealed class SettingsForm : ParentWindow
         _current = select ?? (_current != null && links.Any(l => l.Sid == _current) ? _current : links.FirstOrDefault()?.Sid);
         _editor = null;
 
-        var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Font = Ui.Body(11f) };
+        var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Font = Ui.Body(11f), Margin = new Padding(0, 6, 10, 0) };
         pick.Items.AddRange(links.Select(l => (object)l.ChildName).ToArray());
         var add = Ui.Button(Txt.S("+ Add a child", "+ Kind hinzufügen"));
-        var remove = Ui.Button(Txt.S("Remove child", "Kind entfernen"));
+        var remove = Ui.Danger(Txt.S("Remove child", "Kind entfernen"));
+        remove.Margin = new Padding(24, 0, 0, 0); // set apart from Add
         add.Click += (_, _) => AddChild();
         remove.Click += (_, _) => RemoveChild();
         var top = Ui.Row();
         top.Controls.AddRange(new Control[] { pick, add, remove });
-        var status = Ui.Text("", 10f, Ui.Forest);
-
-        var content = new List<Control> { Ui.Heading(Txt.S("Children and rules", "Kinder und Regeln"), 20f), top, status };
+        var content = new List<Control> { Ui.Heading(Txt.S("Children and rules", "Kinder und Regeln"), 20f), top };
         if (links.Count == 0)
         {
             content.Add(Ui.Text(Txt.S("No child is linked yet. Add one to set their rules.", "Noch kein Kind verknüpft. Füge eins hinzu, um Regeln festzulegen."), 10.5f, Ui.Ink));
@@ -180,13 +177,17 @@ internal sealed class SettingsForm : ParentWindow
             Say(message);
         }
         var row = Ui.Row();
+        row.Margin = new Padding(0, 4, 0, 0);
         var lockButton = Ui.Button(saved.Locked ? Txt.S("Unlock", "Entsperren") : Txt.S("Lock now", "Jetzt sperren"), primary: !saved.Locked);
         lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked },
             saved.Locked ? Txt.S($"{saved.ChildName}'s PC is unlocked.", $"Der PC von {saved.ChildName} ist entsperrt.") : Txt.S($"{saved.ChildName}'s PC is locked.", $"Der PC von {saved.ChildName} ist gesperrt."));
         row.Controls.Add(lockButton);
+        row.Controls.Add(new Label { Text = Txt.S("More time today:", "Mehr Zeit heute:"), AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(10f), Margin = new Padding(14, 10, 6, 0) });
         foreach (var m in new[] { 15, 30, 60 })
         {
-            var b = Ui.Button($"+{m} min");
+            var b = Ui.Button($"+{m}");
+            b.MinimumSize = new Size(52, 36);
+            b.Margin = new Padding(0, 0, 6, 0);
             b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day },
                 Txt.S($"+{m} min for {saved.ChildName} today.", $"+{m} Min. für {saved.ChildName} heute."));
             row.Controls.Add(b);
@@ -199,6 +200,13 @@ internal sealed class SettingsForm : ParentWindow
             row.Controls.Add(bed);
         }
         col.Controls.Add(row);
+        if (rule.BedtimeOn && row.Controls[^1] is Button bedButton && row.Controls.Count > 5)
+        {
+            // Bedtime gets its own line under the time buttons, so the row never wraps in the middle.
+            row.Controls.Remove(bedButton);
+            bedButton.Margin = new Padding(0, 8, 0, 0);
+            col.Controls.Add(bedButton);
+        }
         return col;
     }
 
@@ -262,7 +270,7 @@ internal sealed class SettingsForm : ParentWindow
                                   "Die letzten 7 Tage. Dein Kind sieht in seinem GuardianGate-Fenster, dass du das sehen kannst. Gespeichert werden nur App-Namen, nie Fenstertitel oder Bildschirminhalte."), 10f));
 
         var report = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get).Report(link, 7);
-        var days = Ui.Column(700);
+        var days = Ui.Column(Ui.CardWidth - 36);
         foreach (var d in report["days"]!.AsArray().Reverse())
         {
             var date = DateOnly.ParseExact(d!["date"]!.GetValue<string>(), "yyyy-MM-dd");

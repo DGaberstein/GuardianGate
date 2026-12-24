@@ -25,7 +25,7 @@ internal static class Ui
     public static Label Heading(string text, float size = 18f) => new()
     { Text = text, AutoSize = true, Font = Display(size), ForeColor = Ink, Margin = new Padding(0, 0, 0, 6) };
 
-    public static Label Text(string text, float size = 10f, Color? color = null, int width = 620) => new()
+    public static Label Text(string text, float size = 10f, Color? color = null, int width = 580) => new()
     {
         Text = text, AutoSize = true, Font = Body(size), ForeColor = color ?? Soft, MaximumSize = new Size(width, 0),
         Margin = new Padding(0, 0, 0, 10),
@@ -51,13 +51,26 @@ internal static class Ui
     public static FlowLayoutPanel Row() => new()
     { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 8) };
 
-    // A rounded-looking card: a light panel with a thin border.
+    // Every card on a page has the same width, so their edges line up.
+    public const int CardWidth = 600;
+
+    // A light panel with a thin border. A plain panel ignores Padding for its contents, so the content is placed by hand.
     public static Panel Boxed(Control content)
     {
-        var card = new Panel { AutoSize = true, BackColor = Card, Padding = new Padding(16, 14, 16, 14), Margin = new Padding(0, 0, 0, 12) };
+        var card = new Panel { AutoSize = true, BackColor = Card, Padding = new Padding(18, 16, 18, 16), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(CardWidth, 0) };
         card.Paint += (_, e) => { using var pen = new Pen(Line); e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1); };
+        content.Location = new Point(card.Padding.Left, card.Padding.Top);
+        if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth - 36, 0);
         card.Controls.Add(content);
         return card;
+    }
+
+    // A quieter button for things that remove something.
+    public static Button Danger(string text)
+    {
+        var b = Button(text);
+        b.ForeColor = Berry;
+        return b;
     }
 
     public static Label Notice(string text, bool warning) => new()
@@ -89,7 +102,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
     private readonly RadioButton _modeOnly = new() { AutoSize = true, Text = Txt.S("Allow only these sites (everything else is blocked)", "Nur diese Seiten erlauben (alles andere ist gesperrt)") };
     private readonly Label _listHint = Ui.Text("", 9.5f);
     private readonly ListView _exceptions = new()
-    { View = View.Details, FullRowSelect = true, Width = 600, Height = 110, HeaderStyle = ColumnHeaderStyle.Nonclickable, Font = Ui.Body(9.5f) };
+    { View = View.Details, FullRowSelect = true, Width = Ui.CardWidth - 40, Height = 110, HeaderStyle = ColumnHeaderStyle.Nonclickable, Font = Ui.Body(9.5f) };
     private List<DayException> _exceptionList = new();
 
     public RulesEditor()
@@ -161,12 +174,12 @@ internal sealed class RulesEditor : FlowLayoutPanel
         ex.Controls.Add(Ui.Heading(Txt.S("Days with other rules", "Tage mit anderen Regeln"), 13f));
         ex.Controls.Add(Ui.Text(Txt.S("Holidays, birthdays or an exam day. These dates replace the weekly plan.",
                                       "Ferien, Geburtstage oder ein Prüfungstag. Diese Tage ersetzen den Wochenplan."), 9.5f));
-        foreach (var (title, w) in new[] { (Txt.S("From", "Von"), 90), (Txt.S("To", "Bis"), 90), (Txt.S("Time", "Zeit"), 120), (Txt.S("Bedtime", "Schlafenszeit"), 110), (Txt.S("Note", "Notiz"), 170) })
+        foreach (var (title, w) in new[] { (Txt.S("From", "Von"), 88), (Txt.S("To", "Bis"), 88), (Txt.S("Time", "Zeit"), 100), (Txt.S("Bedtime", "Schlafenszeit"), 100), (Txt.S("Note", "Notiz"), 160) })
             _exceptions.Columns.Add(title, w);
         ex.Controls.Add(_exceptions);
         var exButtons = Ui.Row();
         var add = Ui.Button(Txt.S("Add dates…", "Tage hinzufügen…"));
-        var remove = Ui.Button(Txt.S("Remove", "Entfernen"));
+        var remove = Ui.Danger(Txt.S("Remove", "Entfernen"));
         add.Click += (_, _) => AddException();
         remove.Click += (_, _) =>
         {

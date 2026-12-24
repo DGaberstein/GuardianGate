@@ -39,7 +39,7 @@ internal abstract class ParentWindow : Form
 {
     protected readonly Panel Page = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Paper, Padding = new Padding(32, 24, 32, 24) };
     protected readonly FlowLayoutPanel Footer = new()
-    { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 14, 24, 10), BackColor = Ui.Card };
+    { Dock = DockStyle.Bottom, Height = 64, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 13, 24, 0), BackColor = Ui.Card };
     protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Soft, Location = new Point(62, 38) };
     private readonly Toast _toast = new();
 
@@ -89,6 +89,7 @@ internal abstract class ParentWindow : Form
     protected void Buttons(params Button[] buttons)
     {
         Footer.Controls.Clear();
+        foreach (var b in buttons) { b.Margin = new Padding(10, 0, 0, 0); b.MinimumSize = new Size(104, 38); }
         Footer.Controls.AddRange(buttons); // right to left: the first is the main button on the right
     }
 

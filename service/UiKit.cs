@@ -60,6 +60,7 @@ internal sealed class RoundButton : Button
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
     public bool Filled { get; set; }
     public int Radius { get; set; } = 10;
+    public bool AlignLeft { get; set; }
 
     public RoundButton()
     {
@@ -115,8 +116,8 @@ internal sealed class RoundButton : Button
             g.DrawPath(pen, ring);
         }
         var text = Enabled ? ForeColor : Anim.Blend(ForeColor, fill, 0.5f);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(0, _pressed ? 1 : 0, Width, Height), text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(AlignLeft ? 14 : 0, _pressed ? 1 : 0, AlignLeft ? Width - 14 : Width, Height), text,
+            (AlignLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }
 

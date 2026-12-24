@@ -209,8 +209,11 @@ internal sealed class ParentPanel : FlowLayoutPanel
 {
     private readonly ServiceLink _service;
     private readonly Action _changed;
-    private readonly ComboBox _who = new() { DropDownStyle = ComboBoxStyle.DropDownList, Font = Look.Font(13), Width = 320 };
-    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Font = Look.Font(13), Width = 320 };
+    // Dark fields to match the screen (white boxes looked out of place on it).
+    private readonly ComboBox _who = new() { DropDownStyle = ComboBoxStyle.DropDownList, Font = Look.Font(13), Width = 340, FlatStyle = FlatStyle.Flat,
+        BackColor = Color.FromArgb(40, 52, 47), ForeColor = Look.Text, Margin = new Padding(0, 0, 0, 14) };
+    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Font = Look.Font(13), Width = 340, BorderStyle = BorderStyle.FixedSingle,
+        BackColor = Color.FromArgb(40, 52, 47), ForeColor = Look.Text, Margin = new Padding(0, 0, 0, 8) };
     private readonly Label _message = Look.Label("", 11, Look.Error);
     private readonly FlowLayoutPanel _login = Column();
     private readonly FlowLayoutPanel _choices = Column();
@@ -224,14 +227,30 @@ internal sealed class ParentPanel : FlowLayoutPanel
     public ParentPanel(ServiceLink service, Action changed)
     {
         _service = service; _changed = changed;
-        AutoSize = true; FlowDirection = FlowDirection.TopDown; WrapContents = false; BackColor = Look.Panel; Padding = new Padding(24);
+        AutoSize = true; FlowDirection = FlowDirection.TopDown; WrapContents = false; BackColor = Look.Panel; Padding = new Padding(28, 24, 28, 20);
+        Margin = new Padding(0, 8, 0, 0);
+        // Rounded corners like the app's cards.
+        Resize += (_, _) => { using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 16); Region = new Region(path); };
+        // Windows draws a dropdown's selection white; draw it in the screen's colours instead.
+        _who.DrawMode = DrawMode.OwnerDrawFixed;
+        _who.ItemHeight = 26;
+        _who.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0) return;
+            var selected = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+            using var bg = new SolidBrush(selected ? Look.Accent : _who.BackColor);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, _who.Items[e.Index]?.ToString(), _who.Font, new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
+                selected ? Color.White : Look.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        };
 
         var ok = Look.Button(Txt.S("Continue", "Weiter"), primary: true);
         var cancel = Look.Button(Txt.S("Cancel", "Abbrechen"));
         ok.Click += async (_, _) => await SignIn();
         cancel.Click += (_, _) => Close();
         _password.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SignIn(); } };
-        var buttons = new FlowLayoutPanel { AutoSize = true };
+        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
+        ok.Margin = new Padding(0, 0, 10, 0); cancel.Margin = Padding.Empty;
         buttons.Controls.AddRange(new Control[] { ok, cancel });
         _login.Controls.AddRange(new Control[]
         {
@@ -441,13 +460,17 @@ internal sealed class BlockScreen
         _parent = new ParentPanel(_service, _changed) { Visible = false };
         _parentButton.Click += (_, _) => { _parent.Visible = true; _parentButton.Visible = false; _parent.FocusPassword(); };
         _parent.Closed += () => { _parent.Visible = false; _parentButton.Visible = true; };
+        _parentButton.Margin = new Padding(0, 12, 0, 0);
         column.Controls.AddRange(new Control[] { _title, _info, _countdown, _parentButton, _parent });
         if (_preview)
         {
             var close = Look.Button(Txt.S("Close preview (Esc)", "Vorschau schließen (Esc)"));
             close.Click += (_, _) => Hide();
+            close.Margin = new Padding(0, 28, 0, 0);
             column.Controls.Add(close);
         }
+        // Everything centred under the title.
+        foreach (Control c in column.Controls) c.Anchor = AnchorStyles.Top;
         center.Controls.Add(column, 0, 0);
         main.Controls.Add(center);
 
@@ -547,9 +570,11 @@ internal static class ForegroundApp
     }
 }
 
-// A small note in the corner that does not take the keyboard away from what the child is doing.
+// A small note in the corner that does not take the keyboard away from what the child is doing:
+// a rounded dark card with an orange accent, the title in bold and the message under it. It slides in.
 internal sealed class WarningToast : Form
 {
+    private readonly string _message;
     protected override bool ShowWithoutActivation => true;
 
     // Always on top without taking the keyboard (setting TopMost would activate the window).
@@ -563,22 +588,43 @@ internal sealed class WarningToast : Form
         }
     }
 
-    public WarningToast(string text)
+    public WarningToast(string message)
     {
+        _message = message;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Look.Panel; Padding = new Padding(18); AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        var label = Look.Label("GuardianGate\n" + text, 12, Look.Text);
-        label.MaximumSize = new Size(360, 0);
-        Controls.Add(label);
+        BackColor = Look.Back; Size = new Size(380, 96); DoubleBuffered = true;
+        using (var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 14)) Region = new Region(path);
         var close = new System.Windows.Forms.Timer { Interval = 10000 };
         close.Tick += (_, _) => { close.Stop(); Close(); };
         Shown += (_, _) =>
         {
             var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
-            Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
+            var x = area.Right - Width - 18;
+            var y = area.Bottom - Height - 18;
+            Location = new Point(x + 40, y);
+            Anim.Run(this, 260, t => Location = new Point((int)(x + 40 * (1 - t)), y));
             close.Start();
         };
         Click += (_, _) => Close();
-        label.Click += (_, _) => Close();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.Clear(Look.Panel);
+        using (var accent = new SolidBrush(Look.Accent)) g.FillRectangle(accent, 0, 0, 6, Height);
+        using (var pen = new Pen(Color.FromArgb(60, 76, 69)))
+        using (var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 14)) g.DrawPath(pen, path);
+        // clock icon
+        using (var ring = new Pen(Look.Accent, 2.2f))
+        {
+            g.DrawEllipse(ring, 22, 30, 30, 30);
+            g.DrawLines(ring, new[] { new PointF(37, 37), new PointF(37, 45), new PointF(43, 49) });
+        }
+        using var title = new Font("Segoe UI", 11f, FontStyle.Bold);
+        using var body = new Font("Segoe UI", 10.5f);
+        TextRenderer.DrawText(g, "GuardianGate", title, new Rectangle(66, 18, Width - 84, 22), Look.Text, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _message, body, new Rectangle(66, 42, Width - 84, 44), Look.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
     }
 }

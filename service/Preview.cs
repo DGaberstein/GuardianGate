@@ -120,10 +120,13 @@ public static class Preview
             status.Update(ChildStatus("Allowed"));
             Shot(status, "6-child-window");
             status.Dispose();
+            using (var note = new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen."))) Shot(note, "8-child-warning");
             using (var block = new Form { FormBorderStyle = FormBorderStyle.None, Size = new Size(1280, 720), BackColor = Look.Back })
             {
                 var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
                 bs.Show(ChildStatus("OutOfTime"));
+                // open the parent sign-in, as a parent would
+                ((Button)typeof(BlockScreen).GetField("_parentButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bs)!).PerformClick();
                 for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
                 var main = Application.OpenForms.Cast<Form>().Last(f => f.Text == "GuardianGate" && f.FormBorderStyle == FormBorderStyle.None);
                 main.Location = new Point(-5000, -5000);
