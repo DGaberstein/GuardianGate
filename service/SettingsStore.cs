@@ -35,6 +35,8 @@ public record FamilySettings(List<ChildLink> Links, int Version = 0)
     public string? DnsFilter { get; init; }
     // Direct link to paired phones on the home network. Missing means off.
     public bool LocalLink { get; init; }
+    // Install new versions by themselves. Missing (older files) means on.
+    public bool? AutoUpdate { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 

@@ -19,5 +19,8 @@ Remove-Item "$out\*.pdb" -ErrorAction SilentlyContinue
 Move-Item "$out\GuardianGate.exe" "$out\GuardianGate-Setup.exe" -Force
 Copy-Item (Join-Path $PSScriptRoot 'TESTING.md') $out
 Copy-Item "$out\GuardianGate-Setup.exe" (Join-Path $root 'dist\GuardianGate-Setup.exe') -Force
+# The checksum the automatic update compares the download with.
+$hash = (Get-FileHash (Join-Path $root 'dist\GuardianGate-Setup.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content (Join-Path $root 'dist\GuardianGate-Setup.exe.sha256') "$hash  GuardianGate-Setup.exe" -NoNewline
 Compress-Archive "$out\*" (Join-Path $root 'dist\GuardianGate-win-x64.zip') -Force
 Write-Host "Done: dist\GuardianGate-Setup.exe and dist\GuardianGate-win-x64.zip"

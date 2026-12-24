@@ -17,6 +17,7 @@ CrashLog.Install(
     args.Length > 0 && Cli.Commands.Contains(args[0]) ? "command line"
     : args.Contains(RulesWorker.ChildWindowArgument) ? "child window"
     : args.Contains("--preview") || args.Contains("--preview-shots") ? "preview"
+    : args.Contains("--self-update") ? "update"
     : args.Contains("--uninstall") ? "uninstall"
     : args.Contains("--cleanup") ? "cleanup"
     : args.Contains("--settings") ? "settings"
@@ -35,6 +36,7 @@ if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
 if (args.Contains("--preview")) return Preview.Run();
 if (args.Length == 3 && args[0] == "--make-icons") { Logo.WriteFiles(args[1], args[2]); return 0; } // for building: writes the icon files
 if (args.Length == 2 && args[0] == "--preview-shots") { AttachConsole(-1); return Preview.Shots(args[1]); }
+if (args.Contains("--self-update")) return SetupActions.IsAdmin ? Updater.SelfUpdate() : 1; // started by the service for an update
 if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
 if (args.Contains("--cleanup")) return ParentApp.Cleanup(args);
 if (args.Contains("--settings")) return ParentApp.Settings(args);
@@ -64,6 +66,7 @@ builder.Services.AddHostedService<RulesWorker>();
 builder.Services.AddHostedService<RelayClient>();
 builder.Services.AddHostedService<ChildBridge>();
 builder.Services.AddHostedService<LocalLink>();
+builder.Services.AddHostedService<Updater>();
 builder.Build().Run();
 return 0;
 

@@ -1,0 +1,138 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace GuardianGate.Service;
+
+// Automatic updates. A few minutes after start and then every 6 hours the service asks GitHub for the newest
+// release of this project. When it is newer, it downloads GuardianGate-Setup.exe and the .sha256 file next to
+// it, checks that they match, saves a copy of all settings, and runs the new setup file with --self-update.
+// That installs the new program over the old one; the settings folder (children, rules, used time, phones) is
+// never touched by an install, and the copy in "backup" is there in case anything ever goes wrong.
+// Only https downloads from this project's own GitHub releases are accepted, and only newer versions.
+public sealed class Updater : BackgroundService
+{
+    public const string Repo = "DGaberstein/GuardianGate";
+    private const string Asset = "GuardianGate-Setup.exe";
+    private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(5), Every = TimeSpan.FromHours(6);
+    private readonly ILogger<Updater> _log;
+    private readonly SettingsStore _settings;
+
+    public Updater(ILogger<Updater> log, SettingsStore settings) { _log = log; _settings = settings; }
+
+    public static string UpdateDir => Path.Combine(ProtectedFolder.Dir, "update");
+    public static string BackupDir => Path.Combine(ProtectedFolder.Dir, "backup");
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        try { await Task.Delay(FirstCheck, stop); } catch (OperationCanceledException) { return; }
+        while (!stop.IsCancellationRequested)
+        {
+            if (_settings.Load().AutoUpdate != false)
+            {
+                try { await CheckAndInstall(stop); }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+                catch (Exception ex) { _log.LogWarning("Update check failed: {Msg}", ex.Message); }
+            }
+            try { await Task.Delay(Every, stop); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    public record Release(Version Version, string ExeUrl, string ShaUrl);
+
+    // The newest release on GitHub, or null when there is none with both files.
+    public static Release? ParseRelease(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("draft", out var d) && d.GetBoolean()) return null;
+        if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) return null;
+        var tag = root.GetProperty("tag_name").GetString() ?? "";
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) return null;
+        string? exe = null, sha = null;
+        foreach (var a in root.GetProperty("assets").EnumerateArray())
+        {
+            var name = a.GetProperty("name").GetString();
+            var url = a.GetProperty("browser_download_url").GetString();
+            if (url == null || !TrustedUrl(url)) continue;
+            if (name == Asset) exe = url;
+            if (name == Asset + ".sha256") sha = url;
+        }
+        return exe != null && sha != null ? new Release(version, exe, sha) : null;
+    }
+
+    // Only files from this project's releases on github.com, over https.
+    public static bool TrustedUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host == "github.com"
+        && u.AbsolutePath.StartsWith($"/{Repo}/releases/download/", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsNewer(Version candidate, string current) =>
+        Version.TryParse(current, out var now) && candidate > now;
+
+    // "3a7b... *GuardianGate-Setup.exe" or just the hash.
+    public static string? ParseSha(string text)
+    {
+        var first = text.Trim().Split(new[] { ' ', '\t', '\r', '\n', '*' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first != null && first.Length == 64 && first.All(Uri.IsHexDigit) ? first.ToLowerInvariant() : null;
+    }
+
+    private async Task CheckAndInstall(CancellationToken stop)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("GuardianGate", SetupActions.Version));
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        var json = await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest", stop);
+        var release = ParseRelease(json);
+        if (release == null || !IsNewer(release.Version, SetupActions.Version)) return;
+
+        _log.LogInformation("Version {New} is available (this is {Old}); downloading it", release.Version, SetupActions.Version);
+        var expected = ParseSha(await http.GetStringAsync(release.ShaUrl, stop)) ?? throw new InvalidDataException("the checksum file is not readable");
+        Directory.CreateDirectory(UpdateDir);
+        foreach (var old in Directory.GetFiles(UpdateDir)) try { File.Delete(old); } catch (IOException) { }
+        var file = Path.Combine(UpdateDir, $"GuardianGate-Setup-{release.Version}.exe");
+        await using (var src = await http.GetStreamAsync(release.ExeUrl, stop))
+        await using (var dst = File.Create(file)) await src.CopyToAsync(dst, stop);
+        string actual;
+        await using (var check = File.OpenRead(file)) actual = Convert.ToHexString(await SHA256.HashDataAsync(check, stop)).ToLowerInvariant();
+        if (actual != expected) { File.Delete(file); throw new InvalidDataException("the download does not match its checksum"); }
+
+        BackUpSettings();
+        _log.LogInformation("Installing version {New}", release.Version);
+        // The new setup file stops this service, replaces the program and starts it again.
+        Process.Start(new ProcessStartInfo(file, "--self-update") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = UpdateDir });
+    }
+
+    // A copy of every settings file (rules, used time, activity, phones, relay) before each update. The last 5 stay.
+    public static string BackUpSettings()
+    {
+        var target = Path.Combine(BackupDir, $"{SetupActions.Version}-{DateTime.Now:yyyyMMdd-HHmmss}");
+        Directory.CreateDirectory(target);
+        foreach (var f in Directory.GetFiles(ProtectedFolder.Dir)) File.Copy(f, Path.Combine(target, Path.GetFileName(f)), overwrite: true);
+        foreach (var old in Directory.GetDirectories(BackupDir).OrderByDescending(d => d).Skip(5))
+            try { Directory.Delete(old, true); } catch (IOException) { }
+        return target;
+    }
+
+    // Run by the downloaded setup file (as the system account, started by the service): install over the old
+    // version. If that fails, the old service is started again so the PC stays protected.
+    public static int SelfUpdate()
+    {
+        var log = Path.Combine(UpdateDir, "update.log");
+        void Note(string s) { try { Directory.CreateDirectory(UpdateDir); File.AppendAllText(log, $"{DateTime.Now:s} {s}{Environment.NewLine}"); } catch (Exception) { } }
+        Note($"installing {SetupActions.Version}");
+        try
+        {
+            SetupActions.Install(new Progress<string>(Note));
+            Note("done");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Note("failed: " + ex.Message);
+            CrashLog.Write(ex, "update");
+            try { SetupActions.StartService(); } catch (Exception) { }
+            return 1;
+        }
+    }
+}

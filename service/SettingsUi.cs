@@ -547,11 +547,28 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), checks,
              Ui.Text(Txt.S("Turning protection off or uninstalling needs this administrator account, so your children cannot do it.",
                            "Schutz ausschalten oder deinstallieren geht nur mit diesem Administrator-Konto, deine Kinder können es nicht."), 10.5f),
-             actions, Ui.Boxed(dns), Ui.Boxed(signedIn), Ui.Boxed(ProblemReports()));
+             actions, Ui.Boxed(UpdatesBox()), Ui.Boxed(dns), Ui.Boxed(signedIn), Ui.Boxed(ProblemReports()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
     }
+    // Automatic updates: on unless the parent turns them off.
+    private Control UpdatesBox()
+    {
+        var col = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
+        col.Controls.Add(Ui.Heading(Txt.S("Updates", "Updates"), 13f));
+        col.Controls.Add(Ui.Text(Txt.S($"This is version {SetupActions.Version}. New versions come from the GuardianGate releases on GitHub and are installed by themselves. Children, rules, used time and paired phones stay as they are; a copy of all settings is saved before each update.",
+                                       $"Das ist Version {SetupActions.Version}. Neue Versionen kommen aus den GuardianGate-Releases auf GitHub und werden von selbst installiert. Kinder, Regeln, genutzte Zeit und gekoppelte Handys bleiben, wie sie sind; vor jedem Update wird eine Kopie aller Einstellungen gespeichert."), 10f, null, Ui.CardWidth - Ui.CardPad * 2));
+        var on = new Toggle { Checked = _store.Load().AutoUpdate != false, TextWidth = 460, Text = Txt.S("Install updates automatically", "Updates automatisch installieren") };
+        on.CheckedChanged += (_, _) =>
+        {
+            _store.Update(s => s with { AutoUpdate = on.Checked });
+            Say(on.Checked ? Txt.S("Updates are installed automatically.", "Updates werden automatisch installiert.") : Txt.S("Automatic updates are off.", "Automatische Updates sind aus."));
+        };
+        col.Controls.Add(on);
+        return col;
+    }
+
     // Problem reports GuardianGate wrote when something went wrong, with Copy and Report on GitHub.
     private Control ProblemReports()
     {
