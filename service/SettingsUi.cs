@@ -319,7 +319,7 @@ internal sealed class SettingsForm : ParentWindow
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
              new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 0, 0, 10) },
-             list, row, qr, code, copy, status);
+             list, row, qr, code, copy, status, Ui.Boxed(LocalLinkBox()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
@@ -375,6 +375,26 @@ internal sealed class SettingsForm : ParentWindow
         await Reload();
     }
 
+    private Control LocalLinkBox()
+    {
+        var col = Ui.Column(640);
+        col.Controls.Add(Ui.Heading(Txt.S("Direct link on the home Wi-Fi", "Direkte Verbindung im WLAN zu Hause"), 13f));
+        col.Controls.Add(Ui.Text(Txt.S("For the installed GuardianGate phone app: at home it talks to this PC directly, also when the internet is down. Other devices on your network can reach the port, but nothing works without a paired phone's key. The web app in the browser always uses the relay.",
+                                       "Für die installierte GuardianGate-Handy-App: Zu Hause spricht sie direkt mit diesem PC, auch wenn das Internet weg ist. Andere Geräte im Netz erreichen den Port, aber ohne den Schlüssel eines gekoppelten Handys geht nichts. Die Web-App im Browser nutzt immer das Relay."), 10f));
+        var box = new CheckBox { AutoSize = true, Checked = _store.Load().LocalLink, Font = Ui.Body(10.5f), ForeColor = Ui.Ink,
+            Text = Txt.S($"Allow the direct link (port {LocalLink.Port}, only from this home network)", $"Direkte Verbindung erlauben (Port {LocalLink.Port}, nur aus diesem Heimnetz)") };
+        var note = Ui.Text("", 9.5f, Ui.Forest);
+        box.CheckedChanged += (_, _) =>
+        {
+            _store.Update(s => s with { LocalLink = box.Checked });
+            note.Text = box.Checked
+                ? Txt.S("On within 15 seconds. The phone learns the address the next time it connects through the relay.", "In 15 Sekunden an. Das Handy lernt die Adresse, wenn es sich das nächste Mal über das Relay verbindet.")
+                : Txt.S("Off. Phones use the relay again.", "Aus. Handys nutzen wieder das Relay.");
+        };
+        col.Controls.AddRange(new Control[] { box, note });
+        return col;
+    }
+
     // ---------- protection ----------
 
     private void ProtectionPage()
@@ -406,6 +426,34 @@ internal sealed class SettingsForm : ParentWindow
         };
         var actions = Ui.Row(); actions.Controls.AddRange(new Control[] { toggle, uninstall });
 
+        // Web filter for the whole PC (DNS).
+        var dns = Ui.Column(640);
+        dns.Controls.Add(Ui.Heading(Txt.S("Web filter for the whole PC", "Webfilter für den ganzen PC"), 13f));
+        dns.Controls.Add(Ui.Text(Txt.S("Works in every browser and app, for every account on this PC, including yours. Uses Cloudflare's free family DNS; browsers' own secure DNS is turned off so it cannot be skipped.",
+                                       "Wirkt in jedem Browser und jeder App, für jedes Konto auf diesem PC, auch für deins. Nutzt das kostenlose Familien-DNS von Cloudflare; das eigene sichere DNS der Browser wird ausgeschaltet, damit es nicht umgangen werden kann."), 10f));
+        var current = DnsFilter.Normalize(_store.Load().DnsFilter);
+        var dnsStatus = Ui.Text("", 9.5f, Ui.Forest);
+        foreach (var (level, label) in new[]
+        {
+            (DnsFilter.Off, Txt.S("Off", "Aus")),
+            (DnsFilter.Malware, Txt.S("Block dangerous sites (malware, phishing)", "Gefährliche Seiten sperren (Schadsoftware, Phishing)")),
+            (DnsFilter.Family, Txt.S("Also block adult content", "Auch Inhalte für Erwachsene sperren")),
+        })
+        {
+            var radio = new RadioButton { AutoSize = true, Text = label, Checked = current == level, Font = Ui.Body(10.5f), ForeColor = Ui.Ink };
+            radio.CheckedChanged += (_, _) =>
+            {
+                if (!radio.Checked) return;
+                _store.Update(s => s with { DnsFilter = level });
+                Cursor = Cursors.WaitCursor;
+                try { DnsFilter.Apply(level); dnsStatus.Text = Txt.S("Done. Open web pages may need a reload.", "Erledigt. Offene Webseiten brauchen eventuell ein Neuladen."); }
+                catch (Exception ex) { dnsStatus.ForeColor = Ui.Berry; dnsStatus.Text = Err(ex); }
+                finally { Cursor = Cursors.Default; }
+            };
+            dns.Controls.Add(radio);
+        }
+        dns.Controls.Add(dnsStatus);
+
         // Who is signed in right now, and whether their time counts.
         var signedIn = Ui.Column(640);
         signedIn.Controls.Add(Ui.Heading(Txt.S("Signed in now", "Gerade angemeldet"), 13f));
@@ -425,7 +473,7 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), Ui.Boxed(checks),
              Ui.Text(Txt.S("Turning protection off or uninstalling needs this administrator account, so your children cannot do it.",
                            "Schutz ausschalten oder deinstallieren geht nur mit diesem Administrator-Konto, deine Kinder können es nicht."), 10.5f),
-             actions, Ui.Boxed(signedIn));
+             actions, Ui.Boxed(dns), Ui.Boxed(signedIn));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);

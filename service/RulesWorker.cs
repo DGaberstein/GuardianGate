@@ -26,6 +26,7 @@ public class RulesWorker : BackgroundService
     private List<WinAccount> _accountCache = new();
     private DateTime _accountsLoaded = DateTime.MinValue;
     private string? _timeZone;
+    private DateTime _dnsChecked = DateTime.MinValue;
     private readonly Stopwatch _sinceLastTick = new();
 
     public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
@@ -80,6 +81,13 @@ public class RulesWorker : BackgroundService
             _accountsLoaded = DateTime.UtcNow;
         }
         var sessions = SessionApi.List();
+
+        if (DateTime.UtcNow - _dnsChecked > TimeSpan.FromMinutes(1))
+        {
+            _dnsChecked = DateTime.UtcNow;
+            try { foreach (var c in DnsFilter.Apply(settings.DnsFilter)) _log.LogInformation("Web filter for the whole PC: {Change}", c); }
+            catch (Exception ex) { _log.LogWarning("Could not apply the whole-PC web filter: {Msg}", ex.Message); }
+        }
 
         // Forget sessions that no longer exist.
         foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);

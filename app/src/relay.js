@@ -9,9 +9,13 @@ const DEFAULT_RELAY = "https://guardiangate-relay.dgaberstein.workers.dev";
 const KEY = "gg.pairing";
 const REPLY_TIMEOUT_MS = 12000;
 
-// The app is served by the relay itself; during development (vite on localhost) it talks to the deployed relay.
+// Running as the installed phone app (Capacitor) rather than a web page.
+export const isInstalledApp = () => !!globalThis.Capacitor?.isNativePlatform?.();
+
+// The web app is served by the relay itself; the installed app and development (vite on localhost) use the deployed relay.
 export function relayUrl() {
   if (import.meta.env?.VITE_RELAY_URL) return import.meta.env.VITE_RELAY_URL;
+  if (isInstalledApp()) return DEFAULT_RELAY;
   return ["localhost", "127.0.0.1"].includes(location.hostname) ? DEFAULT_RELAY : location.origin;
 }
 
@@ -22,6 +26,16 @@ export function loadPairing() {
   } catch {
     return null;
   }
+}
+
+function tryOpen(url, ms) {
+  return new Promise((resolve) => {
+    let ws;
+    try { ws = new WebSocket(url); } catch { resolve(null); return; }
+    const timer = setTimeout(() => { ws.close(); resolve(null); }, ms);
+    ws.onopen = () => { clearTimeout(timer); resolve(ws); };
+    ws.onerror = () => { clearTimeout(timer); resolve(null); };
+  });
 }
 
 export function forgetPairing() {
@@ -159,12 +173,25 @@ export class Connection {
     this.open();
   }
 
-  open() {
+  // The installed app first tries the PC directly on the home Wi-Fi (addresses the PC sent, encrypted, earlier).
+  // A browser page cannot do that, so the web app always uses the relay.
+  async open() {
     if (this.closed) return;
     this.onStatus("connecting", this.lastSeen);
+    if (isInstalledApp()) {
+      for (const url of this.pairing.lan ?? []) {
+        const ws = await tryOpen(url, 2500);
+        if (ws) { this.attach(ws, "home"); return; }
+      }
+    }
     const url = this.pairing.relay.replace(/^http/, "ws") + `/family/${this.pairing.family}/phone`;
-    const ws = new WebSocket(url, ["gg.v1", "auth." + this.pairing.phoneToken]);
+    this.attach(new WebSocket(url, ["gg.v1", "auth." + this.pairing.phoneToken]), "relay");
+  }
+
+  attach(ws, via) {
     this.ws = ws;
+    this.via = via;
+    if (ws.readyState === WebSocket.OPEN) this.delay = 1000;
     ws.onopen = () => { this.delay = 1000; };
     ws.onmessage = (e) => { this.receive(e.data).catch(() => {}); };
     ws.onclose = (e) => {
@@ -192,16 +219,21 @@ export class Connection {
     if (msg.type === "relay") {
       this.pcOnline = !!msg.pcOnline;
       this.lastSeen = msg.pcLastSeen ?? this.lastSeen;
-      this.onStatus(this.pcOnline ? "online" : "pc-offline", this.lastSeen);
+      this.onStatus(this.pcOnline ? (this.via === "home" ? "home" : "online") : "pc-offline", this.lastSeen);
       if (!this.pcOnline) this.failAll("pc-offline");
       else this.request({ type: "get-state" }).catch(() => {});
       return;
     }
     if (msg.type === "notify") { this.onNotify?.(msg); return; }
     if (msg.type === "state") {
+      // Remember where the PC can be reached at home, for the next connection.
+      if (Array.isArray(msg.lan) && JSON.stringify(msg.lan) !== JSON.stringify(this.pairing.lan ?? [])) {
+        this.pairing = { ...this.pairing, lan: msg.lan.filter((u) => /^ws:\/\/(10|172\.(1[6-9]|2\d|3[01])|192\.168)\./.test(u)) };
+        localStorage.setItem(KEY, JSON.stringify(this.pairing));
+      }
       this.pcOnline = true;
       this.lastSeen = Date.now();
-      this.onStatus("online", this.lastSeen);
+      this.onStatus(this.via === "home" ? "home" : "online", this.lastSeen);
       this.onState(msg);
     }
     const waiting = msg.reqId != null && this.pending.get(msg.reqId);
@@ -225,7 +257,8 @@ export class Connection {
       const id = b64(crypto.getRandomValues(new Uint8Array(12)));
       const body = JSON.stringify({ ...message, reqId, ts: Date.now(), id });
       this.key.then((k) => seal(k, this.pairing.family, "to-pc", body))
-        .then((e) => ws.send(JSON.stringify({ e })))
+        // The relay adds the sender itself; on the home link the phone says who it is (the key still has to match).
+        .then((e) => ws.send(JSON.stringify(this.via === "home" ? { from: this.pairing.phoneId, e } : { e })))
         .catch(() => { clearTimeout(timer); this.pending.delete(reqId); reject(new Error("offline")); });
     });
   }

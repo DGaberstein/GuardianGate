@@ -86,6 +86,8 @@ public static class SetupActions
 
         step.Report(Txt.S("Giving Windows back its normal settings", "Windows-Einstellungen werden zurückgesetzt"));
         try { SystemHardening.Undo(); } catch (Exception ex) { step.Report("  " + ex.Message); }
+        try { DnsFilter.Apply(DnsFilter.Off); } catch (Exception ex) { step.Report("  " + ex.Message); }
+        try { LocalLink.RemoveFirewallRule(); } catch (Exception ex) { step.Report("  " + ex.Message); }
         foreach (var l in links) RemoveBrowserRules(l.Sid, step);
 
         step.Report(Txt.S("Removing the program", "Programm wird entfernt"));

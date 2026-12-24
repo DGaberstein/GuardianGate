@@ -69,7 +69,14 @@ public class CommandHandler
                 }).ToArray()),
             });
         }
-        return new JsonObject { ["type"] = "state", ["machine"] = Environment.MachineName, ["children"] = children };
+        var settings = _store.Load();
+        return new JsonObject
+        {
+            ["type"] = "state", ["machine"] = Environment.MachineName, ["children"] = children,
+            ["dnsFilter"] = DnsFilter.Normalize(settings.DnsFilter), ["localLink"] = settings.LocalLink,
+            // Where the installed phone app can reach this PC directly at home (empty when the link is off).
+            ["lan"] = new JsonArray(LocalLink.CurrentUrls.Select(x => (JsonNode)x).ToArray()),
+        };
     }
 
     private static JsonObject RuleJson(DayRule r) => new()
@@ -128,6 +135,14 @@ public class CommandHandler
             switch (type)
             {
                 case "get-state": return Reply(State());
+
+                case "set-dns":
+                {
+                    var level = msg["level"]?.GetValue<string>();
+                    if (!DnsFilter.Levels.Contains(level)) return Error("unknown level");
+                    _store.Update(s => s with { DnsFilter = level });
+                    return Reply(State());
+                }
 
                 case "get-report":
                 {

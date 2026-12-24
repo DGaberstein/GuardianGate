@@ -10,3 +10,6 @@ obj/
 package-lock.json
 tools/phone.json
 relay/public/
+app/dist-native/
+app/android/
+app/ios/

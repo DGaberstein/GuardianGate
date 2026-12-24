@@ -1,0 +1,76 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using GuardianGate.Service;
+using Xunit;
+
+namespace GuardianGate.Service.Tests;
+
+public class DnsFilterTests
+{
+    [Fact]
+    public void LevelsUseCloudflareFamilyDns()
+    {
+        Assert.Equal(new[] { "1.1.1.2", "1.0.0.2" }, DnsFilter.ServersFor(DnsFilter.Malware)!.V4);
+        Assert.Equal(new[] { "1.1.1.3", "1.0.0.3" }, DnsFilter.ServersFor(DnsFilter.Family)!.V4);
+        Assert.Equal("2606:4700:4700::1113", DnsFilter.ServersFor(DnsFilter.Family)!.V6[0]);
+        Assert.Null(DnsFilter.ServersFor(DnsFilter.Off));
+        Assert.Null(DnsFilter.ServersFor("nonsense"));
+        Assert.Equal(DnsFilter.Off, DnsFilter.Normalize(null));
+        Assert.Equal(DnsFilter.Off, DnsFilter.Normalize("strict"));
+    }
+
+    [Theory]
+    [InlineData("1.1.1.3,1.0.0.3", true)]
+    [InlineData("1.1.1.3 1.0.0.3", true)]
+    [InlineData("1.1.1.3", false)]
+    [InlineData("", false)]
+    [InlineData("8.8.8.8,1.1.1.3", false)]
+    public void RecognisesTheFilterServers(string registryValue, bool matches) =>
+        Assert.Equal(matches, DnsFilter.Matches(registryValue, DnsFilter.ServersFor(DnsFilter.Family)!.V4));
+
+    [Theory]
+    [InlineData("192.168.1.20", true)] [InlineData("10.0.0.5", true)] [InlineData("172.16.0.1", true)] [InlineData("172.31.255.1", true)]
+    [InlineData("172.32.0.1", false)] [InlineData("8.8.8.8", false)] [InlineData("100.64.0.1", false)] [InlineData("127.0.0.1", false)]
+    public void PrivateAddresses(string ip, bool isPrivate) => Assert.Equal(isPrivate, DnsFilter.IsPrivateAddress(IPAddress.Parse(ip)));
+
+    [Fact]
+    public void HomeLinkListensOnlyOnPrivateAddresses()
+    {
+        var urls = LocalLink.PrivateUrls(new[] { IPAddress.Parse("192.168.1.20"), IPAddress.Parse("84.12.3.4"), IPAddress.Parse("fe80::1"), IPAddress.Parse("10.0.0.2") });
+        Assert.Equal(new[] { "ws://10.0.0.2:47190/gg/", "ws://192.168.1.20:47190/gg/" }, urls);
+    }
+}
+
+[Collection("data-dir")]
+public class DnsSettingTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-dns-" + Guid.NewGuid().ToString("N"));
+    public DnsSettingTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void PhoneCanSetTheWholePcFilter()
+    {
+        var store = new SettingsStore();
+        var h = new CommandHandler(store, () => new(), (_, _) => 0);
+        Assert.Equal("off", h.State()["dnsFilter"]!.GetValue<string>());
+        var s = h.Handle("""{"type":"set-dns","level":"family","reqId":3}""");
+        Assert.Equal("family", s["dnsFilter"]!.GetValue<string>());
+        Assert.Equal("family", new SettingsStore().Load().DnsFilter);
+        Assert.Equal("error", h.Handle("""{"type":"set-dns","level":"everything"}""")["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void OlderSettingsMeanFilterAndHomeLinkOff()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), """{"Links":[],"Version":2}""");
+        var s = new SettingsStore().Load();
+        Assert.Null(s.DnsFilter);
+        Assert.False(s.LocalLink);
+        new SettingsStore().Update(x => x with { LocalLink = true, DnsFilter = "malware" });
+        var again = new SettingsStore().Load();
+        Assert.True(again.LocalLink);
+        Assert.Equal("malware", again.DnsFilter);
+    }
+}

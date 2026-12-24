@@ -46,6 +46,10 @@ The child should **not** get more time with any of these:
 
 **Notifications.** Once per relay, make its push key: `cd relay`, `node scripts/make-vapid.mjs`, then `npx wrangler secret put VAPID_PRIVATE_JWK` and paste the printed line (it stays a Cloudflare secret, never in the repository), then `npm run deploy`. In the phone app, Family, **Turn on notifications**, allow them, and pick which ones. On an iPhone, first add the app to the home screen and open it from there (iOS 16.4 or newer). To test: give the child 0:15 h today and let it run out, or try a wrong parent password 5 times on the notice.
 
+**Web filter for the whole PC.** Protection, **Web filter for the whole PC**: pick **Block dangerous sites** or **Also block adult content**. It applies at once to every account and browser, yours too. To check: in `cmd`, `nslookup example.com` shows the server `1.1.1.2` or `1.1.1.3`; an adult test site no longer opens. Choose **Off** (or uninstall) and the PC's earlier DNS settings come back. The phone app (Family) and `gg dns off|malware|family` do the same.
+
+**Direct link on the home Wi-Fi** (for the installed phone app, see `app/NATIVE.md`). Phones, **Allow the direct link**. Windows adds a firewall rule for port 47190, only from the local network and only on a private (home) network. Open the installed app once through the relay so it learns the address; then switch the phone's mobile data off: the header shows "PC at home (Wi-Fi)". Turning it off removes the firewall rule.
+
 On the PC, the **Today** card above the rules has **Lock now**, **+15/+30/+60 min** and **No bedtime tonight**, and **Websites** can **Allow only these sites**. **Protection** lists who is signed in and whether their time counts.
 
 In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and **Report**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
@@ -92,4 +96,4 @@ Setup also adds the `gg` command (in a new administrator prompt). Everything in 
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
-Not in this version: a direct link on the home Wi-Fi, and a screenshot on request.
+Not in this version: notifications in the installed phone app, and a screenshot on request.

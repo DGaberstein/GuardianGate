@@ -7,7 +7,7 @@ namespace GuardianGate.Service;
 public static class Cli
 {
     public static readonly string[] Commands = { "list-accounts", "link", "unlink", "lock", "unlock", "status", "web", "relay-setup", "relay-invite",
-        "phones", "phone-remove", "check", "sessions", "restore-system", "schedule", "exception", "extra", "report", "help" };
+        "phones", "phone-remove", "check", "sessions", "restore-system", "schedule", "exception", "extra", "report", "dns", "help" };
 
     public static int Run(string[] args)
     {
@@ -326,6 +326,16 @@ public static class Cli
                 return 0;
             }
 
+            case "dns":
+            {
+                var level = args.Length > 1 ? args[1].ToLowerInvariant() : null;
+                if (level != null && !DnsFilter.Levels.Contains(level)) return Fail("Use: dns off | dns malware | dns family");
+                if (level != null) store.Update(s => s with { DnsFilter = level });
+                var now = DnsFilter.Normalize(store.Load().DnsFilter);
+                Console.WriteLine($"Web filter for the whole PC: {now}" + (level != null ? ". The service applies it within a minute." : ""));
+                return 0;
+            }
+
             case "report":
             {
                 if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
@@ -433,6 +443,7 @@ public static class Cli
   extra --user NAME --minutes 30                 more time today (negative takes time away)
   extra --user NAME --no-bedtime-tonight         no bedtime for tonight only (--bedtime-tonight undoes it)
   report --user NAME [--days 7]                  time per day and per app, sign-outs and parent unlocks
+  dns [off|malware|family]                       web filter for the whole PC (every account): dangerous sites, or also adult content
   web --user NAME [--block a.com,b.com] [--only a.com,b.com] [--safesearch on|off] [--private-windows on|off] [--filter on|off]
   relay-setup [--url https://...]                connect this PC to the relay, prints a phone pairing code
   relay-invite                                   new pairing code for another phone

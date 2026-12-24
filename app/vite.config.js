@@ -15,7 +15,13 @@ const headers = `/app/*
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 `;
 
-export default defineConfig({
+// "vite build" makes the web app served by the relay at /app/.
+// "vite build --mode native" makes the files for the installed phone app (Capacitor), which runs them from the phone.
+export default defineConfig(({ mode }) => mode === "native" ? {
+  base: "./",
+  plugins: [react()],
+  build: { outDir: resolve(__dirname, "dist-native"), emptyOutDir: true },
+} : {
   base: "/app/",
   plugins: [
     react(),

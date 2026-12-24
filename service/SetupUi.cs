@@ -385,6 +385,14 @@ internal static class ProtectionChecks
                                                                               : Txt.S("Children can still change the time zone", "Kinder können die Zeitzone noch ändern")));
         }
         catch (Exception ex) { result.Add((false, ex.Message)); }
+        var dns = DnsFilter.Normalize(new SettingsStore().Load().DnsFilter);
+        if (dns != DnsFilter.Off)
+        {
+            bool inPlace;
+            try { inPlace = DnsFilter.InPlace(dns); } catch { inPlace = false; }
+            result.Add((inPlace, inPlace ? Txt.S("The web filter for the whole PC is on", "Der Webfilter für den ganzen PC ist an")
+                                         : Txt.S("The web filter for the whole PC is not in place yet (it is applied within a minute)", "Der Webfilter für den ganzen PC wirkt noch nicht (er wird in einer Minute gesetzt)")));
+        }
         var accounts = new AccountService().ListAccounts();
         foreach (var l in new SettingsStore().Load().Links)
         {

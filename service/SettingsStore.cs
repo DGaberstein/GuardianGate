@@ -31,6 +31,10 @@ public record ChildLink(
 public record FamilySettings(List<ChildLink> Links, int Version = 0)
 {
     public const int CurrentVersion = 2;
+    // Whole-PC web filter: "off", "malware" or "family". Missing in older files, which means off.
+    public string? DnsFilter { get; init; }
+    // Direct link to paired phones on the home network. Missing means off.
+    public bool LocalLink { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 

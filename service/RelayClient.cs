@@ -262,32 +262,11 @@ public class RelayClient : BackgroundService
                 } while (!r.EndOfMessage && sb.Length < 256 * 1024);
 
                 var raw = RelayEnvelope.Unwrap(sb.ToString(), out var from);
-                JsonObject? command;
-                string? why;
-                try { command = phones.Open(from, raw, out why); }
-                catch (JsonException) { command = null; why = "bad message"; }
-                if (command == null)
-                {
-                    // Logged once per phone and reason, so a confused phone cannot fill the log.
-                    if (refused.Add($"{from}|{why}")) _log.LogWarning("Ignored a message from phone {Phone}: {Why}", from ?? "(unknown)", why);
-                    continue;
-                }
-                var type = command["type"]?.GetValue<string>() ?? "?";
-                if (type != "get-state" && type != "get-report" && type != "list-accounts")
-                    _log.LogInformation("Phone {Phone} sent {Type}", from, type);
-                command.Remove("ts"); command.Remove("id");
-                if (type is "get-alerts" or "set-alerts")
-                {
-                    // Per phone, so they are answered here, where the sender is known.
-                    var kinds = type == "set-alerts" && command["kinds"] is JsonArray arr
-                        ? AlertChoices.Set(from!, arr.Select(k => k?.GetValue<string>() ?? ""))
-                        : AlertChoices.For(from!);
-                    var reply = new JsonObject { ["type"] = "alerts", ["kinds"] = new JsonArray(kinds.Select(k => (JsonNode)k).ToArray()) };
-                    if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
-                    await SendTo(from!, reply, stop);
-                    continue;
-                }
-                await SendTo(from!, handler.Handle(command.ToJsonString()), stop);
+                var sealedReply = PhoneCommands.Answer(phones, handler, from, raw, _log, refused, "relay");
+                if (sealedReply == null) continue;
+                await sending.WaitAsync(stop);
+                try { await ws.SendAsync(Encoding.UTF8.GetBytes(sealedReply), WebSocketMessageType.Text, true, stop); }
+                finally { sending.Release(); }
             }
         }
         finally { linked.Cancel(); try { await pusher; } catch { } try { await alertSender; } catch { } }

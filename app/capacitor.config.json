@@ -1,0 +1,7 @@
+{
+  "appId": "app.guardiangate.parent",
+  "appName": "GuardianGate",
+  "webDir": "dist-native",
+  "server": { "androidScheme": "https", "cleartext": true },
+  "android": { "allowMixedContent": true }
+}

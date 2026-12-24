@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Connection, disableNotifications, enableNotifications, forgetPairing, loadPairing, notificationsOn, notificationsSupported, pair, parsePairLink } from "./relay.js";
+import { Connection, isInstalledApp, disableNotifications, enableNotifications, forgetPairing, loadPairing, notificationsOn, notificationsSupported, pair, parsePairLink } from "./relay.js";
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT } from "./liveText.js";
 import { useTheme } from "./theme.js";
@@ -204,13 +204,14 @@ function Header({ t, status }) {
   const text = {
     connecting: t("conn_connecting"),
     online: t("conn_online"),
+    home: t("conn_home_link"),
     "pc-offline": time ? t("conn_pcoff_since", { time }) : t("conn_pcoff"),
     offline: t("conn_off"),
   }[status.kind];
   return (
     <div className="top">
       <span className="hello">{t(greet)}</span>
-      <span className={"conn" + (status.kind === "online" ? "" : " cloud")} role="status">{text}</span>
+      <span className={"conn" + (status.kind === "online" || status.kind === "home" ? "" : " cloud")} role="status">{text}</span>
     </div>
   );
 }
@@ -463,6 +464,9 @@ const ALERT_KINDS = ["time-up", "bedtime", "got-around", "wrong-password", "pare
 
 function Notifications({ t, lang, pairing, send }) {
   const supported = notificationsSupported();
+  if (isInstalledApp() && !supported) {
+    return (<><h2 style={{ marginTop: 18 }}>{t("ntf_title")}</h2><p className="sub">{t("ntf_native")}</p></>);
+  }
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -521,6 +525,16 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
         {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
       </ul>
       <p className="sub" style={{ marginTop: 10 }}>{t("fam_add")}</p>
+      {state && (
+        <>
+          <h2 style={{ marginTop: 18 }}>{t("dns_title")}</h2>
+          <p className="sub">{t("dns_sub")}</p>
+          <Choice value={state.dnsFilter ?? "off"} onChange={(level) => send({ type: "set-dns", level }, t("t_saved"))}
+            options={[["off", t("dns_off")], ["malware", t("dns_malware")], ["family", t("dns_family")]]} />
+          <h2 style={{ marginTop: 18 }}>{t("lan_title")}</h2>
+          <p className="sub">{state.localLink ? (isInstalledApp() ? t("lan_on_app") : t("lan_on_web")) : t("lan_off")}</p>
+        </>
+      )}
       <Notifications t={t} lang={lang} pairing={pairing} send={send} />
       <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
       <p className="sub" style={{ marginBottom: 0 }}>{t("theme")}</p>

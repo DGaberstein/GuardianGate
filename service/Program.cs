@@ -45,6 +45,7 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddHostedService<RulesWorker>();
 builder.Services.AddHostedService<RelayClient>();
 builder.Services.AddHostedService<ChildBridge>();
+builder.Services.AddHostedService<LocalLink>();
 builder.Build().Run();
 return 0;
 
