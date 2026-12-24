@@ -7,11 +7,12 @@
     <AssemblyName>GuardianGate</AssemblyName>
     <!-- A windowed program: setup and settings open without a console window. gg borrows the prompt's console. -->
     <OutputType>WinExe</OutputType>
-    <Version>0.0.2</Version>
+    <Version>0.0.3</Version>
     <Product>GuardianGate</Product>
     <!-- The child window (time left, warnings, "time is up" screen) is a small Windows Forms UI in the same program. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Windows scales the windows (125 %, 150 % ...) as one picture, so layouts always fit; text stays sharp. -->
+    <ApplicationHighDpiMode>DpiUnawareGdiScaled</ApplicationHighDpiMode>
     <!-- The dotted-shield icon, written by GuardianGate.exe with the make-icons option (see Logo.cs). -->
     <ApplicationIcon>icon.ico</ApplicationIcon>
   </PropertyGroup>

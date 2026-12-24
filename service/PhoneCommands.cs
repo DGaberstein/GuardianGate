@@ -17,6 +17,7 @@ public static class PhoneCommands
         if (command == null)
         {
             if (refused.Add($"{from}|{why}")) log.LogWarning("Ignored a message from phone {Phone} ({Via}): {Why}", from ?? "(unknown)", via, why);
+            if (from != null) PhoneLastSeen.Note(from, "?", false, why);
             return null;
         }
         var type = command["type"]?.GetValue<string>() ?? "?";
@@ -35,6 +36,38 @@ public static class PhoneCommands
             if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
         }
         else reply = handler.Handle(command.ToJsonString());
+        var failed = reply["type"]?.GetValue<string>() == "error";
+        if (type != "get-state") PhoneLastSeen.Note(from!, type, !failed, failed ? reply["error"]?.GetValue<string>() : null);
         return phones.Seal(from!, reply);
+    }
+}
+
+// What each phone asked last and whether it worked, for the Phones page (written by the service, read by the
+// settings window). Helps to see why a phone's change did not arrive.
+public static class PhoneLastSeen
+{
+    public record Entry(DateTime At, string Type, bool Ok, string? Why);
+    private static readonly object Gate = new();
+    private static string FilePath => Path.Combine(ProtectedFolder.Dir, "phone-last.json");
+
+    public static void Note(string phoneId, string type, bool ok, string? why)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                var all = AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath) ?? new();
+                all[phoneId] = new Entry(DateTime.Now, type, ok, why);
+                ProtectedFolder.Ensure();
+                AtomicFile.Write(FilePath, JsonSerializer.Serialize(all));
+            }
+        }
+        catch (Exception) { } // only a hint for the parent; never stops a command
+    }
+
+    public static Entry? For(string phoneId)
+    {
+        try { lock (Gate) return AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath)?.GetValueOrDefault(phoneId); }
+        catch (Exception) { return null; }
     }
 }

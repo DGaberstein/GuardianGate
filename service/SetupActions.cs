@@ -82,9 +82,11 @@ public static class SetupActions
         WriteCommandShortcut();
         CreateStartMenuLink();
         WriteUninstallEntry();
+        WriteTrayAutostart();
 
         step.Report(Txt.S("Starting protection", "Schutz wird gestartet"));
         StartService();
+        try { if (Environment.UserInteractive && !Environment.UserName.EndsWith('$')) Process.Start(new ProcessStartInfo(InstalledExe, TrayArgument) { UseShellExecute = false }); } catch (Exception) { } // the icon now, not only after the next sign-in
     }
 
     public static List<Leftover> Uninstall(bool removeData, IProgress<string> step)
@@ -106,6 +108,7 @@ public static class SetupActions
         step.Report(Txt.S("Removing the program", "Programm wird entfernt"));
         TryDelete(StartMenuLink);
         Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
+        RemoveTrayAutostart();
         RemoveFromPath();
         if (removeData)
         {
@@ -177,6 +180,9 @@ public static class SetupActions
         Check(Txt.S("Entry in Apps & features", "Eintrag in Apps & Features"),
             () => Registry.LocalMachine.OpenSubKey(UninstallKey) is { } k && Dispose(k),
             () => Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
+        Check(Txt.S("Tray icon at sign-in", "Symbol in der Taskleiste bei der Anmeldung"),
+            () => { using var r = Registry.LocalMachine.OpenSubKey(RunKey); return r?.GetValue(ServiceName) != null; },
+            RemoveTrayAutostart);
         Check(Txt.S("gg command in the system PATH", "gg-Befehl im System-PATH"),
             () => (Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "").Split(';')
                 .Any(p => p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase)),
@@ -314,6 +320,24 @@ public static class SetupActions
             link.Save();
         }
         catch (Exception) { } // a missing shortcut is not worth failing the install
+    }
+
+    // ---------- the tray icon ----------
+    // Every account starts "GuardianGate.exe --tray" at sign-in (HKLM, so only an administrator can remove it).
+    // A child's own window has the icon already; for everyone else it shows that protection is on.
+    public const string TrayArgument = "--tray";
+    private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+
+    private static void WriteTrayAutostart()
+    {
+        using var run = Registry.LocalMachine.CreateSubKey(RunKey);
+        run.SetValue(ServiceName, $"\"{InstalledExe}\" {TrayArgument}");
+    }
+
+    private static void RemoveTrayAutostart()
+    {
+        using var run = Registry.LocalMachine.OpenSubKey(RunKey, writable: true);
+        run?.DeleteValue(ServiceName, throwOnMissingValue: false);
     }
 
     private static void WriteUninstallEntry()

@@ -16,6 +16,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 CrashLog.Install(
     args.Length > 0 && Cli.Commands.Contains(args[0]) ? "command line"
     : args.Contains(RulesWorker.ChildWindowArgument) ? "child window"
+    : args.Contains(SetupActions.TrayArgument) ? "tray"
     : args.Contains("--preview") || args.Contains("--preview-shots") ? "preview"
     : args.Contains("--self-update") ? "update"
     : args.Contains("--uninstall") ? "uninstall"
@@ -23,7 +24,7 @@ CrashLog.Install(
     : args.Contains("--settings") ? "settings"
     : !args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService() ? "setup"
     : "service",
-    showDialog: !args.Contains(RulesWorker.ChildWindowArgument));
+    showDialog: !args.Contains(RulesWorker.ChildWindowArgument) && !args.Contains(SetupActions.TrayArgument));
 
 if (args.Length > 0 && Cli.Commands.Contains(args[0]))
 {
@@ -33,6 +34,7 @@ if (args.Length > 0 && Cli.Commands.Contains(args[0]))
     return Cli.Run(args);
 }
 if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
+if (args.Contains(SetupActions.TrayArgument)) return ParentTray.Run(); // the icon next to the clock, started at sign-in
 if (args.Contains("--preview")) return Preview.Run();
 if (args.Length == 3 && args[0] == "--make-icons") { Logo.WriteFiles(args[1], args[2]); return 0; } // for building: writes the icon files
 if (args.Length == 2 && args[0] == "--preview-shots") { AttachConsole(-1); return Preview.Shots(args[1]); }

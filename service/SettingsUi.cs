@@ -76,6 +76,9 @@ internal sealed class SettingsForm : ParentWindow
             else if (answer == DialogResult.Yes) SaveEdits();
         };
         Shown += (_, _) => ChildrenPage();
+        _live.Tick += (_, _) => RefreshToday();
+        Shown += (_, _) => _live.Start();
+        FormClosed += (_, _) => _live.Dispose();
     }
 
     // The page shows which item it belongs to, also when opened from code (after saving, in the preview).
@@ -160,7 +163,12 @@ internal sealed class SettingsForm : ParentWindow
         {
             var link = links.First(l => l.Sid == _current);
             pick.SelectedIndex = links.IndexOf(link);
-            if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved) content.Add(Ui.Boxed(TodayCard(saved), GlowTone.Violet));
+            if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved)
+            {
+                _todayBox = Ui.Boxed(TodayCard(saved), GlowTone.Violet);
+                _todayKey = TodayKey(saved);
+                content.Add(_todayBox);
+            }
             _editor = new RulesEditor();
             _editor.Load(link);
             if (!_baseline.ContainsKey(link.Sid)) _baseline[link.Sid] = Ser(_editor.Apply(link));
@@ -180,6 +188,33 @@ internal sealed class SettingsForm : ParentWindow
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(save, close);
+    }
+
+    // A change from a phone (lock, more time, no bedtime tonight) shows here within a few seconds.
+    private Panel? _todayBox;
+    private string _todayKey = "";
+    private readonly System.Windows.Forms.Timer _live = new() { Interval = 4000 };
+
+    private static string TodayKey(ChildLink l) =>
+        $"{l.Locked}|{l.ExtraMinutes}|{l.ExtraDate}|{l.BedtimeSkipDate}|{l.ChildName}|{new UsageStore().Get(l.Sid, DateOnly.FromDateTime(DateTime.Now)) / 60}";
+
+    private void RefreshToday()
+    {
+        if (_todayBox is not { IsDisposed: false } box || box.Parent is not Control parent || _current == null) return;
+        if (_store.Load().Links.FirstOrDefault(l => l.Sid == _current) is not ChildLink saved) return;
+        var key = TodayKey(saved);
+        if (key == _todayKey) return;
+        _todayKey = key;
+        Frozen(parent, () =>
+        {
+            var at = parent.Controls.GetChildIndex(box);
+            var fresh = Ui.Boxed(TodayCard(saved), GlowTone.Violet);
+            parent.Controls.Add(fresh);
+            parent.Controls.SetChildIndex(fresh, at);
+            parent.Controls.Remove(box);
+            box.Dispose();
+            _todayBox = fresh;
+        });
     }
 
     // Today at a glance, with the same quick actions as the phone app and the child's screen.
@@ -384,7 +419,7 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
-             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
+             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? RelayHosts.Pick(DefaultRelay)), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
              listBox, status, row, qr, code, copy, Ui.Boxed(LocalLinkBox()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
@@ -402,6 +437,12 @@ internal sealed class SettingsForm : ParentWindow
                 foreach (var p in phones)
                 {
                     var paired = p.AddedAt is long ms ? Txt.S("Paired ", "Gekoppelt ") + DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : null;
+                    if (PhoneLastSeen.For(p.Id) is { } last)
+                        paired += "\n" + (last.Ok
+                            ? Txt.S($"Last change: {last.Type} at {last.At:t}, done", $"Letzte Änderung: {last.Type} um {last.At:t}, erledigt")
+                            : last.Why == "too old"
+                                ? Txt.S($"Last message at {last.At:t} was refused: the phone's clock is off by more than 5 minutes", $"Letzte Nachricht um {last.At:t} abgelehnt: Die Uhr des Handys geht mehr als 5 Minuten falsch")
+                                : Txt.S($"Last message at {last.At:t} did not work: {last.Why}", $"Letzte Nachricht um {last.At:t} hat nicht geklappt: {last.Why}"));
                     var remove = Ui.SmallButton(Txt.S("Remove", "Entfernen"));
                     remove.ForeColor = Ui.Danger;
                     var phone = p;
