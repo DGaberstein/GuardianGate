@@ -12,8 +12,8 @@ namespace GuardianGate.Service;
 public static class Logo
 {
     private static readonly Color Tile = Color.FromArgb(8, 8, 9);
-    private static readonly Color Violet = Color.FromArgb(255, 59, 59);
-    private static readonly Color Pink = Color.FromArgb(255, 59, 59);
+    private static readonly Color Violet = Color.FromArgb(160, 118, 255);
+    private static readonly Color Pink = Color.FromArgb(160, 118, 255);
 
     // The shield and the check in a 0..1 square.
     private static readonly PointF[] Shield =
@@ -177,8 +177,8 @@ public static class Logo
         const int n = 17; const float size = 512f; var cell = size / n; var dot = cell * 0.62f;
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\">");
-        sb.Append("<defs><radialGradient id=\"a\" cx=\".3\" cy=\".25\" r=\".7\"><stop offset=\"0\" stop-color=\"#ff3b3b\" stop-opacity=\".3\"/><stop offset=\"1\" stop-color=\"#ff3b3b\" stop-opacity=\"0\"/></radialGradient>");
-        sb.Append("<radialGradient id=\"b\" cx=\".8\" cy=\".8\" r=\".5\"><stop offset=\"0\" stop-color=\"#ff3b3b\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#d674ff\" stop-opacity=\"0\"/></radialGradient>");
+        sb.Append("<defs><radialGradient id=\"a\" cx=\".3\" cy=\".25\" r=\".7\"><stop offset=\"0\" stop-color=\"#a076ff\" stop-opacity=\".3\"/><stop offset=\"1\" stop-color=\"#a076ff\" stop-opacity=\"0\"/></radialGradient>");
+        sb.Append("<radialGradient id=\"b\" cx=\".8\" cy=\".8\" r=\".5\"><stop offset=\"0\" stop-color=\"#a076ff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#d674ff\" stop-opacity=\"0\"/></radialGradient>");
         sb.Append("<filter id=\"g\"><feGaussianBlur stdDeviation=\"5\"/></filter></defs>");
         sb.Append("<rect width=\"512\" height=\"512\" rx=\"123\" fill=\"#080809\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#a)\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#b)\"/>");
         var circles = new StringBuilder();

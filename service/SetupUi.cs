@@ -38,8 +38,7 @@ public static class ParentApp
 internal abstract class ParentWindow : Form
 {
     protected readonly Panel Page = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Bg, Padding = new Padding(32, 24, 32, 24) };
-    protected readonly FlowLayoutPanel Footer = new()
-    { Dock = DockStyle.Bottom, Height = 64, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 13, 24, 0), BackColor = Ui.Surface };
+    protected readonly Panel Footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(24, 15, 24, 15), BackColor = Ui.Surface };
     protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Muted, Location = new Point(62, 38) };
     private readonly Toast _toast = new();
 
@@ -63,7 +62,7 @@ internal abstract class ParentWindow : Form
         top.Paint += (_, e) =>
         {
             using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
-            Logo.Draw(e.Graphics, new RectangleF(16, 13, 38, 38)); // the dotted shield
+            Logo.Draw(e.Graphics, new RectangleF(_logoX, 13, 38, 38)); // the dotted shield
         };
         var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(13.5f), ForeColor = Ui.Fg, Location = new Point(64, 11), BackColor = Color.Transparent };
         Header.Location = new Point(65, 36); Header.BackColor = Color.Transparent;
@@ -81,6 +80,19 @@ internal abstract class ParentWindow : Form
         max.Click += (_, _) => ToggleMax();
         close.Click += (_, _) => Close();
         top.Controls.AddRange(new Control[] { name, Header, tag, min, max, close });
+        // With somewhere to go back to (the preview), a back arrow on the left; this window then takes the place
+        // of the one it came from, so there is only ever one GuardianGate window.
+        Shown += (_, _) =>
+        {
+            if (ReturnTo == null) return;
+            var back = Chrome("back", Txt.S("Back", "Zurück"));
+            back.Glyph = Icons.Back;
+            back.Location = new Point(16, 15);
+            back.Click += (_, _) => Close();
+            top.Controls.Add(back);
+            _logoX = 60; name.Left = 108; Header.Left = 109;
+            top.Invalidate();
+        };
         void Place()
         {
             close.Location = new Point(top.Width - 34 - 16, 15);
@@ -106,6 +118,8 @@ internal abstract class ParentWindow : Form
     }
 
     private const int Edge = 5; // a thin edge to grab for resizing
+    private float _logoX = 16;
+    public Form? ReturnTo { get; set; }
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -119,13 +133,14 @@ internal abstract class ParentWindow : Form
     // A soft shadow around the window, and resizing from its edges (it has no Windows frame).
     protected override CreateParams CreateParams
     {
-        get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; /* drop shadow */ cp.Style |= 0x00020000 | 0x00040000; /* minimise box, sizing */ return cp; }
+        // No sizing frame style: with it, Windows draws its own light title strip whenever the window is not in front
+        // (after opening another window, or during Win+Shift+S). Resizing still works through the edges below.
+        get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; /* drop shadow */ cp.Style |= 0x00020000; /* minimise from the taskbar */ return cp; }
     }
 
     protected override void WndProc(ref Message m)
     {
-        const int NcHitTest = 0x84, NcCalcSize = 0x83;
-        if (m.Msg == NcCalcSize && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; } // no Windows frame, even with sizing on
+        const int NcHitTest = 0x84;
         base.WndProc(ref m);
         if (m.Msg != NcHitTest || WindowState == FormWindowState.Maximized) return;
         var p = PointToClient(new Point(unchecked((short)(long)m.LParam), unchecked((short)((long)m.LParam >> 16))));
@@ -133,7 +148,7 @@ internal abstract class ParentWindow : Form
         m.Result = (IntPtr)(t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : (int)m.Result);
     }
     // Behind the page: a grid of faint dots that scrolls with the page (so scrolling needs no redraw), and
-    // around the mouse the dots light up red, as live feedback. Only the small spot around the mouse is redrawn.
+    // around the mouse the dots light up purple, as live feedback. Only the small spot around the mouse is redrawn.
     private const int Grid = 16, SpotRadius = 84;
     private readonly System.Windows.Forms.Timer _pointer = new() { Interval = 33 };
     private Point? _spot;
@@ -212,9 +227,19 @@ internal abstract class ParentWindow : Form
 
     protected void Buttons(params Button[] buttons)
     {
+        // The first button is the main one, on the right (Continue, Save); the others (Cancel, Back, Close)
+        // go to the left edge, so the two are never mixed up.
         Footer.Controls.Clear();
-        foreach (var b in buttons) { b.Margin = new Padding(10, 0, 0, 0); b.MinimumSize = new Size(104, 38); }
-        Footer.Controls.AddRange(buttons); // right to left: the first is the main button on the right
+        var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
+        var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
+        foreach (var b in buttons) b.MinimumSize = new Size(104, 38);
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            if (i == 0) { buttons[i].Margin = Padding.Empty; right.Controls.Add(buttons[i]); }
+            else { buttons[i].Margin = new Padding(0, 0, 10, 0); left.Controls.Add(buttons[i]); }
+        }
+        Footer.Controls.Add(right);
+        Footer.Controls.Add(left);
     }
 
     protected static string Err(Exception ex) => ex is System.ComponentModel.Win32Exception w ? $"{w.Message} ({w.NativeErrorCode})" : ex.Message;

@@ -99,11 +99,16 @@ internal sealed class SettingsForm : ParentWindow
         if (basis != null) _edits[_current] = _editor.Apply(basis);
     }
 
+    // What the editor gave back right after loading a child, before any change: the editor tidies some values
+    // (the week plan, empty lists), so comparing with the stored settings would see changes nobody made.
+    private readonly Dictionary<string, string> _baseline = new();
+    private static string Ser(ChildLink l) => System.Text.Json.JsonSerializer.Serialize(Managed(l));
+
     private bool HasUnsaved()
     {
         var saved = _store.Load().Links;
         return _edits.Any(kv => saved.FirstOrDefault(l => l.Sid == kv.Key) is ChildLink s &&
-            System.Text.Json.JsonSerializer.Serialize(Managed(s)) != System.Text.Json.JsonSerializer.Serialize(Managed(kv.Value)));
+            Ser(kv.Value) != (_baseline.TryGetValue(kv.Key, out var b) ? b : Ser(s)));
     }
 
     // The parts this window edits. The rest (lock, extra time, "no bedtime tonight") may change meanwhile
@@ -119,6 +124,7 @@ internal sealed class SettingsForm : ParentWindow
     private void SaveEdits()
     {
         _store.Update(s => s with { Links = s.Links.Select(l => _edits.TryGetValue(l.Sid, out var e) ? Merge(l, e) : l).ToList() });
+        foreach (var kv in _edits) _baseline[kv.Key] = Ser(kv.Value);
         _edits.Clear();
     }
 
@@ -154,6 +160,7 @@ internal sealed class SettingsForm : ParentWindow
             if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved) content.Add(Ui.Boxed(TodayCard(saved), GlowTone.Violet));
             _editor = new RulesEditor();
             _editor.Load(link);
+            if (!_baseline.ContainsKey(link.Sid)) _baseline[link.Sid] = Ser(_editor.Apply(link));
             content.Add(_editor);
             pick.SelectedIndexChanged += (_, _) => { if (pick.SelectedIndex >= 0 && links[pick.SelectedIndex].Sid != _current) ChildrenPage(links[pick.SelectedIndex].Sid); };
         }

@@ -209,10 +209,10 @@ internal static class GlowClock
 // The colours of a glowing card.
 internal sealed record GlowTone(Color Base, Color A, Color B)
 {
-    // In the dot-matrix look a tone is the colour of a card's dot field: red for what matters most, white for the rest.
-    public static readonly GlowTone Violet = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
-    public static readonly GlowTone Pink = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
-    public static readonly GlowTone Red = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
+    // In the dot-matrix look a tone is the colour of a card's dot field: purple for what matters most, white for the rest.
+    public static readonly GlowTone Violet = new(Color.FromArgb(17, 17, 19), Color.FromArgb(160, 118, 255), Color.FromArgb(160, 118, 255));
+    public static readonly GlowTone Pink = new(Color.FromArgb(17, 17, 19), Color.FromArgb(160, 118, 255), Color.FromArgb(160, 118, 255));
+    public static readonly GlowTone Red = new(Color.FromArgb(17, 17, 19), Color.FromArgb(160, 118, 255), Color.FromArgb(160, 118, 255));
     public static readonly GlowTone Blue = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
     public static readonly GlowTone Teal = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
     public static readonly GlowTone Gold = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
@@ -945,6 +945,8 @@ internal static class Icons
         "         ", " ####### ", "         ", "         ", " ####### ", "         ", "         ", " ####### ", "         ");
     public static void Fold(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
         "         ", "    #  # ", "   #   # ", "  #    # ", " #     # ", "  #    # ", "   #   # ", "    #  # ", "         ");
+    public static void Back(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "       ", "  #    ", " #     ", "#######", " #     ", "  #    ", "       ");
     public static void Minimise(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
         "       ", "       ", "       ", " ##### ", "       ", "       ", "       ");
     public static void Maximise(Graphics g, RectangleF r, Color c) => Dots(g, r, c,

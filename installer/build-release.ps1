@@ -1,13 +1,16 @@
 # Builds the release: dist\GuardianGate-Setup.exe (the one file a parent runs) and dist\GuardianGate-win-x64.zip.
 # The program is self-contained: the PC it is installed on needs no .NET.
+param([switch]$SkipTests) # the build on GitHub runs the tests as their own step
 $ErrorActionPreference = 'Stop'
 # The tests target .NET 8; with only a newer .NET installed, let them run on it.
 if (-not $env:DOTNET_ROLL_FORWARD) { $env:DOTNET_ROLL_FORWARD = 'Major' }
 $root = Split-Path $PSScriptRoot -Parent
 $out  = Join-Path $root 'dist\release'
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-dotnet test (Join-Path $root 'service.Tests') --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+if (-not $SkipTests) {
+    dotnet test (Join-Path $root 'service.Tests') --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+}
 dotnet publish (Join-Path $root 'service') -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $out
 # Compression halves the file (about 156 MB to 69 MB) and adds about 70 ms to each start.

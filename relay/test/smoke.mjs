@@ -6,7 +6,8 @@ const post = (path, body, headers = {}) =>
     headers: { "content-type": "application/json", ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
-const check = (name, ok) => console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
+let failed = 0;
+const check = (name, ok) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}`); };
 
 const app = await fetch(`${base}/app/`);
 check("parent app is served at /app/", app.status === 200 && (await app.text()).includes("GuardianGate"));
@@ -78,7 +79,7 @@ revoked.addEventListener("open", () => { check("revoked token refused", false); 
 const stranger = new WebSocket(`${wsUrl}/phone`, { headers: { authorization: "Bearer nope" } });
 stranger.addEventListener("error", () => check("unknown phone token refused", true));
 stranger.addEventListener("open", () => { check("unknown phone token refused", false); stranger.close(); });
-setTimeout(() => process.exit(0), 4000);
-
+// The start page is a small HTML page saying the relay runs.
 const root = await fetch(base + "/");
-check("root shows the relay is running", root.status === 200 && (await root.json()).status === "running");
+check("root shows the relay is running", root.status === 200 && (await root.text()).includes("GuardianGate"));
+setTimeout(() => process.exit(failed ? 1 : 0), 4000);

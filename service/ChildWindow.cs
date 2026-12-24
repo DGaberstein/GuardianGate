@@ -844,9 +844,12 @@ internal sealed class BlockScreen
         Anim.Run(_forms[0], 260, t => { foreach (var f in _forms) if (!f.IsDisposed) f.Opacity = t; });
     }
 
+    public event Action? Closed;
+
     public void Hide()
     {
         if (!Visible) return;
+        Closed?.Invoke();
         _keepFront.Stop();
         _clock.Stop();
         _closing = true;
@@ -1211,7 +1214,7 @@ internal sealed class Backdrop : TableLayoutPanel
         if (_glow == null || _glow.Tag is not Size s || s != Size)
         {
             _glow?.Dispose();
-            // a field of dots, red and a little bigger towards the middle, faint at the edges (drawn once per size)
+            // a field of dots, purple and a little bigger towards the middle, faint at the edges (drawn once per size)
             _glow = new Bitmap(Math.Max(1, Width), Math.Max(1, Height)) { Tag = Size };
             using (var big = Graphics.FromImage(_glow))
             {

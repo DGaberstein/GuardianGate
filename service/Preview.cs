@@ -281,15 +281,15 @@ internal sealed class PreviewLauncher : ParentWindow
         Header.Text = Txt.S("Preview · sample data · nothing is installed or changed", "Vorschau · Beispieldaten · nichts wird installiert oder geändert");
         var screens = new (string Label, string Hint, Action Open)[]
         {
-            (Txt.S("Setup wizard", "Einrichtungs-Assistent"), Txt.S("What a parent sees when installing.", "Was Eltern beim Installieren sehen."), () => new SetupWizard().Show()),
-            (Txt.S("Settings window", "Einstellungen"), Txt.S("Start menu, GuardianGate: children, rules, activity, phones, protection.", "Startmenü, GuardianGate: Kinder, Regeln, Aktivität, Handys, Schutz."), () => new SettingsForm().Show()),
+            (Txt.S("Setup wizard", "Einrichtungs-Assistent"), Txt.S("What a parent sees when installing.", "Was Eltern beim Installieren sehen."), () => Open(new SetupWizard())),
+            (Txt.S("Settings window", "Einstellungen"), Txt.S("Start menu, GuardianGate: children, rules, activity, phones, protection.", "Startmenü, GuardianGate: Kinder, Regeln, Aktivität, Handys, Schutz."), () => Open(new SettingsForm())),
             (Txt.S("Child: small window", "Kind: kleines Fenster"), Txt.S("From the tray icon: time left, the rules, and Ask for more time.", "Über das Symbol in der Taskleiste: Restzeit, die Regeln und Mehr Zeit anfragen."), ShowStatus),
             (Txt.S("Child: time is up", "Kind: Zeit ist um"), Txt.S("The full-screen notice. In the preview it has a Close button.", "Der Vollbild-Hinweis. In der Vorschau hat er einen Schließen-Knopf."), () => ShowBlock("OutOfTime")),
             (Txt.S("Child: bedtime", "Kind: Schlafenszeit"), Txt.S("The same notice at bedtime.", "Derselbe Hinweis zur Schlafenszeit."), () => ShowBlock("Bedtime")),
             (Txt.S("Child: warning", "Kind: Warnung"), Txt.S("The note 10, 5 and 1 minute before the end.", "Der Hinweis 10, 5 und 1 Minute vor dem Ende."),
                 () => WarningToast.TimeLeft(5).Show()),
             (Txt.S("Problem report", "Problembericht"), Txt.S("What a parent sees if something goes wrong: Copy, and open an issue on GitHub.", "Was Eltern sehen, wenn etwas schiefgeht: Kopieren und ein Issue auf GitHub öffnen."),
-                () => new CrashDialog(Preview.SampleReport()).Show()),
+                () => new CrashDialog(Preview.SampleReport()).ShowDialog(this)),
             (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
                 () => Process.Start(new ProcessStartInfo("https://guardiangate-relay.dgaberstein.workers.dev/app/#demo") { UseShellExecute = true })),
         };
@@ -305,7 +305,25 @@ internal sealed class PreviewLauncher : ParentWindow
         Buttons(close);
     }
 
-    private static void ShowStatus()
+    // One window at a time: the chosen screen takes this window's place; closing it (or Back) brings this back.
+    private void Open(ParentWindow w)
+    {
+        w.ReturnTo = this;
+        w.StartPosition = FormStartPosition.Manual;
+        w.Location = new Point(Left + (Width - w.Width) / 2, Top + (Height - w.Height) / 2);
+        w.FormClosed += (_, _) => Return(w.Bounds);
+        Hide();
+        w.Show();
+    }
+
+    private void Return(Rectangle where)
+    {
+        Location = new Point(where.X + (where.Width - Width) / 2, where.Y + (where.Height - Height) / 2);
+        Show();
+        Activate();
+    }
+
+    private void ShowStatus()
     {
         StatusForm? f = null;
         void Refresh() { if (f is { IsDisposed: false }) f.Update(Preview.ChildStatus("Allowed")); }
@@ -315,12 +333,18 @@ internal sealed class PreviewLauncher : ParentWindow
         var poll = new System.Windows.Forms.Timer { Interval = 2000 };
         poll.Tick += (_, _) => { if (f.IsDisposed || !f.Visible) { poll.Dispose(); return; } Refresh(); };
         f.Shown += (_, _) => poll.Start();
+        f.VisibleChanged += (_, _) => { if (!f.Visible && !Visible) Return(f.Bounds); };
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = new Point(Left + (Width - 640) / 2, Top + 30);
+        Hide();
         f.Show();
     }
 
-    private static void ShowBlock(string verdict)
+    private void ShowBlock(string verdict)
     {
         var block = new BlockScreen(new ServiceLink(), () => { }, preview: true);
+        block.Closed += () => BeginInvoke(() => Return(Bounds));
+        Hide();
         block.Show(Preview.ChildStatus(verdict));
     }
 }

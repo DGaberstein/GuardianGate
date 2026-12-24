@@ -1,7 +1,7 @@
-﻿import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 // The live background: a grid of faint dots. Around the pointer (mouse or finger) the dots grow and light up
-// red; a tap sends a ring of light out. It only draws while something moves, and stands still for people who
+// purple; a tap sends a ring of light out. It only draws while something moves, and stands still for people who
 // turned motion off.
 export default function DotField() {
   const ref = useRef(null);
@@ -36,7 +36,7 @@ export default function DotField() {
             if (off < 34) k = Math.max(k, (1 - off / 34) * (1 - age));
           }
           const s = 1.3 + k * 3.2;
-          ctx.fillStyle = k > 0.02 ? `rgba(255,59,59,${0.18 + k * 0.75})` : "rgba(255,255,255,0.07)";
+          ctx.fillStyle = k > 0.02 ? `rgba(160,118,255,${0.18 + k * 0.75})` : "rgba(255,255,255,0.07)";
           ctx.beginPath();
           ctx.arc(x, y, s / 2, 0, 6.2832);
           ctx.fill();

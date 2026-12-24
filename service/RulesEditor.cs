@@ -4,11 +4,11 @@ using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
-// The look of every screen: dot-matrix. Black, white and one red; titles and numbers in dots, labels in
+// The look of every screen: dot-matrix. Black, white and one purple; titles and numbers in dots, labels in
 // mono capitals, dot-grid cards and dot bars. See UiKit.cs for the controls.
 internal static class Ui
 {
-    // Dot-matrix: black, white and one red accent.
+    // Dot-matrix: black, white and one purple accent.
     public static readonly Color Bg = Color.FromArgb(6, 6, 7);              // the page
     public static readonly Color Surface = Color.FromArgb(17, 17, 19);      // cards
     public static readonly Color Raised = Color.FromArgb(29, 29, 32);       // dark buttons, fields
@@ -17,14 +17,14 @@ internal static class Ui
     public static readonly Color Divider = Color.FromArgb(32, 32, 36);
     public static readonly Color Fg = Color.FromArgb(242, 242, 242);        // text
     public static readonly Color Muted = Color.FromArgb(150, 150, 156);     // small text
-    public static readonly Color Accent = Color.FromArgb(255, 59, 59);      // the red: focus, highlights
-    public static readonly Color AccentSoft = Color.FromArgb(56, 18, 18);
+    public static readonly Color Accent = Color.FromArgb(160, 118, 255);      // the purple: focus, highlights
+    public static readonly Color AccentSoft = Color.FromArgb(40, 30, 66);
     public static readonly Color Good = Color.FromArgb(242, 242, 242);
     public static readonly Color GoodSoft = Color.FromArgb(36, 36, 40);
-    public static readonly Color Warm = Color.FromArgb(255, 59, 59);
-    public static readonly Color WarmSoft = Color.FromArgb(56, 18, 18);
-    public static readonly Color Danger = Color.FromArgb(255, 59, 59);
-    public static readonly Color DangerSoft = Color.FromArgb(56, 18, 18);
+    public static readonly Color Warm = Color.FromArgb(160, 118, 255);
+    public static readonly Color WarmSoft = Color.FromArgb(40, 30, 66);
+    public static readonly Color Danger = Color.FromArgb(255, 107, 125); // removing things
+    public static readonly Color DangerSoft = Color.FromArgb(58, 22, 32);
     public static readonly Color Deep = Color.FromArgb(0, 0, 0);            // the full-screen notice
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
@@ -168,22 +168,41 @@ internal static class Ui
     // and Cancel on the left of the main button, as in the main windows.
     public static void Dialog(Form f, string title, Control body, Button main, Button cancel)
     {
-        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false; f.StartPosition = FormStartPosition.CenterParent;
-        f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Bg; f.ForeColor = Fg; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
-        f.ShowInTaskbar = false; f.Icon = Logo.Icon;
-        typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(f, true); // no flicker while it opens
-        Anim.DarkTitleBar(f);
+        // Inside the app, like the question card: no Windows frame, rounded, the window behind dimmed.
+        f.FormBorderStyle = FormBorderStyle.None; f.MaximizeBox = f.MinimizeBox = false; f.StartPosition = FormStartPosition.Manual;
+        f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Surface; f.ForeColor = Fg; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
+        f.ShowInTaskbar = false; f.Icon = Logo.Icon; f.KeyPreview = true;
+        typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(f, true);
         cancel.DialogResult = DialogResult.Cancel;
-        var buttons = Row(); buttons.Margin = new Padding(0, 14, 0, 0);
-        cancel.Margin = new Padding(0, 0, 10, 0); main.Margin = Padding.Empty;
-        buttons.Controls.AddRange(new Control[] { cancel, main });
         var col = Column(560);
-        col.Controls.AddRange(new Control[] { Heading(title, 16f), body, buttons });
-        col.Location = new Point(28, 22);
+        col.Controls.AddRange(new Control[] { Heading(title, 13f), body });
+        col.Location = new Point(28, 24);
+        // Cancel on the left edge, the main button on the right edge
+        var buttons = new Panel { Height = 44, BackColor = Color.Transparent, Margin = new Padding(0, 16, 0, 0) };
+        buttons.Controls.Add(cancel); buttons.Controls.Add(main);
+        col.Controls.Add(buttons);
         f.Controls.Add(col);
         f.AcceptButton = main; f.CancelButton = cancel;
+        Form? veil = null;
+        f.Load += (_, _) =>
+        {
+            var w = Math.Max(360, col.Controls.Cast<Control>().Where(c => c != buttons).Max(c => c.PreferredSize.Width));
+            buttons.Width = w;
+            cancel.Location = new Point(0, 0);
+            main.Location = new Point(w - main.Width, 0);
+            var owner = f.Owner;
+            if (owner != null && owner.Visible)
+            {
+                veil = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, BackColor = Color.Black, Opacity = 0.55, Bounds = owner.Bounds };
+                veil.Show(owner);
+            }
+            var area = owner?.Bounds ?? Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+            f.Location = new Point(area.X + (area.Width - f.Width) / 2, area.Y + (area.Height - f.Height) / 2);
+        };
+        f.FormClosed += (_, _) => { if (veil != null) { var o = veil.Owner; veil.Close(); veil.Dispose(); o?.Activate(); } };
+        f.SizeChanged += (_, _) => { using var path = Anim.Rounded(new RectangleF(0, 0, f.Width, f.Height), 20); f.Region = new Region(path); };
+        f.Paint += (_, e) => { e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, f.Width - 1, f.Height - 1), 20); using var pen = new Pen(BorderHover); e.Graphics.DrawPath(pen, path); };
     }
-
     public static string Day(DayOfWeek d) => German
         ? new[] { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" }[(int)d]
         : d.ToString();
