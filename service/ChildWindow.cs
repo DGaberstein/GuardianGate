@@ -59,10 +59,10 @@ internal static class Look
 
     public static Button Button(string text, bool primary = false)
     {
-        var b = new Button
+        var b = new RoundButton
         {
-            Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, Font = Font(13), Padding = new Padding(18, 6, 18, 6),
-            ForeColor = primary ? Color.White : Text, BackColor = primary ? Accent : Panel, Margin = new Padding(6), Cursor = Cursors.Hand,
+            Text = text, AutoSize = true, Font = Font(13), Padding = new Padding(20, 8, 20, 8), Filled = primary, Radius = 12,
+            ForeColor = primary ? Color.White : Text, BackColor = primary ? Accent : Panel, Margin = new Padding(6), MinimumSize = new Size(0, 46),
         };
         b.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(60, 76, 69);
         return b;

@@ -137,7 +137,7 @@ internal sealed class SettingsForm : ParentWindow
         {
             KeepEditor();
             SaveEdits();
-            status.Text = Txt.S("Saved. The new rules apply within a few seconds.", "Gespeichert. Die neuen Regeln gelten in wenigen Sekunden.");
+            Say(Txt.S("Saved. The new rules apply within a few seconds.", "Gespeichert. Die neuen Regeln gelten in wenigen Sekunden."));
         };
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
@@ -172,26 +172,30 @@ internal sealed class SettingsForm : ParentWindow
             col.Controls.Add(Ui.Text(skipped ? Txt.S("No bedtime tonight.", "Heute keine Schlafenszeit.")
                                              : Txt.S($"Bedtime {rule.Start:HH\\:mm} to {rule.End:HH\\:mm}.", $"Schlafenszeit {rule.Start:HH\\:mm} bis {rule.End:HH\\:mm}."), 9.5f));
 
-        void Change(Func<ChildLink, ChildLink> f)
+        void Change(Func<ChildLink, ChildLink> f, string message)
         {
             KeepEditor();
             _store.Update(s => s with { Links = s.Links.Select(l => l.Sid == saved.Sid ? f(l) : l).ToList() });
             ChildrenPage(saved.Sid);
+            Say(message);
         }
         var row = Ui.Row();
         var lockButton = Ui.Button(saved.Locked ? Txt.S("Unlock", "Entsperren") : Txt.S("Lock now", "Jetzt sperren"), primary: !saved.Locked);
-        lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked });
+        lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked },
+            saved.Locked ? Txt.S($"{saved.ChildName}'s PC is unlocked.", $"Der PC von {saved.ChildName} ist entsperrt.") : Txt.S($"{saved.ChildName}'s PC is locked.", $"Der PC von {saved.ChildName} ist gesperrt."));
         row.Controls.Add(lockButton);
         foreach (var m in new[] { 15, 30, 60 })
         {
             var b = Ui.Button($"+{m} min");
-            b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day });
+            b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day },
+                Txt.S($"+{m} min for {saved.ChildName} today.", $"+{m} Min. für {saved.ChildName} heute."));
             row.Controls.Add(b);
         }
         if (rule.BedtimeOn)
         {
             var bed = Ui.Button(skipped ? Txt.S("Bedtime back on", "Schlafenszeit wieder an") : Txt.S("No bedtime tonight", "Heute keine Schlafenszeit"));
-            bed.Click += (_, _) => Change(l => l with { BedtimeSkipDate = skipped ? null : RuleEngine.TonightDate(l, DateTime.Now) });
+            bed.Click += (_, _) => Change(l => l with { BedtimeSkipDate = skipped ? null : RuleEngine.TonightDate(l, DateTime.Now) },
+                skipped ? Txt.S("Bedtime is back on tonight.", "Die Schlafenszeit gilt heute wieder.") : Txt.S($"No bedtime tonight for {saved.ChildName}.", $"Heute keine Schlafenszeit für {saved.ChildName}."));
             row.Controls.Add(bed);
         }
         col.Controls.Add(row);
@@ -305,7 +309,7 @@ internal sealed class SettingsForm : ParentWindow
         var copy = Ui.Button(Txt.S("Copy link", "Link kopieren"));
         copy.Visible = false;
         string? link = null;
-        copy.Click += (_, _) => { if (link != null) { Clipboard.SetText(link); status.Text = Txt.S("Link copied. It holds the phone's key: send it only to your own phone.", "Link kopiert. Er enthält den Schlüssel des Handys: Schick ihn nur an dein eigenes Handy."); } };
+        copy.Click += (_, _) => { if (link != null) { Clipboard.SetText(link); Say(Txt.S("Link copied.", "Link kopiert.")); status.Text = Txt.S("Link copied. It holds the phone's key: send it only to your own phone.", "Link kopiert. Er enthält den Schlüssel des Handys: Schick ihn nur an dein eigenes Handy."); } };
         var list = new ListView { View = View.Details, FullRowSelect = true, Width = 600, Height = 150, HeaderStyle = ColumnHeaderStyle.Nonclickable };
         list.Columns.Add(Txt.S("Phone", "Handy"), 230);
         list.Columns.Add(Txt.S("Paired", "Gekoppelt"), 180);
@@ -389,6 +393,7 @@ internal sealed class SettingsForm : ParentWindow
         box.CheckedChanged += (_, _) =>
         {
             _store.Update(s => s with { LocalLink = box.Checked });
+            Say(box.Checked ? Txt.S("Direct link on.", "Direkte Verbindung an.") : Txt.S("Direct link off.", "Direkte Verbindung aus."));
             note.Text = box.Checked
                 ? Txt.S("On within 15 seconds. The phone learns the address the next time it connects through the relay.", "In 15 Sekunden an. Das Handy lernt die Adresse, wenn es sich das nächste Mal über das Relay verbindet.")
                 : Txt.S("Off. Phones use the relay again.", "Aus. Handys nutzen wieder das Relay.");
@@ -448,8 +453,8 @@ internal sealed class SettingsForm : ParentWindow
                 if (!radio.Checked) return;
                 _store.Update(s => s with { DnsFilter = level });
                 Cursor = Cursors.WaitCursor;
-                try { DnsFilter.Apply(level); dnsStatus.Text = Txt.S("Done. Open web pages may need a reload.", "Erledigt. Offene Webseiten brauchen eventuell ein Neuladen."); }
-                catch (Exception ex) { dnsStatus.ForeColor = Ui.Berry; dnsStatus.Text = Err(ex); }
+                try { DnsFilter.Apply(level); Say(Txt.S("Done. Open web pages may need a reload.", "Erledigt. Offene Webseiten brauchen eventuell ein Neuladen.")); }
+                catch (Exception ex) { Say(Err(ex), error: true); }
                 finally { Cursor = Cursors.Default; }
             };
             dns.Controls.Add(radio);

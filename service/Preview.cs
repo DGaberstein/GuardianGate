@@ -108,6 +108,7 @@ public static class Preview
             void Call(object o, string method) =>
                 o.GetType().GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, Type.EmptyTypes)!.Invoke(o, null);
 
+            using (var l = new PreviewLauncher()) Shot(l, "0-preview");
             using (var w = new SetupWizard()) { Shot(w, "1-setup-welcome"); Call(w, "Children"); Shot(w, "2-setup-children"); }
             using (var s = new SettingsForm())
             {
@@ -175,14 +176,8 @@ internal sealed class PreviewLauncher : ParentWindow
 {
     public PreviewLauncher() : base(Txt.S("GuardianGate preview", "GuardianGate-Vorschau"))
     {
-        ClientSize = new Size(760, 600);
+        ClientSize = new Size(780, 720);
         Header.Text = Txt.S("Preview · sample data · nothing is installed or changed", "Vorschau · Beispieldaten · nichts wird installiert oder geändert");
-        Button Open(string label, string hint, Action open)
-        {
-            var b = Ui.Button(label, primary: true);
-            b.Click += (_, _) => open();
-            return b;
-        }
         var screens = new (string Label, string Hint, Action Open)[]
         {
             (Txt.S("Setup wizard", "Einrichtungs-Assistent"), Txt.S("What a parent sees when installing.", "Was Eltern beim Installieren sehen."), () => new SetupWizard().Show()),
@@ -195,20 +190,12 @@ internal sealed class PreviewLauncher : ParentWindow
             (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
                 () => Process.Start(new ProcessStartInfo("https://guardiangate-relay.dgaberstein.workers.dev/app/#demo") { UseShellExecute = true })),
         };
-        var list = Ui.Column(700);
-        foreach (var s in screens)
-        {
-            var row = Ui.Row();
-            var b = Open(s.Label, s.Hint, s.Open);
-            b.MinimumSize = new Size(230, 0);
-            row.Controls.Add(b);
-            row.Controls.Add(Ui.Text(s.Hint, 10f, Ui.Soft, 420));
-            list.Controls.Add(row);
-        }
+        var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(700, 0), WrapContents = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 0) };
+        foreach (var s in screens) grid.Controls.Add(new ClickCard(s.Label, s.Hint, s.Open));
         ShowPage(Ui.Heading(Txt.S("See every screen", "Alle Bildschirme ansehen"), 20f),
-             Ui.Notice(Txt.S("This is a preview with sample children (Kai and Mia). It needs no administrator rights, installs nothing, and every button that would change the PC only says what it would do.",
-                             "Das ist eine Vorschau mit Beispielkindern (Kai und Mia). Sie braucht keine Administratorrechte, installiert nichts, und jeder Knopf, der den PC ändern würde, sagt nur, was er tun würde."), warning: false),
-             list);
+             Ui.Notice(Txt.S("Sample children (Kai and Mia). Needs no administrator rights, installs nothing; buttons that would change the PC only say what they would do.",
+                             "Beispielkinder (Kai und Mia). Braucht keine Administratorrechte, installiert nichts; Knöpfe, die den PC ändern würden, sagen nur, was sie tun würden."), warning: false),
+             grid);
         var close = Ui.Button(Txt.S("Close preview", "Vorschau schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);

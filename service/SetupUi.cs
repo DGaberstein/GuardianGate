@@ -41,6 +41,10 @@ internal abstract class ParentWindow : Form
     protected readonly FlowLayoutPanel Footer = new()
     { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 14, 24, 10), BackColor = Ui.Card };
     protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Soft, Location = new Point(62, 38) };
+    private readonly Toast _toast = new();
+
+    // The short message after an action, like in the phone app.
+    protected void Say(string text, bool error = false) => _toast.Say(this, text, error);
 
     protected ParentWindow(string title)
     {
@@ -62,6 +66,8 @@ internal abstract class ParentWindow : Form
         Controls.Add(Page);
         Controls.Add(Footer);
         Controls.Add(top);
+        Controls.Add(_toast);
+        DoubleBuffered = true;
     }
 
     protected void ShowPage(params Control[] content)
@@ -70,11 +76,14 @@ internal abstract class ParentWindow : Form
         Page.Controls.Clear();
         var column = Ui.Column(760);
         column.Controls.AddRange(content);
-        column.Location = new Point(Page.Padding.Left, Page.Padding.Top); // a scrolling panel ignores Padding for its contents
+        // A scrolling panel ignores Padding for its contents. The page slides up a little as it appears.
+        var top = Page.Padding.Top;
+        column.Location = new Point(Page.Padding.Left, top + 18);
         column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
         Page.Controls.Add(column);
         Page.ResumeLayout();
         Page.AutoScrollPosition = new Point(0, 0);
+        Anim.Run(column, 200, t => column.Top = (int)(top + 18 * (1 - t)));
     }
 
     protected void Buttons(params Button[] buttons)

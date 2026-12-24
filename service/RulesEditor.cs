@@ -33,14 +33,13 @@ internal static class Ui
 
     public static Button Button(string text, bool primary = false)
     {
-        var b = new Button
+        var b = new RoundButton
         {
-            Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, Font = Body(10f, primary ? FontStyle.Bold : FontStyle.Regular),
-            Padding = new Padding(12, 4, 12, 4), Margin = new Padding(0, 0, 8, 0), Cursor = Cursors.Hand,
+            Text = text, AutoSize = true, Font = Body(10f, primary ? FontStyle.Bold : FontStyle.Regular), Filled = primary,
+            Padding = new Padding(14, 6, 14, 6), Margin = new Padding(0, 0, 8, 0), MinimumSize = new Size(0, 36),
             BackColor = primary ? Forest : Card, ForeColor = primary ? Color.White : Ink, UseVisualStyleBackColor = false,
         };
         b.FlatAppearance.BorderColor = primary ? Forest : Line;
-        b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(24, 78, 58) : Paper;
         return b;
     }
 

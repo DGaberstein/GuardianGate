@@ -8,7 +8,11 @@
 }
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font-family:var(--body);color:var(--ink);background:oklch(92% .02 85);
-  display:grid;grid-template-columns:auto 1fr;gap:clamp(24px,4vw,56px);padding:clamp(20px,4vw,48px);align-items:start}
+  display:grid;grid-template-columns:auto minmax(0,760px);justify-content:center;gap:clamp(24px,4vw,56px);padding:clamp(20px,4vw,48px);align-items:start}
+/* On very large screens the preview grows, so it does not sit small in a corner. */
+@media(min-width:1700px){body:not(.live){zoom:1.25;min-height:80vh}}
+@media(min-width:2400px){body:not(.live){zoom:1.6;min-height:62.5vh}}
+@media(min-width:3200px){body:not(.live){zoom:2;min-height:50vh}}
 @media(max-width:1100px){body{grid-template-columns:1fr;justify-items:center}}
 .label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0 0 10px 4px}
 button{font:inherit;cursor:pointer}
