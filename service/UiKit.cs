@@ -70,15 +70,19 @@ internal static class Anim
     }
 
     // A glowing card: a dark tinted base with two coloured lights in it, a faint light edge.
-    public static void Glow(Graphics g, RectangleF r, float radius, GlowTone tone, float boost = 1f)
+    public static void Glow(Graphics g, RectangleF r, float radius, GlowTone tone, float boost = 1f, float phase = float.NaN)
     {
+        if (float.IsNaN(phase)) phase = GlowClock.Phase;
+        // the two lights drift slowly in circles, so the card seems to breathe
+        float dx1 = MathF.Sin(phase * 0.9f) * 0.10f, dy1 = MathF.Cos(phase * 0.7f) * 0.10f;
+        float dx2 = MathF.Cos(phase * 0.6f + 1.3f) * 0.12f, dy2 = MathF.Sin(phase * 0.8f + 0.4f) * 0.10f;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Rounded(r, radius);
         using (var b = new SolidBrush(tone.Base)) g.FillPath(b, path);
         var state = g.Save();
         g.SetClip(path, CombineMode.Intersect);
-        Blob(g, new RectangleF(r.X - r.Width * 0.25f, r.Y - r.Height * 0.55f, r.Width * 0.95f, r.Height * 1.5f), tone.A, 0.80f * boost);
-        Blob(g, new RectangleF(r.X + r.Width * 0.40f, r.Y + r.Height * 0.10f, r.Width * 0.85f, r.Height * 1.45f), tone.B, 0.62f * boost);
+        Blob(g, new RectangleF(r.X + r.Width * (dx1 - 0.25f), r.Y + r.Height * (dy1 - 0.55f), r.Width * 0.95f, r.Height * 1.5f), tone.A, 0.80f * boost);
+        Blob(g, new RectangleF(r.X + r.Width * (0.40f + dx2), r.Y + r.Height * (0.10f + dy2), r.Width * 0.85f, r.Height * 1.45f), tone.B, 0.62f * boost);
         // a darker floor at the bottom keeps small text readable
         using (var floor = new LinearGradientBrush(new RectangleF(r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1), Alpha(Color.Black, 0), Alpha(Color.Black, 70), 90f))
             g.FillRectangle(floor, r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1);
@@ -127,6 +131,38 @@ internal static class Anim
     {
         void Apply() { try { var on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, sizeof(int)); } catch (Exception) { } }
         if (f.IsHandleCreated) Apply(); else f.HandleCreated += (_, _) => Apply();
+    }
+}
+
+// One slow clock for every moving glow: about 25 frames a second, only for glows that can be seen,
+// and none at all when Windows animations are turned off (Settings, Accessibility, Visual effects).
+internal static class GlowClock
+{
+    private static readonly List<WeakReference<Control>> Watchers = new();
+    private static System.Windows.Forms.Timer? _timer;
+    private static readonly long Start = Environment.TickCount64;
+    public static bool Moving => SystemInformation.UIEffectsEnabled && !Preview.Shooting;
+    public static float Phase => Moving ? (Environment.TickCount64 - Start) / 1000f * 0.55f : 0.8f;
+
+    public static void Watch(Control c)
+    {
+        if (!Moving) return;
+        Watchers.Add(new WeakReference<Control>(c));
+        if (_timer != null) return;
+        _timer = new System.Windows.Forms.Timer { Interval = 40 };
+        _timer.Tick += (_, _) =>
+        {
+            Watchers.RemoveAll(w => !w.TryGetTarget(out var c) || c.IsDisposed);
+            foreach (var w in Watchers)
+            {
+                if (!w.TryGetTarget(out var c) || !c.IsHandleCreated || !c.Visible) continue;
+                var f = c.FindForm();
+                if (f == null || !f.Visible || f.WindowState == FormWindowState.Minimized) continue;
+                c.Invalidate(true);
+            }
+            if (Watchers.Count == 0) { _timer!.Stop(); _timer.Dispose(); _timer = null; }
+        };
+        _timer.Start();
     }
 }
 
@@ -460,6 +496,7 @@ internal sealed class Field : Panel
         Box.GotFocus += (_, _) => { _focused = true; Invalidate(); };
         Box.LostFocus += (_, _) => { _focused = false; Invalidate(); };
         Controls.Add(Box);
+        if (multiline) Anim.DarkScrollBars(Box);
         BackColor = Ui.Raised;
         _hover = new Hover(this);
         Box.MouseEnter += (_, _) => _hover.To(1);
@@ -488,7 +525,8 @@ internal sealed class Field : Panel
 // A card. Plain: dark glass. With a tone: it glows in that colour, like the big cards in the phone app.
 internal class CardPanel : Panel
 {
-    public GlowTone? Tone { get; set; }
+    private GlowTone? _tone;
+    public GlowTone? Tone { get => _tone; set { _tone = value; if (value != null) GlowClock.Watch(this); } }
     public int Radius { get; set; } = 22;
 
     public CardPanel()
@@ -670,7 +708,8 @@ internal sealed class ClickCard : Control
     private readonly Hover _hover;
     private bool _pressed;
     private readonly string _title, _hint;
-    public GlowTone? Tone { get; set; }
+    private GlowTone? _tone;
+    public GlowTone? Tone { get => _tone; set { _tone = value; if (value != null) GlowClock.Watch(this); } }
 
     public ClickCard(string title, string hint, Action open)
     {

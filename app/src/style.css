@@ -105,7 +105,7 @@ h2{font-size:17px;margin:22px 0 4px}
 
 /* the menu: a floating glass pill with round buttons */
 .nav{position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:6px;border-radius:99px;
-  background:rgba(28,28,36,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 14px 40px -12px rgba(0,0,0,.9)}
+  background:rgba(24,24,31,.97);border:1px solid var(--line);box-shadow:0 14px 40px -12px rgba(0,0,0,.9)}
 .nav button{position:relative;border:0;background:none;padding:10px 2px;color:var(--soft);font-size:11px;font-weight:600;border-radius:99px;transition:background .2s,color .2s,transform .15s var(--ease)}
 .nav button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
 .nav button:active{transform:scale(.94)}
@@ -253,4 +253,26 @@ body.live{display:grid;place-items:center;padding:24px}
   max-width:calc(100vw - 40px);border:1px solid var(--line2);box-shadow:0 14px 40px -12px #000;animation:rise .3s var(--ease)}
 .toast::before{content:"";position:absolute;left:16px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
 
+/* ---------- motion ---------- */
+/* the page background: two soft lights drifting slowly (their own layer, nothing blurred on top) */
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;will-change:transform;
+  background:radial-gradient(35% 30% at 30% 30%,rgba(139,76,255,.22),transparent 70%),radial-gradient(30% 28% at 70% 70%,rgba(56,92,255,.18),transparent 70%),radial-gradient(22% 20% at 75% 25%,rgba(226,72,154,.12),transparent 70%);
+  animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate3d(-4%,-3%,0) rotate(0)}50%{transform:translate3d(3%,2%,0) rotate(8deg)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg)}}
+/* glowing cards breathe: the light inside moves a little */
+.time,.request,.ask.waiting,.ask.yes,.ask.no,.card[aria-pressed=true],.pccard.on,.notice{background-size:160% 160%;animation:breathe 9s ease-in-out infinite alternate}
+.request{animation:rise .45s var(--ease),breathe 9s ease-in-out .45s infinite alternate}
+@keyframes breathe{0%{background-position:0% 0%}100%{background-position:100% 100%}}
+/* cards and rows come in one after another when a tab opens */
+.view.on > *{animation:rise .5s var(--ease) both}
+.view.on > *:nth-child(2){animation-delay:.04s}.view.on > *:nth-child(3){animation-delay:.08s}.view.on > *:nth-child(4){animation-delay:.12s}
+.view.on > *:nth-child(5){animation-delay:.16s}.view.on > *:nth-child(6){animation-delay:.2s}.view.on > *:nth-child(n+7){animation-delay:.24s}
+.view.on > .time{animation:rise .5s var(--ease) .04s both,breathe 9s ease-in-out .6s infinite alternate}
+/* rows light up under the finger or mouse */
+.list li{transition:background .2s;margin:0 -16px;padding-left:16px;padding-right:16px}
+.list li:first-child{border-top-left-radius:22px;border-top-right-radius:22px}
+.list li:last-child{border-bottom-left-radius:22px;border-bottom-right-radius:22px}
+.list li:hover{background:rgba(255,255,255,.03)}
+.lockpc{animation:breathe 9s ease-in-out infinite alternate;background-size:160% 160%}
+@media(prefers-reduced-motion:reduce){body::before{animation:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

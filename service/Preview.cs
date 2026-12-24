@@ -79,9 +79,13 @@ public static class Preview
     }
 
     // Draws the main screens into PNG files (for documentation and review), without showing them on screen.
+    // While taking screenshots, glows stand still (the same picture every time).
+    public static bool Shooting { get; private set; }
+
     public static int Shots(string outDir)
     {
         On = true;
+        Shooting = true;
         var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview-shots");
         try { Directory.Delete(dir, true); } catch { }
         Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
@@ -129,6 +133,11 @@ public static class Preview
             {
                 using var s = new SettingsForm();
                 Shot(s, "3-settings-children");
+                Shot(s, "3b-settings-websites", () =>
+                {
+                    var page = (Panel)typeof(ParentWindow).GetField("Page", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(s)!;
+                    page.AutoScrollPosition = new Point(0, page.DisplayRectangle.Height);
+                });
                 Shot(s, "4-settings-activity", () => Call(s, "ActivityPage"));
                 Shot(s, "4b-settings-phones", () => Call(s, "PhonesPage"));
                 Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));

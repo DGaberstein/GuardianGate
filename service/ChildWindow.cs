@@ -95,7 +95,8 @@ internal class Section : FlowLayoutPanel
 {
     private bool _card = true;
     public bool Card { get => _card; set { _card = value; Padding = value ? new Padding(22, 20, 22, 18) : Padding.Empty; Invalidate(); } }
-    public GlowTone? Tone { get; set; }
+    private GlowTone? _tone;
+    public GlowTone? Tone { get => _tone; set { _tone = value; if (value != null) GlowClock.Watch(this); } }
 
     public Section(int width)
     {
@@ -622,6 +623,8 @@ internal sealed class BlockScreen
     private ParentPanel? _parent;
     private AskArea? _ask;
     private string _verdict = "";
+    private DateTime? _deadline;
+    private readonly System.Windows.Forms.Timer _clock = new() { Interval = 250 };
     private bool _parentOpen;
     private bool _closing;
     private readonly bool _preview;
@@ -658,6 +661,7 @@ internal sealed class BlockScreen
     public BlockScreen(ServiceLink service, Action changed, bool preview = false)
     {
         _service = service; _changed = changed; _preview = preview;
+        _clock.Tick += (_, _) => Tick();
         _keepFront.Tick += (_, _) =>
         {
             if (!Visible || InFront()) return;
@@ -681,7 +685,9 @@ internal sealed class BlockScreen
 
     public void Show(JsonObject s)
     {
-        if (!Visible) Build();
+        // Built and filled in completely before it is shown, then faded in: no half-drawn screen.
+        var fresh = !Visible;
+        if (fresh) Build();
         var verdict = s["verdict"]?.GetValue<string>() ?? "";
         var name = s["name"]?.GetValue<string>() ?? "";
         (string title, string info) = verdict switch
@@ -695,8 +701,10 @@ internal sealed class BlockScreen
         _title!.Text = title;
         _info!.Text = info;
         var seconds = s["secondsUntilSignOut"]?.GetValue<int>();
-        _dots!.Text = seconds is int sec ? Txt.Clock(sec) : "";
-        _dots.Visible = seconds != null;
+        // The service says how long is left every 2 seconds; the clock here counts down each second in between.
+        _deadline = seconds is int sec ? DateTime.Now.AddSeconds(sec) : null;
+        Tick();
+        _dots!.Visible = seconds != null;
         _countdown!.Text = seconds != null
             ? Txt.S("until this PC signs out, unless a parent unlocks it", "bis der PC sich abmeldet, wenn kein Elternteil entsperrt")
             : "";
@@ -704,6 +712,7 @@ internal sealed class BlockScreen
         _ask!.Update(s);
         _parent!.Prepare(s);
         Relayout();
+        if (fresh) Reveal();
     }
 
     // More time only helps when the day's time ran out (not at bedtime or when a parent locked the PC).
@@ -731,7 +740,7 @@ internal sealed class BlockScreen
         var screens = Screen.AllScreens.OrderByDescending(x => x.Primary).ToList();
         foreach (var screen in screens)
         {
-            var form = new Form
+            var form = new LockForm
             {
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = screen.Bounds,
                 TopMost = true, ShowInTaskbar = false, BackColor = Look.Deep, ForeColor = Look.OnDeep, KeyPreview = true, Text = "GuardianGate",
@@ -742,16 +751,7 @@ internal sealed class BlockScreen
         }
 
         var main = _forms[0];
-        var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, BackColor = Look.Deep };
-        // the soft glow behind the message
-        center.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var w = center.Width; var h = center.Height;
-            Anim.Blob(e.Graphics, new RectangleF(w * 0.5f - w * 0.42f, h * 0.02f, w * 0.84f, h * 0.78f), Color.FromArgb(118, 60, 230), 0.42f);
-            Anim.Blob(e.Graphics, new RectangleF(w * 0.5f - w * 0.20f, h * 0.18f, w * 0.40f, h * 0.40f), Color.FromArgb(214, 110, 255), 0.22f);
-        };
-        center.Resize += (_, _) => center.Invalidate();
+        var center = new Backdrop { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, BackColor = Look.Deep };
         var column = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Anchor = AnchorStyles.None, BackColor = Color.Transparent };
         var brand = new PillLabel
         {
@@ -798,16 +798,31 @@ internal sealed class BlockScreen
         foreach (var other in _forms.Skip(1))
             other.Controls.Add(new Label { Text = "GuardianGate", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Look.OnDeepSoft, Font = Ui.Display(20) });
 
-        foreach (var f in _forms.Skip(1)) f.Show();
-        main.Show();
-        ForceFront(main);
         if (!_preview) _keepFront.Start();
+    }
+
+    private void Tick()
+    {
+        if (_dots == null) return;
+        var text = _deadline is DateTime d ? Txt.Clock(Math.Max(0, (int)Math.Ceiling((d - DateTime.Now).TotalSeconds))) : "";
+        if (_dots.Text != text) _dots.Text = text;
+    }
+
+    // Shows the finished screens with a short fade.
+    private void Reveal()
+    {
+        foreach (var f in _forms.Skip(1).Append(_forms[0])) { f.Opacity = 0; f.Show(); } // the main screen last, so it is in front
+        ForceFront(_forms[0]);
+        _clock.Start();
+        if (!GlowClock.Moving) { foreach (var f in _forms) f.Opacity = 1; return; }
+        Anim.Run(_forms[0], 260, t => { foreach (var f in _forms) if (!f.IsDisposed) f.Opacity = t; });
     }
 
     public void Hide()
     {
         if (!Visible) return;
         _keepFront.Stop();
+        _clock.Stop();
         _closing = true;
         foreach (var f in _forms) { f.Close(); f.Dispose(); }
         _forms.Clear();
@@ -836,6 +851,12 @@ internal sealed class StatusForm : Form
     private readonly Section _can = new(280) { Margin = Padding.Empty };
     private bool _parentOpen;
 
+    // drawn off screen and shown in one go, so changes (ask, sign-in, time) do not flicker
+    protected override CreateParams CreateParams
+    {
+        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
+    }
+
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
 
@@ -843,7 +864,7 @@ internal sealed class StatusForm : Form
     {
         Text = "GuardianGate"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Bg; ForeColor = Ui.Fg; TopMost = true;
-        Font = Look.Font(10f); ShowInTaskbar = true;
+        Font = Look.Font(10f); ShowInTaskbar = true; DoubleBuffered = true;
 
         _ask = new AskArea(service, changed, Inner);
         _parent = new ParentPanel(service, changed, Inner) { Visible = false };
@@ -1093,5 +1114,52 @@ internal sealed class WarningToast : Form
         using var body = Ui.Display(11.5f);
         TextRenderer.DrawText(g, "GuardianGate", small, new Rectangle(72, 16, Width - 90, 20), Color.FromArgb(220, 214, 236), TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(g, _message, body, new Rectangle(72, 38, Width - 90, 46), Ui.Fg, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+    }
+}
+
+// The full-screen window: drawn off screen first and shown in one go (no flicker while it changes).
+internal sealed class LockForm : Form
+{
+    public LockForm() { DoubleBuffered = true; }
+    protected override CreateParams CreateParams
+    {
+        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
+    }
+}
+
+// Behind the message: a soft violet glow that slowly drifts. It is drawn small and stretched, so it costs little.
+internal sealed class Backdrop : TableLayoutPanel
+{
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 50 };
+    private Bitmap? _glow;
+
+    public Backdrop()
+    {
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        _timer.Tick += (_, _) => { if (Visible) Invalidate(); };
+        HandleCreated += (_, _) => { if (GlowClock.Moving) _timer.Start(); };
+        Disposed += (_, _) => { _timer.Dispose(); _glow?.Dispose(); };
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(BackColor);
+        int w = Math.Max(16, Width / 6), h = Math.Max(16, Height / 6);
+        if (_glow == null || _glow.Width != w || _glow.Height != h) { _glow?.Dispose(); _glow = new Bitmap(w, h); }
+        var p = GlowClock.Phase;
+        using (var bg = Graphics.FromImage(_glow))
+        {
+            bg.Clear(BackColor);
+            bg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float x1 = MathF.Sin(p * 0.5f) * 0.06f, y1 = MathF.Cos(p * 0.4f) * 0.05f;
+            float x2 = MathF.Cos(p * 0.45f + 1f) * 0.10f, y2 = MathF.Sin(p * 0.6f) * 0.07f;
+            Anim.Blob(bg, new RectangleF(w * (0.08f + x1), h * (0.02f + y1), w * 0.84f, h * 0.78f), Color.FromArgb(118, 60, 230), 0.42f);
+            Anim.Blob(bg, new RectangleF(w * (0.30f + x2), h * (0.18f + y2), w * 0.40f, h * 0.40f), Color.FromArgb(214, 110, 255), 0.24f);
+            Anim.Blob(bg, new RectangleF(w * (0.55f - x1), h * (0.45f - y2), w * 0.50f, h * 0.55f), Color.FromArgb(56, 92, 255), 0.14f);
+        }
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        g.DrawImage(_glow, new Rectangle(0, 0, Width, Height));
     }
 }

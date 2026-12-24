@@ -87,6 +87,17 @@ internal static class Ui
         return card;
     }
 
+    // A small pill for actions inside a list row (Remove, Copy).
+    public static Button SmallButton(string text, bool primary = false)
+    {
+        var b = Button(text, primary);
+        b.Font = Body(9.5f, FontStyle.Bold);
+        b.Padding = new Padding(14, 2, 14, 2);
+        b.MinimumSize = new Size(0, 32);
+        b.Margin = new Padding(8, 0, 0, 0);
+        return b;
+    }
+
     // A quieter button for things that remove something.
     public static Button RemoveButton(string text)
     {
@@ -183,8 +194,8 @@ internal sealed class RulesEditor : FlowLayoutPanel
     private readonly Toggle _webOn = new() { Text = Txt.S("Filter websites in Edge and Chrome", "Webseiten in Edge und Chrome filtern") };
     private readonly Toggle _safeSearch = new() { Text = Txt.S("Safe search on Google, Bing and YouTube", "Sichere Suche bei Google, Bing und YouTube") };
     private readonly Toggle _noPrivate = new() { Text = Txt.S("No private or incognito windows", "Keine privaten oder Inkognito-Fenster") };
-    private readonly Field _blocked = new(Ui.CardWidth - 40, multiline: true, height: 76);
-    private readonly Field _only = new(Ui.CardWidth - 40, multiline: true, height: 76) { Visible = false };
+    private readonly Field _blocked = new(Ui.CardWidth - Ui.CardPad * 2 - 4, multiline: true, height: 96);
+    private readonly Field _only = new(Ui.CardWidth - Ui.CardPad * 2 - 4, multiline: true, height: 96) { Visible = false };
     private readonly Radio _modeBlock = new() { Checked = true, Text = Txt.S("Block these sites", "Diese Seiten sperren") };
     private readonly Radio _modeOnly = new() { Text = Txt.S("Allow only these sites", "Nur diese Seiten erlauben") };
     private readonly Label _listHint = Ui.Text("", 9.5f, null, Ui.CardWidth - 40);
@@ -216,7 +227,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         Controls.Add(presets);
 
         // Week
-        var week = Ui.Column(Ui.CardWidth - 40);
+        var week = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
         week.Controls.Add(Ui.Heading(Txt.S("Weekly plan", "Wochenplan"), 13f));
         var grid = new TableLayoutPanel { ColumnCount = 5, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 4) };
         foreach (var head in new[] { "", Txt.S("Time a day", "Zeit pro Tag"), Txt.S("Bedtime", "Schlafenszeit"), Txt.S("from", "von"), Txt.S("to", "bis") })
@@ -241,7 +252,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         Controls.Add(Ui.Boxed(week));
 
         // Web
-        var web = Ui.Column(Ui.CardWidth - 40);
+        var web = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
         web.Controls.Add(Ui.Heading(Txt.S("Websites", "Webseiten"), 13f));
         web.Controls.AddRange(new Control[] { _webOn, _safeSearch, _noPrivate });
         var mode = Ui.Row(); mode.Margin = new Padding(0, 8, 0, 2);
@@ -253,7 +264,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         Controls.Add(Ui.Boxed(web));
 
         // Days with other rules
-        var ex = Ui.Column(Ui.CardWidth - 40);
+        var ex = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
         ex.Controls.Add(Ui.Heading(Txt.S("Days with other rules", "Tage mit anderen Regeln"), 13f));
         ex.Controls.Add(Ui.Text(Txt.S("Holidays, birthdays or an exam day. These dates replace the weekly plan.",
                                       "Ferien, Geburtstage oder ein Prüfungstag. Diese Tage ersetzen den Wochenplan."), 9.5f));
@@ -333,20 +344,22 @@ internal sealed class RulesEditor : FlowLayoutPanel
         _exceptionRows.SuspendLayout();
         _exceptionRows.Controls.Clear();
         if (_exceptionList.Count == 0) _exceptionRows.Controls.Add(Ui.Text(Txt.S("None planned.", "Keine geplant."), 10f, Ui.Muted));
+        var rows = new List<Control>();
         foreach (var e in _exceptionList.ToList())
         {
-            var row = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 6), Width = Ui.CardWidth - 40 };
-            var when = e.From == e.To ? e.From.ToString("dd.MM.yyyy") : $"{e.From:dd.MM.} – {e.To:dd.MM.yyyy}";
+            var when = e.From == e.To ? e.From.ToString("ddd dd.MM.yyyy") : $"{e.From:dd.MM.} – {e.To:dd.MM.yyyy}";
             var what = $"{WeekModel.Format(e.Rule.LimitMinutes, Ui.German)} · " + (e.Rule.BedtimeOn ? $"{e.Rule.Start:HH\\:mm}–{e.Rule.End:HH\\:mm}" : Txt.S("no bedtime", "keine Schlafenszeit"));
-            var text = new Label { AutoSize = true, Font = Ui.Body(10f), ForeColor = Ui.Fg, Text = $"{when}   {what}" + (e.Note != null ? $"   {e.Note}" : ""), Margin = new Padding(0, 9, 12, 0), MaximumSize = new Size(Ui.CardWidth - 170, 0) };
-            var remove = Ui.RemoveButton(Txt.S("Remove", "Entfernen"));
+            var remove = Ui.SmallButton(Txt.S("Remove", "Entfernen"));
+            remove.ForeColor = Ui.Danger;
             var item = e;
             remove.Click += (_, _) => { _exceptionList.Remove(item); ShowExceptions(); };
-            row.Controls.Add(text, 0, 0);
-            row.Controls.Add(remove, 1, 0);
-            _exceptionRows.Controls.Add(row);
+            rows.Add(Ui.ListRow(e.Note != null ? $"{when}  ·  {e.Note}" : when, what, remove));
         }
-        _exceptionRows.ResumeLayout();
+        if (rows.Count > 0)
+        {
+            if (rows[^1] is ListRowPanel last) last.LastRow = true;
+            foreach (var r in rows) _exceptionRows.Controls.Add(r);
+        }        _exceptionRows.ResumeLayout();
     }
 
     private void AddException()

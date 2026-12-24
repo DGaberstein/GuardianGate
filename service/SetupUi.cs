@@ -52,6 +52,9 @@ internal abstract class ParentWindow : Form
         ForeColor = Ui.Fg;
         Anim.DarkTitleBar(this);
         Anim.DarkScrollBars(Page);
+        Page.Paint += PaintPageGlow;
+        Page.Scroll += (_, _) => Page.Invalidate(true);
+        Page.Resize += (_, _) => Page.Invalidate(true);
         ClientSize = new Size(860, 700); MinimumSize = new Size(760, 560);
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Surface };
         top.Paint += (_, e) =>
@@ -71,6 +74,21 @@ internal abstract class ParentWindow : Form
         Controls.Add(top);
         Controls.Add(_toast);
         DoubleBuffered = true;
+    }
+
+    // Drawn off screen and shown in one go, so moving glows and page changes do not flicker.
+    protected override CreateParams CreateParams
+    {
+        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; /* composited */ return cp; }
+    }
+
+    // A soft, still glow behind the page, like the background of the phone app.
+    private void PaintPageGlow(object? sender, PaintEventArgs e)
+    {
+        var w = Page.ClientSize.Width; var h = Page.ClientSize.Height;
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Anim.Blob(e.Graphics, new RectangleF(-w * 0.25f, -h * 0.35f, w * 0.9f, h * 0.8f), Color.FromArgb(139, 76, 255), 0.16f);
+        Anim.Blob(e.Graphics, new RectangleF(w * 0.55f, h * 0.55f, w * 0.7f, h * 0.7f), Color.FromArgb(56, 92, 255), 0.12f);
     }
 
     protected void ShowPage(params Control[] content)

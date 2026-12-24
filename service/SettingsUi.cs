@@ -276,7 +276,8 @@ internal sealed class SettingsForm : ParentWindow
                                   "Die letzten 7 Tage. Dein Kind sieht in seinem GuardianGate-Fenster, dass du das sehen kannst. Gespeichert werden nur App-Namen, nie Fenstertitel oder Bildschirminhalte."), 10f));
 
         var report = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get).Report(link, 7);
-        var days = Ui.Column(Ui.CardWidth - 36);
+        var days = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
+        int weekUsed = 0, overDays = 0;
         foreach (var d in report["days"]!.AsArray().Reverse())
         {
             var date = DateOnly.ParseExact(d!["date"]!.GetValue<string>(), "yyyy-MM-dd");
@@ -293,19 +294,31 @@ internal sealed class SettingsForm : ParentWindow
             if (E(ActivityEvents.ScreenClosed) > 0) notes.Add(Txt.S($"tried to get around the notice {E(ActivityEvents.ScreenClosed)}×", $"Hinweis umgangen {E(ActivityEvents.ScreenClosed)}×"));
             if (E(ActivityEvents.WrongPassword) > 0) notes.Add(Txt.S($"wrong parent password {E(ActivityEvents.WrongPassword)}×", $"falsches Eltern-Passwort {E(ActivityEvents.WrongPassword)}×"));
 
-            var row = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = false, Size = new Size(96, 20), Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 2, 12, 0) });
-            row.Controls.Add(new UsageBar(used, limit) { Margin = new Padding(0, 4, 12, 0) });
-            row.Controls.Add(new Label
-            {
-                Text = $"{Txt.Minutes(used)} / {(limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit))}", AutoSize = true, ForeColor = Ui.Fg, Margin = new Padding(0, 2, 0, 0),
-            });
+            weekUsed += used; if (used > limit && limit is > 0 and < 1440) overDays++;
+            // one list row per day: the day and the time on top, the bar, then the apps
+            var inner = Ui.CardWidth - Ui.CardPad * 2;
+            var head = Ui.ListRow(date.ToString("ddd dd.MM."), null,
+                new Label { Text = Txt.Minutes(used), AutoSize = true, Font = Ui.Body(10.5f, FontStyle.Bold), ForeColor = used > limit && limit < 1440 ? Ui.Warm : Ui.Fg, Margin = Padding.Empty, BackColor = Color.Transparent },
+                new Label { Text = "/ " + (limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit)), AutoSize = true, Font = Ui.Body(10f), ForeColor = Ui.Muted, Margin = new Padding(4, 1, 0, 0), BackColor = Color.Transparent });
+            ((ListRowPanel)head).LastRow = true;
+            head.Width = inner;
+            var block = Ui.Column(inner);
+            block.Margin = Padding.Empty;
+            block.Controls.Add(head);
+            block.Controls.Add(new UsageBar(used, limit, inner) { Margin = new Padding(0, 0, 0, 8) });
             var detail = string.Join(" · ", apps.Concat(notes));
-            var block = Ui.Column(700);
-            block.Controls.Add(row);
-            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Muted, 560));
+            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Muted, inner));
             days.Controls.Add(block);
+            days.Controls.Add(new Panel { Height = 1, Width = inner, BackColor = Ui.Divider, Margin = new Padding(0, 2, 0, 0) });
         }
+        if (days.Controls.Count > 0) days.Controls.RemoveAt(days.Controls.Count - 1); // no line under the last day
+        // the week at a glance, on a glowing card with the time in dots
+        var week = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
+        week.Controls.Add(Ui.Caption(Txt.S("THIS WEEK", "DIESE WOCHE")));
+        week.Controls.Add(new DotText { Dot = 5f, Text = DotText.Duration(weekUsed) });
+        week.Controls.Add(Ui.Text(Txt.S($"About {Txt.Minutes(weekUsed / 7)} a day", $"Etwa {Txt.Minutes(weekUsed / 7)} am Tag")
+            + (overDays > 0 ? Txt.S($" · over the limit on {overDays} day(s)", $" · an {overDays} Tag(en) über dem Limit") : Txt.S(" · always inside the limit", " · immer im Limit")), 10f, Color.FromArgb(220, 214, 240)));
+        content.Add(Ui.Boxed(week, GlowTone.Blue));
         content.Add(Ui.Boxed(days));
         ShowPage(content.ToArray());
         Buttons(close);
@@ -353,8 +366,8 @@ internal sealed class SettingsForm : ParentWindow
                 foreach (var p in phones)
                 {
                     var paired = p.AddedAt is long ms ? Txt.S("Paired ", "Gekoppelt ") + DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : null;
-                    var remove = Ui.Button(Txt.S("Remove", "Entfernen"));
-                    remove.ForeColor = Ui.Danger; remove.Margin = new Padding(12, 0, 0, 0);
+                    var remove = Ui.SmallButton(Txt.S("Remove", "Entfernen"));
+                    remove.ForeColor = Ui.Danger;
                     var phone = p;
                     remove.Click += async (_, _) => await Remove(phone);
                     list.Controls.Add(Ui.ListRow(p.Name, paired, Ui.Tag(p.Online ? Txt.S("Online", "Online") : Txt.S("Offline", "Offline"), p.Online ? "ok" : "warn"), remove));
@@ -519,10 +532,9 @@ internal sealed class SettingsForm : ParentWindow
             try { text = File.ReadAllText(path); } catch (Exception ex) { text = ex.Message; }
             var part = text.Split('\n').FirstOrDefault(l => l.StartsWith("Part: "))?.Substring(6).Trim() ?? "";
             var error = text.Split('\n').SkipWhile(l => l.Trim().Length > 0).Skip(1).FirstOrDefault()?.Trim() ?? "";
-            var copy = Ui.Button(Txt.S("Copy", "Kopieren"));
+            var copy = Ui.SmallButton(Txt.S("Copy", "Kopieren"));
             copy.Click += (_, _) => { try { Clipboard.SetText(text); Say(Txt.S("Report copied.", "Bericht kopiert.")); } catch (Exception) { } };
-            var report = Ui.Button(Txt.S("Report", "Melden"), primary: true);
-            report.Margin = new Padding(8, 0, 0, 0);
+            var report = Ui.SmallButton(Txt.S("Report", "Melden"), primary: true);
             report.Click += (_, _) => { CrashLog.Report(text); Say(Txt.S("Copied. Paste it into the new issue.", "Kopiert. Füge ihn im neuen Issue ein.")); };
             rows.Add(Ui.ListRow(at.ToString("g") + (part.Length > 0 ? "  ·  " + part : ""), error.Length > 70 ? error[..70] + "…" : error, copy, report));
         }
@@ -552,21 +564,37 @@ public static Bitmap Make(QrCode qr, int scale)
 }
 }
 
-// Time used against the limit, in the app's colours: green while inside, tangerine once over.
+// Time used against the limit: a rounded glowing bar, violet to pink inside the limit, amber once over.
 internal sealed class UsageBar : Control
 {
     private readonly int _used, _limit;
-    public UsageBar(int used, int limit) { _used = used; _limit = limit; Size = new Size(260, 12); DoubleBuffered = true; }
+    private float _shown;
+
+    public UsageBar(int used, int limit, int width = 260)
+    {
+        _used = used; _limit = limit;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        Size = new Size(width, 8); BackColor = Color.Transparent;
+        // grows in when the page opens
+        HandleCreated += (_, _) => { if (GlowClock.Moving) Anim.Run(this, 650, t => { _shown = t; Invalidate(); }); else _shown = 1; };
+    }
+
+    private bool Over => _limit > 0 && _limit < 1440 && _used > _limit;
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        using var back = new SolidBrush(Ui.Bg);
-        using var line = new Pen(Ui.Border);
-        e.Graphics.FillRectangle(back, 0, 0, Width - 1, Height - 1);
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var track = Anim.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), Height / 2f))
+        using (var b = new SolidBrush(Anim.Alpha(Color.White, 22))) g.FillPath(b, track);
         var share = _limit is <= 0 or >= 1440 ? (_used > 0 ? 0.25 : 0) : Math.Min(1.0, _used / (double)_limit);
-        using var fill = new SolidBrush(_limit > 0 && _limit < 1440 && _used > _limit ? Ui.Warm : Ui.Accent);
-        e.Graphics.FillRectangle(fill, 0, 0, (int)((Width - 1) * share), Height - 1);
-        e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
+        var w = (float)((Width - 1) * share * _shown);
+        if (w < Height) return;
+        using var fill = Anim.Rounded(new RectangleF(0, 0, w, Height - 1), Height / 2f);
+        using var brush = Over
+            ? new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, Width, Height), Color.FromArgb(255, 197, 138), Color.FromArgb(255, 138, 92), 0f)
+            : new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, Width, Height), Color.FromArgb(180, 140, 255), Color.FromArgb(255, 150, 200), 0f);
+        g.FillPath(brush, fill);
     }
 }
 // Pick the child's Windows account: the accounts as list rows with a round choice on the right.
