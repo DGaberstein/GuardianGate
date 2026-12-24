@@ -62,11 +62,14 @@ internal static class Look
         Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent,
     };
 
-    public static Label Heading(string text, float size, Color? color = null, int width = 576) => new()
-    {
-        Text = text, AutoSize = true, ForeColor = color ?? Ui.Fg, Font = Ui.Display(size), MaximumSize = new Size(width, 0),
-        Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent,
-    };
+    // Big titles in dots, small ones in mono capitals (as everywhere else).
+    public static Label Heading(string text, float size, Color? color = null, int width = 576) => size >= 17f
+        ? new DotLabel { Text = text, Dot = size * 0.15f, ForeColor = color ?? Ui.Fg, MaximumSize = new Size(width, 0), Margin = new Padding(0, 0, 0, 10) }
+        : new Label
+        {
+            Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, ForeColor = color ?? Ui.Fg, Font = Ui.Mono(size * 0.8f), MaximumSize = new Size(width, 0),
+            Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent,
+        };
 
     // White pill for the main action, dark pill for the others.
     public static RoundButton Button(string text, bool primary = false)
@@ -159,7 +162,7 @@ internal sealed class TimeBar : Control
     public TimeBar(int width)
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        Size = new Size(width, 8); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
+        Size = new Size(width, 7); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
         GlowClock.Watch(this); // the colours flow
     }
 
@@ -176,15 +179,8 @@ internal sealed class TimeBar : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using (var track = Anim.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), Height / 2f))
-        using (var b = new SolidBrush(Anim.Alpha(Color.White, 34))) g.FillPath(b, track);
-        var w = (Width - 1) * Math.Max(0, _part);
-        if (w < Height) return;
-        var r = new RectangleF(0, 0, w, Height - 1);
-        using var fill = Anim.Rounded(r, Height / 2f);
-        using var brush = Anim.Liquid(Width, Height, _low);
-        g.FillPath(brush, fill);
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
+        Anim.DotBar(g, new RectangleF(0, 0, Width, Height), _part, _low ? Ui.Accent : Ui.Fg);
     }
 }
 // One connection to the service. Refuses to talk to a pipe that is not served by a Windows service.
@@ -765,9 +761,10 @@ internal sealed class BlockScreen
         var brand = new PillLabel
         {
             Text = Txt.S("GuardianGate  ·  Protected by your family", "GuardianGate  ·  Geschützt von deiner Familie"), AutoSize = true,
-            Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Color.FromArgb(40, 30, 64), Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(24 * k)),
+            Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Ui.Raised, Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(24 * k)),
         };
-        _title = Look.Heading("", 30f * k, Look.OnDeep, (int)(1100 * k));
+        _title = Look.Heading("", 30f * k, Look.OnDeep, Math.Min((int)(1100 * k), screens[0].Bounds.Width - 160));
+        _title.TextAlign = ContentAlignment.MiddleCenter;
         _info = Look.Label("", 14f * k, Look.OnDeepSoft, width: (int)(1100 * k));
         _info.Margin = new Padding(0, 0, 0, (int)(18 * k));
         _dots = new DotText { Dot = 7f * k, Margin = new Padding(0, 6, 0, 6), Text = "00:00" };
@@ -909,7 +906,7 @@ internal sealed class StatusForm : Form
         grid.Controls.AddRange(new Control[] { _rules, _can });
         // the glowing card with the time left, like the big cards in the phone app
         var time = new Section(Inner) { Tone = GlowTone.Violet, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(22, 18, 22, 18) };
-        var caption = Look.Label(Txt.S("Time left today", "Heute noch übrig"), 9.5f, Color.FromArgb(220, 214, 240), FontStyle.Bold);
+        var caption = Ui.Caption(Txt.S("Time left today", "Heute noch übrig"));
         caption.Margin = new Padding(0, 0, 0, 4);
         _detail.ForeColor = Color.FromArgb(214, 208, 232);
         _detail.Margin = Padding.Empty;
@@ -1214,25 +1211,26 @@ internal sealed class Backdrop : TableLayoutPanel
         if (_glow == null || _glow.Tag is not Size s || s != Size)
         {
             _glow?.Dispose();
-            int w = Math.Max(16, Width / 6), h = Math.Max(16, Height / 6);
-            var small = new Bitmap(w, h);
-            using (var bg = Graphics.FromImage(small))
-            {
-                bg.Clear(BackColor);
-                bg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                Anim.Blob(bg, new RectangleF(w * 0.08f, h * 0.02f, w * 0.84f, h * 0.78f), Color.FromArgb(118, 60, 230), 0.42f);
-                Anim.Blob(bg, new RectangleF(w * 0.30f, h * 0.18f, w * 0.40f, h * 0.40f), Color.FromArgb(214, 110, 255), 0.24f);
-                Anim.Blob(bg, new RectangleF(w * 0.55f, h * 0.45f, w * 0.50f, h * 0.55f), Color.FromArgb(56, 92, 255), 0.14f);
-            }
-            // stretched to full size once, then only copied
+            // a field of dots, red and a little bigger towards the middle, faint at the edges (drawn once per size)
             _glow = new Bitmap(Math.Max(1, Width), Math.Max(1, Height)) { Tag = Size };
             using (var big = Graphics.FromImage(_glow))
             {
-                big.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-                big.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-                big.DrawImage(small, new Rectangle(0, 0, Width, Height));
+                big.Clear(BackColor);
+                big.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var step = Math.Max(14f, Height / 64f);
+                float cx = Width / 2f, cy = Height * 0.42f, reach = Math.Max(Width, Height) * 0.48f;
+                using var faint = new SolidBrush(Color.FromArgb(26, 26, 30));
+                for (var y = step / 2; y < Height; y += step)
+                    for (var x = step / 2; x < Width; x += step)
+                    {
+                        var d = MathF.Sqrt((x - cx) * (x - cx) * 0.55f + (y - cy) * (y - cy)) / reach;
+                        var k = Math.Clamp(1 - d, 0f, 1f);
+                        if (k <= 0.02f) { big.FillEllipse(faint, x - 1, y - 1, 2, 2); continue; }
+                        var size = 2f + 2.6f * k;
+                        using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(18 + 70 * k * k)));
+                        big.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
+                    }
             }
-            small.Dispose();
         }
         g.DrawImageUnscaledAndClipped(_glow, new Rectangle(0, 0, Width, Height));
     }

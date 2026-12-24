@@ -11,9 +11,9 @@ namespace GuardianGate.Service;
 // the tray, the window header and the phone app's icons.
 public static class Logo
 {
-    private static readonly Color Tile = Color.FromArgb(12, 11, 18);
-    private static readonly Color Violet = Color.FromArgb(139, 76, 255);
-    private static readonly Color Pink = Color.FromArgb(214, 116, 255);
+    private static readonly Color Tile = Color.FromArgb(8, 8, 9);
+    private static readonly Color Violet = Color.FromArgb(255, 59, 59);
+    private static readonly Color Pink = Color.FromArgb(255, 59, 59);
 
     // The shield and the check in a 0..1 square.
     private static readonly PointF[] Shield =
@@ -67,8 +67,8 @@ public static class Logo
             using (var b = new SolidBrush(Tile)) g.FillPath(b, path);
             var state = g.Save();
             g.SetClip(path, CombineMode.Intersect);
-            Glow(g, new RectangleF(r.X - size * 0.2f, r.Y - size * 0.25f, size * 1.2f, size * 1.1f), Violet, 0.75f);
-            Glow(g, new RectangleF(r.X + size * 0.35f, r.Y + size * 0.35f, size * 0.9f, size * 0.9f), Pink, 0.45f);
+            Glow(g, new RectangleF(r.X - size * 0.3f, r.Y - size * 0.35f, size * 1.0f, size * 0.9f), Violet, 0.30f);
+            
             g.Restore(state);
             if (size >= 32) using (var edge = new Pen(Color.FromArgb(46, 255, 255, 255), Math.Max(1f, size / 160f))) g.DrawPath(edge, path);
         }
@@ -177,14 +177,14 @@ public static class Logo
         const int n = 17; const float size = 512f; var cell = size / n; var dot = cell * 0.62f;
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\">");
-        sb.Append("<defs><radialGradient id=\"a\" cx=\".3\" cy=\".25\" r=\".7\"><stop offset=\"0\" stop-color=\"#8b4cff\" stop-opacity=\".75\"/><stop offset=\"1\" stop-color=\"#8b4cff\" stop-opacity=\"0\"/></radialGradient>");
-        sb.Append("<radialGradient id=\"b\" cx=\".8\" cy=\".8\" r=\".5\"><stop offset=\"0\" stop-color=\"#d674ff\" stop-opacity=\".45\"/><stop offset=\"1\" stop-color=\"#d674ff\" stop-opacity=\"0\"/></radialGradient>");
+        sb.Append("<defs><radialGradient id=\"a\" cx=\".3\" cy=\".25\" r=\".7\"><stop offset=\"0\" stop-color=\"#ff3b3b\" stop-opacity=\".3\"/><stop offset=\"1\" stop-color=\"#ff3b3b\" stop-opacity=\"0\"/></radialGradient>");
+        sb.Append("<radialGradient id=\"b\" cx=\".8\" cy=\".8\" r=\".5\"><stop offset=\"0\" stop-color=\"#ff3b3b\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#d674ff\" stop-opacity=\"0\"/></radialGradient>");
         sb.Append("<filter id=\"g\"><feGaussianBlur stdDeviation=\"5\"/></filter></defs>");
-        sb.Append("<rect width=\"512\" height=\"512\" rx=\"123\" fill=\"#0c0b12\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#a)\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#b)\"/>");
+        sb.Append("<rect width=\"512\" height=\"512\" rx=\"123\" fill=\"#080809\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#a)\"/><rect width=\"512\" height=\"512\" rx=\"123\" fill=\"url(#b)\"/>");
         var circles = new StringBuilder();
         foreach (var (col, row) in Dots(n))
             circles.Append($"<circle cx=\"{F((col + 0.5f) * cell)}\" cy=\"{F((row + 0.5f) * cell)}\" r=\"{F(dot / 2)}\"/>");
-        sb.Append($"<g fill=\"#ebe1ff\" opacity=\".55\" filter=\"url(#g)\">{circles}</g><g fill=\"#fff\">{circles}</g></svg>");
+        sb.Append($"<g fill=\"#ffffff\" opacity=\".35\" filter=\"url(#g)\">{circles}</g><g fill=\"#fff\">{circles}</g></svg>");
         return sb.ToString();
     }
 

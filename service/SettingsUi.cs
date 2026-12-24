@@ -600,7 +600,7 @@ internal sealed class UsageBar : Control
     {
         _used = used; _limit = limit;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        Size = new Size(width, 8); BackColor = Color.Transparent;
+        Size = new Size(width, 7); BackColor = Color.Transparent;
         // grows in when the page opens
         HandleCreated += (_, _) => { if (GlowClock.Moving) Anim.Run(this, 650, t => { _shown = t; Invalidate(); }); else _shown = 1; };
         GlowClock.Watch(this); // the colours flow
@@ -611,15 +611,9 @@ internal sealed class UsageBar : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using (var track = Anim.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), Height / 2f))
-        using (var b = new SolidBrush(Anim.Alpha(Color.White, 22))) g.FillPath(b, track);
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         var share = _limit is <= 0 or >= 1440 ? (_used > 0 ? 0.25 : 0) : Math.Min(1.0, _used / (double)_limit);
-        var w = (float)((Width - 1) * share * _shown);
-        if (w < Height) return;
-        using var fill = Anim.Rounded(new RectangleF(0, 0, w, Height - 1), Height / 2f);
-        using var brush = Anim.Liquid(Width, Height, Over);
-        g.FillPath(brush, fill);
+        Anim.DotBar(g, new RectangleF(0, 0, Width, Height), (float)(share * _shown), Over ? Ui.Accent : Ui.Fg);
     }
 }
 // Pick the child's Windows account: the accounts as list rows with a round choice on the right.

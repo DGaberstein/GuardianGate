@@ -69,40 +69,66 @@ internal static class Anim
         g.FillEllipse(brush, e);
     }
 
-    // A glowing card: a dark tinted base with two coloured lights in it, a faint light edge.
+    // A featured card in the dot-matrix look: the dark card with a field of dots that is bright in one corner
+    // and fades out, in the card's colour. Drawn once per size and colour, then only copied: controls on the
+    // card repaint it behind themselves, so it must be cheap (the old soft glows were not, and flickered).
+    private static readonly Dictionary<string, Bitmap> CardCache = new();
+
     public static void Glow(Graphics g, RectangleF r, float radius, GlowTone tone, float boost = 1f, float phase = float.NaN)
     {
-        if (float.IsNaN(phase)) phase = GlowClock.Phase;
-        // the two lights drift slowly in circles, so the card seems to breathe
-        float dx1 = MathF.Sin(phase * 0.9f) * 0.10f, dy1 = MathF.Cos(phase * 0.7f) * 0.10f;
-        float dx2 = MathF.Cos(phase * 0.6f + 1.3f) * 0.12f, dy2 = MathF.Sin(phase * 0.8f + 0.4f) * 0.10f;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Rounded(r, radius);
-        using (var b = new SolidBrush(tone.Base)) g.FillPath(b, path);
-        var state = g.Save();
-        g.SetClip(path, CombineMode.Intersect);
-        Blob(g, new RectangleF(r.X + r.Width * (dx1 - 0.25f), r.Y + r.Height * (dy1 - 0.55f), r.Width * 0.95f, r.Height * 1.5f), tone.A, 0.80f * boost);
-        Blob(g, new RectangleF(r.X + r.Width * (0.40f + dx2), r.Y + r.Height * (0.10f + dy2), r.Width * 0.85f, r.Height * 1.45f), tone.B, 0.62f * boost);
-        // a darker floor at the bottom keeps small text readable
-        using (var floor = new LinearGradientBrush(new RectangleF(r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1), Alpha(Color.Black, 0), Alpha(Color.Black, 70), 90f))
-            g.FillRectangle(floor, r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1);
-        g.Restore(state);
-        using var edge = new Pen(Alpha(Color.White, (int)(34 + 14 * (boost - 1) * 4)));
-        g.DrawPath(edge, path);
+        int w = (int)Math.Ceiling(r.Width) + 1, h = (int)Math.Ceiling(r.Height) + 1;
+        if (w < 4 || h < 4) return;
+        var hot = boost > 1.01f;
+        var key = $"{w}x{h}|{radius}|{tone.A.ToArgb()}|{hot}";
+        if (!CardCache.TryGetValue(key, out var bmp))
+        {
+            if (CardCache.Count > 80) { foreach (var old in CardCache.Values) old.Dispose(); CardCache.Clear(); }
+            bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var bg = Graphics.FromImage(bmp))
+            {
+                bg.SmoothingMode = SmoothingMode.AntiAlias;
+                var rr = new RectangleF(0.5f, 0.5f, w - 2, h - 2);
+                using var path = Rounded(rr, radius);
+                using (var fill = new SolidBrush(hot ? Ui.Raised : Ui.Surface)) bg.FillPath(fill, path);
+                bg.SetClip(path);
+                // the dots: every 9 px, strong at the top right, gone by the middle
+                const float step = 9f;
+                var reach = Math.Max(w, h) * 0.85f;
+                for (var y = step / 2; y < h; y += step)
+                    for (var x = step / 2; x < w; x += step)
+                    {
+                        var d = MathF.Sqrt((w - x) * (w - x) * 0.6f + y * y * 1.6f) / reach;
+                        var a = (int)(Math.Clamp(1 - d, 0f, 1f) * (hot ? 210 : 170));
+                        if (a < 6) continue;
+                        var s = 1.2f + 1.8f * Math.Clamp(1 - d, 0f, 1f);
+                        using var dot = new SolidBrush(Alpha(tone.A, a));
+                        bg.FillEllipse(dot, x - s / 2, y - s / 2, s, s);
+                    }
+                bg.ResetClip();
+                using var edge = new Pen(hot ? Alpha(tone.A, 150) : Ui.Border);
+                bg.DrawPath(edge, path);
+            }
+            CardCache[key] = bmp;
+        }
+        g.DrawImageUnscaled(bmp, (int)Math.Floor(r.X), (int)Math.Floor(r.Y));
     }
 
-    // The flowing "liquid" gradient of the bars: blue, aqua, violet, pink, moving slowly along. Amber when over.
-    public static Brush Liquid(float width, float height, bool warm = false)
+    // A bar made of dots (the dot-matrix progress): lit dots for the part, dim dots for the rest.
+    public static void DotBar(Graphics g, RectangleF r, float part, Color lit)
     {
-        var span = Math.Max(60f, width * 1.6f);
-        var brush = new LinearGradientBrush(new RectangleF(0, 0, span, Math.Max(1, height)), Color.White, Color.White, 0f) { WrapMode = WrapMode.TileFlipX };
-        brush.InterpolationColors = warm
-            ? new ColorBlend { Colors = new[] { Color.FromArgb(255, 179, 107), Color.FromArgb(255, 111, 181), Color.FromArgb(255, 179, 107) }, Positions = new[] { 0f, 0.5f, 1f } }
-            : new ColorBlend { Colors = new[] { Color.FromArgb(79, 139, 255), Color.FromArgb(46, 230, 214), Color.FromArgb(139, 76, 255), Color.FromArgb(255, 111, 181) }, Positions = new[] { 0f, 0.35f, 0.7f, 1f } };
-        brush.TranslateTransform(-(GlowClock.Phase * 70f % (span * 2)), 0);
-        return brush;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var size = Math.Max(3f, Math.Min(r.Height, 7f));
+        var step = size + 3f;
+        var count = Math.Max(1, (int)((r.Width + 3f) / step));
+        var on = (int)Math.Round(count * Math.Clamp(part, 0f, 1f));
+        using var bright = new SolidBrush(lit);
+        using var dim = new SolidBrush(Alpha(Color.White, 34));
+        var y = r.Y + (r.Height - size) / 2f;
+        for (var i = 0; i < count; i++) g.FillEllipse(i < on ? bright : dim, r.X + i * step, y, size, size);
     }
 
+    // Kept for older call sites: the bar colour, flat.
+    public static Brush Liquid(float width, float height, bool warm = false) => new SolidBrush(warm ? Ui.Warm : Ui.Fg);
     // A plain glass card: dark surface, faint light edge.
     public static void Glass(Graphics g, RectangleF r, float radius, Color? fill = null, float hover = 0)
     {
@@ -156,9 +182,10 @@ internal static class GlowClock
     public static bool Moving => SystemInformation.UIEffectsEnabled && !Preview.Shooting;
     public static float Phase => Moving ? (Environment.TickCount64 - Start) / 1000f * 0.55f : 0.8f;
 
+    // The cards stand still now (moving ones made whole windows redraw all the time). Nothing to watch.
     public static void Watch(Control c)
     {
-        if (!Moving) return;
+        return;
         Watchers.Add(new WeakReference<Control>(c));
         if (_timer != null) return;
         _timer = new System.Windows.Forms.Timer { Interval = 80 };
@@ -182,12 +209,13 @@ internal static class GlowClock
 // The colours of a glowing card.
 internal sealed record GlowTone(Color Base, Color A, Color B)
 {
-    public static readonly GlowTone Violet = new(Color.FromArgb(30, 18, 58), Color.FromArgb(139, 76, 255), Color.FromArgb(206, 116, 255));
-    public static readonly GlowTone Pink = new(Color.FromArgb(52, 20, 38), Color.FromArgb(226, 72, 148), Color.FromArgb(255, 150, 190));
-    public static readonly GlowTone Blue = new(Color.FromArgb(14, 22, 64), Color.FromArgb(56, 92, 255), Color.FromArgb(118, 164, 255));
-    public static readonly GlowTone Teal = new(Color.FromArgb(14, 40, 38), Color.FromArgb(44, 176, 140), Color.FromArgb(120, 214, 196));
-    public static readonly GlowTone Gold = new(Color.FromArgb(48, 34, 12), Color.FromArgb(206, 150, 52), Color.FromArgb(240, 196, 110));
-    public static readonly GlowTone Red = new(Color.FromArgb(50, 16, 22), Color.FromArgb(232, 78, 96), Color.FromArgb(255, 140, 120));
+    // In the dot-matrix look a tone is the colour of a card's dot field: red for what matters most, white for the rest.
+    public static readonly GlowTone Violet = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
+    public static readonly GlowTone Pink = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
+    public static readonly GlowTone Red = new(Color.FromArgb(17, 17, 19), Color.FromArgb(255, 59, 59), Color.FromArgb(255, 59, 59));
+    public static readonly GlowTone Blue = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
+    public static readonly GlowTone Teal = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
+    public static readonly GlowTone Gold = new(Color.FromArgb(17, 17, 19), Color.FromArgb(242, 242, 242), Color.FromArgb(242, 242, 242));
 }
 
 // A soft animated 0..1 value for hover effects.
@@ -656,7 +684,7 @@ internal sealed class NoticeLabel : Label
 // Big numbers drawn as dots, like the phone app's "29°" and "7h42m": digits, ":", "h", "m", "+", "-" and "%".
 internal sealed class DotText : Control
 {
-    private static readonly Dictionary<char, string[]> Glyphs = new()
+    public static readonly Dictionary<char, string[]> Glyphs = new()
     {
         ['0'] = new[] { " ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### " },
         ['1'] = new[] { "  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### " },
@@ -674,7 +702,47 @@ internal sealed class DotText : Control
         ['+'] = new[] { "     ", "  #  ", "  #  ", "#####", "  #  ", "  #  ", "     " },
         ['-'] = new[] { "     ", "     ", "     ", "#####", "     ", "     ", "     " },
         ['%'] = new[] { "##   ", "##  #", "   # ", "  #  ", " #   ", "#  ##", "   ##" },
-        [' '] = new[] { " ", " ", " ", " ", " ", " ", " " },
+        [' '] = new[] { "  ", "  ", "  ", "  ", "  ", "  ", "  " },
+        ['A'] = new[] { " ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #" },
+        ['B'] = new[] { "#### ", "#   #", "#   #", "#### ", "#   #", "#   #", "#### " },
+        ['C'] = new[] { " ### ", "#   #", "#    ", "#    ", "#    ", "#   #", " ### " },
+        ['D'] = new[] { "#### ", "#   #", "#   #", "#   #", "#   #", "#   #", "#### " },
+        ['E'] = new[] { "#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####" },
+        ['F'] = new[] { "#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#    " },
+        ['G'] = new[] { " ### ", "#   #", "#    ", "# ###", "#   #", "#   #", " ####" },
+        ['H'] = new[] { "#   #", "#   #", "#   #", "#####", "#   #", "#   #", "#   #" },
+        ['I'] = new[] { "###", " # ", " # ", " # ", " # ", " # ", "###" },
+        ['J'] = new[] { "  ###", "   # ", "   # ", "   # ", "   # ", "#  # ", " ##  " },
+        ['K'] = new[] { "#   #", "#  # ", "# #  ", "##   ", "# #  ", "#  # ", "#   #" },
+        ['L'] = new[] { "#    ", "#    ", "#    ", "#    ", "#    ", "#    ", "#####" },
+        ['M'] = new[] { "#   #", "## ##", "# # #", "# # #", "#   #", "#   #", "#   #" },
+        ['N'] = new[] { "#   #", "#   #", "##  #", "# # #", "#  ##", "#   #", "#   #" },
+        ['O'] = new[] { " ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### " },
+        ['P'] = new[] { "#### ", "#   #", "#   #", "#### ", "#    ", "#    ", "#    " },
+        ['Q'] = new[] { " ### ", "#   #", "#   #", "#   #", "# # #", "#  # ", " ## #" },
+        ['R'] = new[] { "#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #" },
+        ['S'] = new[] { " ####", "#    ", "#    ", " ### ", "    #", "    #", "#### " },
+        ['T'] = new[] { "#####", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  " },
+        ['U'] = new[] { "#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### " },
+        ['V'] = new[] { "#   #", "#   #", "#   #", "#   #", "#   #", " # # ", "  #  " },
+        ['W'] = new[] { "#   #", "#   #", "#   #", "# # #", "# # #", "# # #", " # # " },
+        ['X'] = new[] { "#   #", "#   #", " # # ", "  #  ", " # # ", "#   #", "#   #" },
+        ['Y'] = new[] { "#   #", "#   #", " # # ", "  #  ", "  #  ", "  #  ", "  #  " },
+        ['Z'] = new[] { "#####", "    #", "   # ", "  #  ", " #   ", "#    ", "#####" },
+        ['Ä'] = new[] { " # # ", "     ", " ### ", "#   #", "#####", "#   #", "#   #" },
+        ['Ö'] = new[] { " # # ", "     ", " ### ", "#   #", "#   #", "#   #", " ### " },
+        ['Ü'] = new[] { " # # ", "     ", "#   #", "#   #", "#   #", "#   #", " ### " },
+        ['.'] = new[] { " ", " ", " ", " ", " ", " ", "#" },
+        [','] = new[] { " ", " ", " ", " ", " ", "#", "#" },
+        ['?'] = new[] { " ### ", "#   #", "    #", "   # ", "  #  ", "     ", "  #  " },
+        ['!'] = new[] { "#", "#", "#", "#", "#", " ", "#" },
+        ['\''] = new[] { "#", "#", " ", " ", " ", " ", " " },
+        ['('] = new[] { " #", "# ", "# ", "# ", "# ", "# ", " #" },
+        [')'] = new[] { "# ", " #", " #", " #", " #", " #", "# " },
+        ['/'] = new[] { "    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#    " },
+        ['&'] = new[] { " ##  ", "#  # ", "# #  ", " #   ", "# # #", "#  # ", " ## #" },
+        ['·'] = new[] { " ", " ", " ", "#", " ", " ", " " },
+        ['–'] = new[] { "     ", "     ", "     ", "#####", "     ", "     ", "     " },
     };
 
     private float _dot = 6f;
@@ -851,50 +919,99 @@ internal sealed class Toast : Control
     }
 }
 
-// Line icons for the menus, drawn in a 20 by 20 box in the given colour.
+// Dot icons (in the spirit of "Doticons"): each one a 9 by 9 grid of dots, drawn in a 20 by 20 box.
 internal static class Icons
 {
-    private static Pen P(Color c) => new(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+    private static void Dots(Graphics g, RectangleF r, Color c, params string[] rows)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var cell = r.Width / rows.Length;
+        var size = cell * 0.78f;
+        using var b = new SolidBrush(c);
+        for (var y = 0; y < rows.Length; y++)
+            for (var x = 0; x < rows[y].Length; x++)
+                if (rows[y][x] == '#') g.FillEllipse(b, r.X + x * cell + (cell - size) / 2, r.Y + y * cell + (cell - size) / 2, size, size);
+    }
 
-    public static void Children(Graphics g, RectangleF r, Color c)
+    public static void Children(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "         ", " ##   ## ", "#  # #  #", " ##   ## ", "         ", " ##   ## ", "#  # #  #", "#  # #  #", "         ");
+    public static void Activity(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "       # ", "       # ", "   #   # ", "   #   # ", "   # # # ", " # # # # ", " # # # # ", " # # # # ", "         ");
+    public static void Phones(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "  #####  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  # # #  ", "  #####  ", "         ");
+    public static void Protection(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "   ###   ", " ##   ## ", " #     # ", " #   # # ", " # # #  #".Substring(0, 9), " #  #  # ", "  #   #  ", "   # #   ", "    #    ");
+    public static void Menu(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "         ", " ####### ", "         ", "         ", " ####### ", "         ", "         ", " ####### ", "         ");
+    public static void Fold(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "         ", "    #  # ", "   #   # ", "  #    # ", " #     # ", "  #    # ", "   #   # ", "    #  # ", "         ");
+    public static void Minimise(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "       ", "       ", "       ", " ##### ", "       ", "       ", "       ");
+    public static void Maximise(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "       ", " ##### ", " #   # ", " #   # ", " #   # ", " ##### ", "       ");
+    public static void Close(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
+        "       ", " #   # ", "  # #  ", "   #   ", "  # #  ", " #   # ", "       ");
+}
+// A title written in dots (the dot-matrix headings). In capitals; wraps at word ends to MaximumSize.
+internal sealed class DotLabel : Label
+{
+    private float _dot = 3f;
+    public float Dot { get => _dot; set { _dot = value; Rewrap(); } }
+
+    public DotLabel()
     {
-        using var p = P(c);
-        g.DrawEllipse(p, r.X + 3, r.Y + 2, 7, 7);
-        g.DrawArc(p, r.X + 0.5f, r.Y + 11, 12, 12, 200, 140);
-        g.DrawEllipse(p, r.X + 12, r.Y + 4, 5.5f, 5.5f);
-        g.DrawArc(p, r.X + 11, r.Y + 12, 9, 10, 210, 110);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent; AutoSize = false;
     }
-    public static void Activity(Graphics g, RectangleF r, Color c)
+
+    private string Upper => Clean(Text ?? "");
+
+    private static string Clean(string s)
     {
-        using var p = P(c);
-        g.DrawLine(p, r.X + 3, r.Bottom - 2, r.X + 3, r.Y + 11);
-        g.DrawLine(p, r.X + 8, r.Bottom - 2, r.X + 8, r.Y + 4);
-        g.DrawLine(p, r.X + 13, r.Bottom - 2, r.X + 13, r.Y + 9);
-        g.DrawLine(p, r.X + 18, r.Bottom - 2, r.X + 18, r.Y + 6);
+        var u = s.ToUpper(System.Globalization.CultureInfo.CurrentCulture).Replace("ß", "SS").Replace("ẞ", "SS");
+        return new string(u.Select(c => DotText.Glyphs.ContainsKey(c) ? c : c is '"' or '“' or '”' or '„' ? '\'' : ' ').ToArray());
     }
-    public static void Phones(Graphics g, RectangleF r, Color c)
+
+    private List<string> Lines()
     {
-        using var p = P(c);
-        using var path = Anim.Rounded(new RectangleF(r.X + 5, r.Y + 1, 10, 18), 2.5f);
-        g.DrawPath(p, path);
-        g.DrawLine(p, r.X + 9, r.Y + 16, r.X + 11, r.Y + 16);
+        var max = MaximumSize.Width > 0 ? MaximumSize.Width : int.MaxValue;
+        var lines = new List<string>();
+        var line = "";
+        foreach (var word in Upper.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var test = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && DotText.Measure(test, _dot).Width > max) { lines.Add(line); line = word; }
+            else line = test;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
     }
-    public static void Protection(Graphics g, RectangleF r, Color c)
+
+    private float LineHeight => 7 * _dot * 1.55f + _dot * 3f;
+
+    private void Rewrap()
     {
-        using var p = P(c);
-        g.DrawPolygon(p, new[] { new PointF(r.X + 10, r.Y + 1), new PointF(r.X + 17, r.Y + 4), new PointF(r.X + 17, r.Y + 10), new PointF(r.X + 10, r.Y + 19), new PointF(r.X + 3, r.Y + 10), new PointF(r.X + 3, r.Y + 4) });
-        g.DrawLines(p, new[] { new PointF(r.X + 7, r.Y + 10), new PointF(r.X + 9.5f, r.Y + 12.5f), new PointF(r.X + 13.5f, r.Y + 7.5f) });
+        var lines = Lines();
+        var w = lines.Count == 0 ? 1 : lines.Max(l => DotText.Measure(l, _dot).Width);
+        Size = new Size((int)Math.Ceiling(w + 4), (int)Math.Ceiling(Math.Max(1, lines.Count) * LineHeight));
+        AccessibleName = Text;
+        Invalidate();
     }
-    // the menu button: three lines (open) or an arrow pointing left (fold in)
-    public static void Menu(Graphics g, RectangleF r, Color c)
+
+    public override Size GetPreferredSize(Size proposed) { Rewrap(); return Size; }
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Rewrap(); }
+    protected override void OnParentChanged(EventArgs e) { base.OnParentChanged(e); Rewrap(); }
+
+    protected override void OnPaint(PaintEventArgs e)
     {
-        using var p = P(c);
-        foreach (var y in new[] { 5f, 10f, 15f }) g.DrawLine(p, r.X + 3, r.Y + y, r.X + 17, r.Y + y);
-    }
-    public static void Fold(Graphics g, RectangleF r, Color c)
-    {
-        using var p = P(c);
-        g.DrawLines(p, new[] { new PointF(r.X + 12, r.Y + 4), new PointF(r.X + 6, r.Y + 10), new PointF(r.X + 12, r.Y + 16) });
-        g.DrawLine(p, r.X + 16, r.Y + 4, r.X + 16, r.Y + 16);
+        var lines = Lines();
+        var y = 1f;
+        foreach (var l in lines)
+        {
+            var w = DotText.Measure(l, _dot).Width;
+            var x = TextAlign is ContentAlignment.MiddleCenter or ContentAlignment.TopCenter ? (Width - w) / 2f : 1f;
+            DotText.Draw(e.Graphics, l, _dot, x, y, ForeColor);
+            y += LineHeight;
+        }
     }
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import Live from "./Live.jsx";
+import DotField from "./DotField.jsx";
 import "./style.css";
 
 // "#demo" shows the design preview with sample data; everything else is the real app.
@@ -12,7 +13,7 @@ function Root() {
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
-  return demo ? <App /> : <Live />;
+  return <>{<DotField />}{demo ? <App /> : <Live />}</>;
 }
 
 createRoot(document.getElementById("root")).render(<Root />);

@@ -54,8 +54,10 @@ internal abstract class ParentWindow : Form
         ForeColor = Ui.Fg; Icon = Logo.Icon; FormBorderStyle = FormBorderStyle.None; Padding = new Padding(Edge);
         Anim.DarkScrollBars(Page);
         Page.Paint += PaintPageGlow;
-        Page.Scroll += (_, _) => Page.Invalidate(true);
-        Page.Resize += (_, _) => Page.Invalidate(true);
+        _pointer.Tick += (_, _) => FollowPointer();
+        Activated += (_, _) => _pointer.Start();
+        Deactivate += (_, _) => { _pointer.Stop(); MoveSpot(null); };
+        FormClosed += (_, _) => _pointer.Dispose();
         ClientSize = new Size(920, 720); MinimumSize = new Size(800, 560);
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
@@ -69,14 +71,7 @@ internal abstract class ParentWindow : Form
         RoundButton Chrome(string what, string label)
         {
             var b = new RoundButton { Size = new Size(34, 34), BackColor = Ui.Raised, ForeColor = Ui.Fg, AccessibleName = label, TabStop = false, Text = "", UseVisualStyleBackColor = false };
-            b.Glyph = (g, r, color) =>
-            {
-                var c = new PointF(r.X + r.Width / 2f, r.Y + r.Height / 2f);
-                using var pen = new Pen(color, 1.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-                if (what == "min") g.DrawLine(pen, c.X - 5, c.Y, c.X + 5, c.Y);
-                else if (what == "max") g.DrawRectangle(pen, c.X - 5, c.Y - 5, 10, 10);
-                else { g.DrawLine(pen, c.X - 5, c.Y - 5, c.X + 5, c.Y + 5); g.DrawLine(pen, c.X + 5, c.Y - 5, c.X - 5, c.Y + 5); }
-            };
+            b.Glyph = what == "min" ? Icons.Minimise : what == "max" ? Icons.Maximise : Icons.Close;
             return b;
         }
         var min = Chrome("min", Txt.S("Minimise", "Minimieren"));
@@ -137,15 +132,68 @@ internal abstract class ParentWindow : Form
         bool l = p.X < Edge, r = p.X >= Width - Edge, t = p.Y < Edge, b = p.Y >= Height - Edge;
         m.Result = (IntPtr)(t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : (int)m.Result);
     }
-    // A soft, still glow behind the page, like the background of the phone app.
-    private void PaintPageGlow(object? sender, PaintEventArgs e)
+    // Behind the page: a grid of faint dots that scrolls with the page (so scrolling needs no redraw), and
+    // around the mouse the dots light up red, as live feedback. Only the small spot around the mouse is redrawn.
+    private const int Grid = 16, SpotRadius = 84;
+    private readonly System.Windows.Forms.Timer _pointer = new() { Interval = 33 };
+    private Point? _spot;
+
+    private void FollowPointer()
     {
-        var w = Page.ClientSize.Width; var h = Page.ClientSize.Height;
-        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        Anim.Blob(e.Graphics, new RectangleF(-w * 0.25f, -h * 0.35f, w * 0.9f, h * 0.8f), Color.FromArgb(139, 76, 255), 0.16f);
-        Anim.Blob(e.Graphics, new RectangleF(w * 0.55f, h * 0.55f, w * 0.7f, h * 0.7f), Color.FromArgb(56, 92, 255), 0.12f);
+        if (!Page.IsHandleCreated || !Visible) return;
+        var p = Page.PointToClient(Cursor.Position);
+        MoveSpot(Page.ClientRectangle.Contains(p) && GlowClock.Moving ? p : null);
     }
 
+    private void MoveSpot(Point? to)
+    {
+        if (to == _spot) return;
+        if (_spot is Point a && to is Point b && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 3) return;
+        var old = _spot;
+        _spot = to;
+        foreach (var s in new[] { old, to })
+            if (s is Point c) Page.Invalidate(new Rectangle(c.X - SpotRadius - Grid, c.Y - SpotRadius - Grid, (SpotRadius + Grid) * 2, (SpotRadius + Grid) * 2), true);
+    }
+
+    private static Bitmap? _dotTile;
+
+    private void PaintPageGlow(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        _dotTile ??= MakeTile();
+        var ox = Page.AutoScrollPosition.X; var oy = Page.AutoScrollPosition.Y;
+        using (var brush = new TextureBrush(_dotTile) { WrapMode = System.Drawing.Drawing2D.WrapMode.Tile })
+        {
+            brush.TranslateTransform(((ox % Grid) + Grid) % Grid, ((oy % Grid) + Grid) % Grid);
+            g.FillRectangle(brush, e.ClipRectangle);
+        }
+        if (_spot is not Point s) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int x0 = s.X - SpotRadius, x1 = s.X + SpotRadius, y0 = s.Y - SpotRadius, y1 = s.Y + SpotRadius;
+        var startX = x0 - (((x0 - ox) % Grid) + Grid) % Grid + Grid / 2;
+        var startY = y0 - (((y0 - oy) % Grid) + Grid) % Grid + Grid / 2;
+        for (var y = startY; y <= y1; y += Grid)
+            for (var x = startX; x <= x1; x += Grid)
+            {
+                var d = MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) / SpotRadius;
+                if (d >= 1) continue;
+                var k = 1 - d;
+                var size = 1.6f + 2.6f * k;
+                using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(40 + 190 * k * k)));
+                g.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
+            }
+    }
+
+    private static Bitmap MakeTile()
+    {
+        var tile = new Bitmap(Grid, Grid);
+        using var g = Graphics.FromImage(tile);
+        g.Clear(Ui.Bg);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var dot = new SolidBrush(Color.FromArgb(30, 30, 34));
+        g.FillEllipse(dot, Grid / 2f - 0.9f, Grid / 2f - 0.9f, 1.8f, 1.8f);
+        return tile;
+    }
     protected void ShowPage(params Control[] content)
     {
         Page.SuspendLayout();

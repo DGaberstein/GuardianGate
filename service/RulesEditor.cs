@@ -4,37 +4,43 @@ using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
-// The look of every parent screen (and the child's): near-black glass, white pill buttons for the main action,
-// dark pills for the rest, cards that glow in soft colour gradients. See UiKit.cs for the controls.
+// The look of every screen: dot-matrix. Black, white and one red; titles and numbers in dots, labels in
+// mono capitals, dot-grid cards and dot bars. See UiKit.cs for the controls.
 internal static class Ui
 {
-    public static readonly Color Bg = Color.FromArgb(10, 10, 14);           // the page
-    public static readonly Color Surface = Color.FromArgb(22, 22, 28);      // cards, header, footer
-    public static readonly Color Raised = Color.FromArgb(34, 34, 42);       // dark buttons, fields
-    public static readonly Color Border = Color.FromArgb(46, 46, 56);
-    public static readonly Color BorderHover = Color.FromArgb(78, 78, 92);
-    public static readonly Color Divider = Color.FromArgb(36, 36, 44);
-    public static readonly Color Fg = Color.FromArgb(244, 244, 247);        // text
-    public static readonly Color Muted = Color.FromArgb(142, 142, 156);     // small text
-    public static readonly Color Accent = Color.FromArgb(160, 118, 255);    // focus, links, highlights
-    public static readonly Color AccentSoft = Color.FromArgb(44, 34, 74);
-    public static readonly Color Good = Color.FromArgb(92, 214, 160);
-    public static readonly Color GoodSoft = Color.FromArgb(22, 52, 42);
-    public static readonly Color Warm = Color.FromArgb(255, 166, 82);
-    public static readonly Color WarmSoft = Color.FromArgb(62, 42, 22);
-    public static readonly Color Danger = Color.FromArgb(255, 107, 125);
-    public static readonly Color DangerSoft = Color.FromArgb(66, 26, 34);
-    public static readonly Color Deep = Color.FromArgb(6, 6, 9);            // the full-screen notice
+    // Dot-matrix: black, white and one red accent.
+    public static readonly Color Bg = Color.FromArgb(6, 6, 7);              // the page
+    public static readonly Color Surface = Color.FromArgb(17, 17, 19);      // cards
+    public static readonly Color Raised = Color.FromArgb(29, 29, 32);       // dark buttons, fields
+    public static readonly Color Border = Color.FromArgb(40, 40, 44);
+    public static readonly Color BorderHover = Color.FromArgb(78, 78, 84);
+    public static readonly Color Divider = Color.FromArgb(32, 32, 36);
+    public static readonly Color Fg = Color.FromArgb(242, 242, 242);        // text
+    public static readonly Color Muted = Color.FromArgb(150, 150, 156);     // small text
+    public static readonly Color Accent = Color.FromArgb(255, 59, 59);      // the red: focus, highlights
+    public static readonly Color AccentSoft = Color.FromArgb(56, 18, 18);
+    public static readonly Color Good = Color.FromArgb(242, 242, 242);
+    public static readonly Color GoodSoft = Color.FromArgb(36, 36, 40);
+    public static readonly Color Warm = Color.FromArgb(255, 59, 59);
+    public static readonly Color WarmSoft = Color.FromArgb(56, 18, 18);
+    public static readonly Color Danger = Color.FromArgb(255, 59, 59);
+    public static readonly Color DangerSoft = Color.FromArgb(56, 18, 18);
+    public static readonly Color Deep = Color.FromArgb(0, 0, 0);            // the full-screen notice
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
     private static readonly string Family = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
     private static readonly string Heavy = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Display Semib") ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold";
 
     public static Font Body(float size = 10f, FontStyle style = FontStyle.Regular) => new(Family, size, style);
+    private static readonly string MonoFamily = FontFamily.Families.Any(f => f.Name == "Cascadia Mono") ? "Cascadia Mono" : "Consolas";
+    // The small capitals of the dot-matrix look: buttons, captions, tags.
+    public static Font Mono(float size = 9f, FontStyle style = FontStyle.Bold) => new(MonoFamily, size, style);
     public static Font Display(float size) => new(Heavy, size, FontStyle.Regular);
 
-    public static Label Heading(string text, float size = 18f) => new()
-    { Text = text, AutoSize = true, Font = Display(size), ForeColor = Fg, Margin = new Padding(0, 0, 0, 6), BackColor = Color.Transparent };
+    // Page titles in dots; smaller headings in mono capitals.
+    public static Label Heading(string text, float size = 18f) => size >= 17f
+        ? new DotLabel { Text = text, Dot = size * 0.15f, ForeColor = Fg, Margin = new Padding(0, 2, 0, 12), MaximumSize = new Size(CardWidth + 60, 0) }
+        : new Label { Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(size * 0.82f), ForeColor = Fg, Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent };
 
     public static Label Text(string text, float size = 10f, Color? color = null, int width = 580) => new()
     {
@@ -45,7 +51,7 @@ internal static class Ui
     // A small grey caption above a group ("Morning" in the phone app): small, light, spaced.
     public static Label Caption(string text) => new()
     {
-        Text = text, AutoSize = true, Font = Body(9f, FontStyle.Bold), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent,
+        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(8.5f), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent,
     };
 
     // A pill button: white with dark text for the main action, dark glass for the others.
@@ -53,8 +59,8 @@ internal static class Ui
     {
         var b = new RoundButton
         {
-            Text = text, AutoSize = true, Font = Body(10.5f, FontStyle.Bold), Radius = -1,
-            Padding = new Padding(20, 8, 20, 8), Margin = new Padding(0, 0, 10, 0), MinimumSize = new Size(0, 42),
+            Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9.5f), Radius = 12,
+            Padding = new Padding(18, 8, 18, 8), Margin = new Padding(0, 0, 10, 0), MinimumSize = new Size(0, 42),
             BackColor = primary ? Fg : Raised, ForeColor = primary ? Bg : Fg, UseVisualStyleBackColor = false,
         };
         return b;
@@ -91,7 +97,7 @@ internal static class Ui
     public static Button SmallButton(string text, bool primary = false)
     {
         var b = Button(text, primary);
-        b.Font = Body(9.5f, FontStyle.Bold);
+        b.Font = Mono(8.5f);
         b.Padding = new Padding(14, 2, 14, 2);
         b.MinimumSize = new Size(0, 32);
         b.Margin = new Padding(8, 0, 0, 0);
@@ -115,7 +121,7 @@ internal static class Ui
     // A small pill. ok = green, warn = amber, bad = red, info = violet.
     public static Label Tag(string text, string kind = "ok") => new PillLabel
     {
-        Text = text, AutoSize = true, Font = Body(8.5f, FontStyle.Bold), Padding = new Padding(11, 5, 11, 5), Margin = new Padding(8, 0, 0, 0),
+        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(8f), Padding = new Padding(10, 5, 10, 5), Margin = new Padding(8, 0, 0, 0),
         Fill = kind switch { "warn" => WarmSoft, "bad" => DangerSoft, "info" => AccentSoft, _ => GoodSoft },
         ForeColor = kind switch { "warn" => Warm, "bad" => Ui.Danger, "info" => Accent, _ => Good },
     };
