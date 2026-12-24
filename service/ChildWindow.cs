@@ -622,6 +622,14 @@ internal sealed class BlockScreen
     private ParentPanel? _parent;
     private AskArea? _ask;
     private string _verdict = "";
+    private readonly List<(Label Title, Label Info)> _others = new();
+
+    // Bigger text on big screens (a 4K or ultrawide screen at 100% would show it tiny): 1 up to 1.8.
+    private static float Scale(Form f, Screen s)
+    {
+        var dpi = f.DeviceDpi > 0 ? f.DeviceDpi : 96;
+        return Math.Clamp(s.Bounds.Height / (1000f * dpi / 96f), 1f, 1.8f);
+    }
     private DateTime? _deadline;
     private readonly System.Windows.Forms.Timer _clock = new() { Interval = 250 };
     private bool _parentOpen;
@@ -699,6 +707,7 @@ internal sealed class BlockScreen
         };
         _title!.Text = title;
         _info!.Text = info;
+        foreach (var o in _others) { o.Title.Text = title; o.Info.Text = info; }
         var seconds = s["secondsUntilSignOut"]?.GetValue<int>();
         // The service says how long is left every 2 seconds; the clock here counts down each second in between.
         _deadline = seconds is int sec ? DateTime.Now.AddSeconds(sec) : null;
@@ -750,18 +759,20 @@ internal sealed class BlockScreen
         }
 
         var main = _forms[0];
+        var k = Scale(main, screens[0]);
         var center = new Backdrop { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, BackColor = Look.Deep };
         var column = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Anchor = AnchorStyles.None, BackColor = Color.Transparent };
         var brand = new PillLabel
         {
             Text = Txt.S("GuardianGate  ·  Protected by your family", "GuardianGate  ·  Geschützt von deiner Familie"), AutoSize = true,
-            Font = Look.Font(9.5f, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Color.FromArgb(40, 30, 64), Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, 24),
+            Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Color.FromArgb(40, 30, 64), Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(24 * k)),
         };
-        _title = Look.Heading("", 30f, Look.OnDeep, 900);
-        _info = Look.Label("", 14f, Look.OnDeepSoft, width: 900);
-        _info.Margin = new Padding(0, 0, 0, 18);
-        _dots = new DotText { Dot = 7f, Margin = new Padding(0, 6, 0, 6) };
-        _countdown = Look.Label("", 10f, Look.OnDeepSoft, width: 900);
+        _title = Look.Heading("", 30f * k, Look.OnDeep, (int)(1100 * k));
+        _info = Look.Label("", 14f * k, Look.OnDeepSoft, width: (int)(1100 * k));
+        _info.Margin = new Padding(0, 0, 0, (int)(18 * k));
+        _dots = new DotText { Dot = 7f * k, Margin = new Padding(0, 6, 0, 6), Text = "00:00" };
+        _dots.MinimumSize = _dots.Size; // the same width for every time, so nothing moves while it counts down
+        _countdown = Look.Label("", 10f * k, Look.OnDeepSoft, width: (int)(1100 * k));
 
         _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
         _parentButton = Look.Button(Txt.S("A parent is here", "Ein Elternteil ist da"));
@@ -794,10 +805,29 @@ internal sealed class BlockScreen
         center.Controls.Add(column, 0, 0);
         main.Controls.Add(center);
 
-        foreach (var other in _forms.Skip(1))
-            other.Controls.Add(new Label { Text = "GuardianGate", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Look.OnDeepSoft, Font = Ui.Display(20) });
+        // The other screens: the same glow, the dotted shield, the title and the message (no buttons).
+        _others.Clear();
+        for (var i = 1; i < _forms.Count; i++) _others.Add(OtherScreen(_forms[i], Scale(_forms[i], screens[i]), screens[i].Bounds.Width));
 
         if (!_preview) _keepFront.Start();
+    }
+
+    // What another screen shows: the glow, the dotted shield, the title and the message (no buttons).
+    public static (Label Title, Label Info) OtherScreen(Form f, float k, int screenWidth)
+    {
+        var back = new Backdrop { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, BackColor = Look.Deep };
+        var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Anchor = AnchorStyles.None, BackColor = Color.Transparent };
+        var width = Math.Min((int)(1100 * k), screenWidth - 80);
+        var logo = new LogoBox { Size = new Size((int)(88 * k), (int)(88 * k)), Margin = new Padding(0, 0, 0, (int)(26 * k)) };
+        var title = Look.Heading("", 30f * k, Look.OnDeep, width);
+        title.TextAlign = ContentAlignment.MiddleCenter;
+        var info = Look.Label("", 14f * k, Look.OnDeepSoft, width: width);
+        info.TextAlign = ContentAlignment.MiddleCenter;
+        col.Controls.AddRange(new Control[] { logo, title, info });
+        foreach (Control c in col.Controls) c.Anchor = AnchorStyles.Top;
+        back.Controls.Add(col, 0, 0);
+        f.Controls.Add(back);
+        return (title, info);
     }
 
     private void Tick()
@@ -1175,39 +1205,44 @@ internal sealed class LockForm : Form
     }
 }
 
-// Behind the message: a soft violet glow that slowly drifts. It is drawn small and stretched, so it costs little.
+// Behind the message: a soft violet glow. It stands still (a full-screen window that redraws all the time
+// flickers), and it is drawn once per size, small and stretched, so it costs little.
 internal sealed class Backdrop : TableLayoutPanel
 {
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 50 };
     private Bitmap? _glow;
 
     public Backdrop()
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-        _timer.Tick += (_, _) => { if (Visible) Invalidate(); };
-        HandleCreated += (_, _) => { if (GlowClock.Moving) _timer.Start(); };
-        Disposed += (_, _) => { _timer.Dispose(); _glow?.Dispose(); };
+        Disposed += (_, _) => _glow?.Dispose();
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(BackColor);
-        int w = Math.Max(16, Width / 6), h = Math.Max(16, Height / 6);
-        if (_glow == null || _glow.Width != w || _glow.Height != h) { _glow?.Dispose(); _glow = new Bitmap(w, h); }
-        var p = GlowClock.Phase;
-        using (var bg = Graphics.FromImage(_glow))
+        if (_glow == null || _glow.Tag is not Size s || s != Size)
         {
-            bg.Clear(BackColor);
-            bg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            float x1 = MathF.Sin(p * 0.5f) * 0.06f, y1 = MathF.Cos(p * 0.4f) * 0.05f;
-            float x2 = MathF.Cos(p * 0.45f + 1f) * 0.10f, y2 = MathF.Sin(p * 0.6f) * 0.07f;
-            Anim.Blob(bg, new RectangleF(w * (0.08f + x1), h * (0.02f + y1), w * 0.84f, h * 0.78f), Color.FromArgb(118, 60, 230), 0.42f);
-            Anim.Blob(bg, new RectangleF(w * (0.30f + x2), h * (0.18f + y2), w * 0.40f, h * 0.40f), Color.FromArgb(214, 110, 255), 0.24f);
-            Anim.Blob(bg, new RectangleF(w * (0.55f - x1), h * (0.45f - y2), w * 0.50f, h * 0.55f), Color.FromArgb(56, 92, 255), 0.14f);
+            _glow?.Dispose();
+            int w = Math.Max(16, Width / 6), h = Math.Max(16, Height / 6);
+            var small = new Bitmap(w, h);
+            using (var bg = Graphics.FromImage(small))
+            {
+                bg.Clear(BackColor);
+                bg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                Anim.Blob(bg, new RectangleF(w * 0.08f, h * 0.02f, w * 0.84f, h * 0.78f), Color.FromArgb(118, 60, 230), 0.42f);
+                Anim.Blob(bg, new RectangleF(w * 0.30f, h * 0.18f, w * 0.40f, h * 0.40f), Color.FromArgb(214, 110, 255), 0.24f);
+                Anim.Blob(bg, new RectangleF(w * 0.55f, h * 0.45f, w * 0.50f, h * 0.55f), Color.FromArgb(56, 92, 255), 0.14f);
+            }
+            // stretched to full size once, then only copied
+            _glow = new Bitmap(Math.Max(1, Width), Math.Max(1, Height)) { Tag = Size };
+            using (var big = Graphics.FromImage(_glow))
+            {
+                big.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                big.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                big.DrawImage(small, new Rectangle(0, 0, Width, Height));
+            }
+            small.Dispose();
         }
-        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-        g.DrawImage(_glow, new Rectangle(0, 0, Width, Height));
+        g.DrawImageUnscaledAndClipped(_glow, new Rectangle(0, 0, Width, Height));
     }
 }

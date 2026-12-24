@@ -688,7 +688,8 @@ internal sealed class DotText : Control
 
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
 
-    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, Text ?? "", _dot, 2, 2, DotColor);
+    // centred when the control is wider than the text (a countdown keeps one width while the digits change)
+    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, Text ?? "", _dot, Math.Max(2, (Width - Measure(Text ?? "", _dot).Width) / 2f), 2, DotColor);
 
     // Draws text as dots at (x, y), the top left corner; Measure gives the size it takes.
     public static void Draw(Graphics g, string text, float dot, float x, float y, Color color)
@@ -719,6 +720,17 @@ internal sealed class DotText : Control
     }
     // "1 h 35 min" as dots: "1h35m"; under an hour "25m".
     public static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60}h{minutes % 60:00}m" : $"{minutes}m";
+}
+
+// The dotted shield on whatever is behind it.
+internal sealed class LogoBox : Control
+{
+    public LogoBox()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+    }
+    protected override void OnPaint(PaintEventArgs e) => Logo.Draw(e.Graphics, new RectangleF(0, 0, Width, Height));
 }
 
 // A card you click: a glass row with a title, one line of help and a round arrow button; it lights up on hover.

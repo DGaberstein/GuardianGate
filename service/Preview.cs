@@ -186,6 +186,14 @@ public static class Preview
             Try("block-ask", () => Block("OutOfTime", "7b-child-time-is-up-ask", "_askButton"));
             Try("block-parent", () => Block("OutOfTime", "7c-child-time-is-up-parent", "_parentButton"));
             Try("bedtime", () => Block("Bedtime", "7d-child-bedtime", null));
+            Try("other-screen", () =>
+            {
+                using var f = new LockForm { FormBorderStyle = FormBorderStyle.None, Size = new Size(576, 1024), BackColor = Look.Deep, StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000), ShowInTaskbar = false };
+                var (title, info) = BlockScreen.OtherScreen(f, 1f, 576);
+                title.Text = Txt.S("Your time is up for today", "Deine Zeit für heute ist um");
+                info.Text = Txt.S("Well done, Kai. Save your things, see you tomorrow.", "Gut gemacht, Kai. Speichere deine Sachen, bis morgen.");
+                Shot(f, "7e-child-other-screen");
+            });
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
