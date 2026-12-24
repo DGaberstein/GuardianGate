@@ -45,7 +45,7 @@ internal sealed class SettingsForm : ParentWindow
         void SetFolded(bool on)
         {
             folded = on;
-            var from = nav.Width; var to = on ? NavFolded : NavOpen;
+            var to = on ? NavFolded : NavOpen;
             fold.Glyph = on ? Icons.Menu : Icons.Fold;
             fold.AccessibleName = on ? Txt.S("Open the menu", "Menü öffnen") : Txt.S("Fold the menu", "Menü einklappen");
             tips.SetToolTip(fold, fold.AccessibleName);
@@ -55,11 +55,13 @@ internal sealed class SettingsForm : ParentWindow
                 tips.SetToolTip(b, on ? (string)b.Tag! : null);
             }
             // in one step (sliding the width made the whole page lay out again every frame, and left stripes)
-            SuspendLayout();
-            nav.Width = to;
-            foreach (var b in _nav) b.Width = to - 24;
-            ResumeLayout(true);
-            Invalidate(true);
+            Frozen(this, () =>
+            {
+                SuspendLayout();
+                nav.Width = Anim.S(to);
+                foreach (var b in _nav) b.Width = Anim.S(to - 24);
+                ResumeLayout(true);
+            });
         }
         fold.Click += (_, _) => SetFolded(!folded);
         tips.SetToolTip(fold, fold.AccessibleName);        Controls.Add(nav);

@@ -217,6 +217,13 @@ public class CommandHandler
         {
             return Error("invalid value");
         }
+        catch (Exception ex)
+        {
+            // Anything else (a file that cannot be written, ...): the phone hears what went wrong instead of
+            // waiting in vain, and a problem report is written.
+            CrashLog.Write(ex, "phone command " + type);
+            return Error("PC: " + ex.GetType().Name + ": " + ex.Message);
+        }
         return Error("unknown type");
     }
 

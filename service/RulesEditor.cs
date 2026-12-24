@@ -173,6 +173,7 @@ internal static class Ui
         f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Surface; f.ForeColor = Fg; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
         f.ShowInTaskbar = false; f.Icon = Logo.Icon; f.KeyPreview = true;
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(f, true);
+        Anim.ScaleTree(f);
         cancel.DialogResult = DialogResult.Cancel;
         var col = Column(560);
         col.Controls.AddRange(new Control[] { Heading(title, 13f), body });
@@ -186,7 +187,7 @@ internal static class Ui
         Form? veil = null;
         f.Load += (_, _) =>
         {
-            var w = Math.Max(360, col.Controls.Cast<Control>().Where(c => c != buttons).Max(c => c.PreferredSize.Width));
+            var w = Math.Max(Anim.S(360), col.Controls.Cast<Control>().Where(c => c != buttons).Max(c => c.PreferredSize.Width));
             buttons.Width = w;
             cancel.Location = new Point(0, 0);
             main.Location = new Point(w - main.Width, 0);

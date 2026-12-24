@@ -53,6 +53,7 @@ internal static class InApp
             BackColor = Ui.Surface; ForeColor = Ui.Fg; Font = Ui.Body(); KeyPreview = true; Opacity = 0; DoubleBuffered = true;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; Padding = new Padding(0, 0, 28, 24); MinimumSize = new Size(420, 0);
             Text = "GuardianGate";
+            Anim.ScaleTree(this);
 
             var col = Ui.Column(400);
             col.Location = new Point(28, 26);

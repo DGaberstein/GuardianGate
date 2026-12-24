@@ -749,6 +749,7 @@ internal sealed class BlockScreen
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = screen.Bounds,
                 TopMost = true, ShowInTaskbar = false, BackColor = Look.Deep, ForeColor = Look.OnDeep, KeyPreview = true, Text = "GuardianGate",
             };
+            Anim.ScaleTree(form);
             form.FormClosing += (_, e) => { if (!_closing && !_preview) e.Cancel = true; }; // Alt+F4 does nothing (except in the preview)
             if (_preview) form.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
             _forms.Add(form);
@@ -888,6 +889,7 @@ internal sealed class StatusForm : Form
         Text = "GuardianGate"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Bg; ForeColor = Ui.Fg; TopMost = true;
         Font = Look.Font(10f); ShowInTaskbar = true; DoubleBuffered = true; Icon = Logo.Icon;
+        Anim.ScaleTree(this); // sizes follow Windows display scaling
 
         _ask = new AskArea(service, changed, Inner);
         _parent = new ParentPanel(service, changed, Inner) { Visible = false };
@@ -1114,7 +1116,7 @@ internal sealed class WarningToast : Form
     {
         _dots = dots; _title = title; _body = body; _accent = accent; _urgent = urgent;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Ui.Bg; Size = new Size(420, 112); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
+        BackColor = Ui.Bg; Size = new Size(Anim.S(420), Anim.S(112)); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
         AccessibleName = $"{title}. {body}";
         _tick.Tick += (_, _) =>
         {
@@ -1157,6 +1159,10 @@ internal sealed class WarningToast : Form
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Ui.Bg);
+        // drawn at 100 % and scaled (text is drawn after, at the real size)
+        var z = Anim.Dpi;
+        g.ScaleTransform(z, z);
+        int Width = (int)(this.Width / z), Height = (int)(this.Height / z);
         // in the last minute it blinks: twice a second, number, ring and edge flash in the accent
         var blink = _urgent && GlowClock.Moving && Environment.TickCount64 / 500 % 2 == 0;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
@@ -1193,11 +1199,13 @@ internal sealed class WarningToast : Form
         var size = DotText.Measure(_dots, dot);
         if (size.Width > 50) { dot *= 50 / size.Width; size = DotText.Measure(_dots, dot); } // "+30" gets smaller dots
         DotText.Draw(g, _dots, dot, cx - size.Width / 2f, cy - size.Height / 2f, blink ? _accent : Ui.Fg);
+        if (_hover) Icons.Close(g, new RectangleF(Width - 34, 14, 16, 16), Ui.Muted); // close, on hover
+        g.ResetTransform();
+        Rectangle R(int x, int y, int w, int h) => new((int)(x * z), (int)(y * z), (int)(w * z), (int)(h * z));
         using var title = Ui.Mono(10.5f);
         using var body = Ui.Body(9.5f);
-        TextRenderer.DrawText(g, _title.ToUpper(CultureInfo.CurrentCulture), title, new Rectangle(128, 28, Width - 170, 24), blink ? _accent : Ui.Fg, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _body, body, new Rectangle(128, 54, Width - 150, 40), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-        if (_hover) Icons.Close(g, new RectangleF(Width - 34, 14, 16, 16), Ui.Muted); // close, on hover
+        TextRenderer.DrawText(g, _title.ToUpper(CultureInfo.CurrentCulture), title, R(128, 28, Width - 170, 24), blink ? _accent : Ui.Fg, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _body, body, R(128, 54, Width - 150, 40), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
     }
 }
 // The full-screen window. Double-buffered; not "composited", because that redraws the whole window at every

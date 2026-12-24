@@ -13,3 +13,6 @@ relay/public/
 app/dist-native/
 app/android/
 app/ios/
+
+# local photos and screenshots from test devices (never pushed)
+/images*/

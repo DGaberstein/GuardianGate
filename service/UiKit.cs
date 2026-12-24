@@ -139,6 +139,41 @@ internal static class Anim
         g.DrawPath(edge, path);
     }
 
+    // ---------- display scaling ----------
+    // Windows display scaling (125 %, 150 % ...). Fonts follow it by themselves; sizes, gaps and positions in
+    // this program are written for 100 %, so every control is scaled by this factor when it joins a window.
+    public static readonly float Dpi = ReadDpi();
+    private static float ReadDpi()
+    {
+        try { using var g = Graphics.FromHwnd(IntPtr.Zero); return Math.Max(1f, g.DpiX / 96f); } catch (Exception) { return 1f; }
+    }
+    public static int S(int v) => (int)Math.Round(v * Dpi);
+    public static float S(float v) => v * Dpi;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Scaled = new();
+
+    // Scales a window's controls now and every control added later (pages, rows, cards), each one once.
+    public static void ScaleTree(Control root)
+    {
+        if (Dpi <= 1.01f) return;
+        Mark(root);
+    }
+
+    private static void Mark(Control c)
+    {
+        if (Scaled.TryGetValue(c, out _)) return;
+        Scaled.Add(c, true);
+        c.ControlAdded += (_, e) => Join(e.Control!);
+        foreach (Control child in c.Controls) Mark(child);
+    }
+
+    private static void Join(Control c)
+    {
+        if (Scaled.TryGetValue(c, out _)) return; // already scaled (for example removed and added again)
+        c.Scale(new SizeF(Dpi, Dpi));
+        Mark(c);
+    }
+
     // Runs step(0..1) over the given time with an ease-out curve, on the UI thread.
     public static void Run(Control owner, int ms, Action<float> step, Action? done = null)
     {
@@ -146,10 +181,14 @@ internal static class Anim
         var start = Environment.TickCount64;
         timer.Tick += (_, _) =>
         {
-            if (owner.IsDisposed) { timer.Dispose(); return; }
+            if (owner.IsDisposed || owner.Disposing) { timer.Stop(); timer.Dispose(); return; }
             var t = Math.Min(1f, (Environment.TickCount64 - start) / (float)ms);
-            step(1 - (1 - t) * (1 - t) * (1 - t));
-            if (t >= 1) { timer.Stop(); timer.Dispose(); done?.Invoke(); }
+            try
+            {
+                step(1 - (1 - t) * (1 - t) * (1 - t));
+                if (t >= 1) { timer.Stop(); timer.Dispose(); done?.Invoke(); }
+            }
+            catch (ObjectDisposedException) { timer.Stop(); timer.Dispose(); } // the window closed meanwhile
         };
         timer.Start();
     }
@@ -467,7 +506,7 @@ internal sealed class ChoiceBox : Control
             menu.Items.Add(item);
         }
         menu.Opened += (_, _) => { if (_index >= 0 && _index < menu.Items.Count) menu.Items[_index].Select(); };
-        menu.Closed += (_, _) => { _open = false; Invalidate(); menu.Dispose(); };
+        menu.Closed += (_, _) => { _open = false; if (!IsDisposed) Invalidate(); BeginInvoke(menu.Dispose); };
         _open = true; Invalidate();
         menu.Show(this, new Point(0, Height + 4));
     }
@@ -746,7 +785,7 @@ internal sealed class DotText : Control
     };
 
     private float _dot = 6f;
-    public float Dot { get => _dot; set { _dot = value; Fit(); } }
+    public float Dot { get => _dot; set { _dot = value * Anim.Dpi; Fit(); } }
     public Color DotColor { get; set; } = Ui.Fg;
 
     public DotText()
@@ -897,7 +936,7 @@ internal sealed class Toast : Control
             {
                 wait.Stop(); wait.Dispose();
                 if (version != _version || IsDisposed) return;
-                Anim.Run(this, 260, t => { _alpha = 1 - t; Invalidate(); }, () => { if (version == _version) Visible = false; });
+                Anim.Run(this, 260, t => { _alpha = 1 - t; Invalidate(); }, () => { if (version == _version && !IsDisposed) Visible = false; });
             };
             wait.Start();
         });
@@ -958,7 +997,7 @@ internal static class Icons
 internal sealed class DotLabel : Label
 {
     private float _dot = 3f;
-    public float Dot { get => _dot; set { _dot = value; Rewrap(); } }
+    public float Dot { get => _dot; set { _dot = value * Anim.Dpi; Rewrap(); } }
 
     public DotLabel()
     {

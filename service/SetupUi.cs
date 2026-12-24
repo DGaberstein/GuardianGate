@@ -51,8 +51,10 @@ internal abstract class ParentWindow : Form
         // and round buttons to minimise, maximise and close. Drag it to move; double-click to maximise.
         Text = title; Font = Ui.Body(); BackColor = Ui.Bg; StartPosition = FormStartPosition.CenterScreen;
         ForeColor = Ui.Fg; Icon = Logo.Icon; FormBorderStyle = FormBorderStyle.None; Padding = new Padding(Edge);
+        Anim.ScaleTree(this); // sizes follow Windows display scaling (125 %, 150 % ...)
         Anim.DarkScrollBars(Page);
         Page.Paint += PaintPageGlow;
+        Page.Resize += (_, _) => Centre();
         // While the page scrolls it is drawn in one go (off screen), so text and cards arrive together instead of
         // one by one. Only while scrolling: kept on, a blinking text cursor would redraw the whole page.
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(Page, true);
@@ -62,13 +64,13 @@ internal abstract class ParentWindow : Form
         Page.ControlAdded += (_, e) => HookWheel(e.Control!);        _pointer.Tick += (_, _) => FollowPointer();
         Activated += (_, _) => _pointer.Start();
         Deactivate += (_, _) => { _pointer.Stop(); MoveSpot(null); };
-        FormClosed += (_, _) => _pointer.Dispose();
-        ClientSize = new Size(920, 720); MinimumSize = new Size(800, 560);
+        FormClosed += (_, _) => { _pointer.Dispose(); _scrollEnd.Dispose(); };
+        ClientSize = new Size(Anim.S(920), Anim.S(720)); MinimumSize = new Size(Anim.S(800), Anim.S(560));
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
         {
             using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
-            Logo.Draw(e.Graphics, new RectangleF(_logoX, 13, 38, 38)); // the dotted shield
+            Logo.Draw(e.Graphics, new RectangleF(Anim.S(_logoX), Anim.S(13f), Anim.S(38f), Anim.S(38f))); // the dotted shield
         };
         var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(13.5f), ForeColor = Ui.Fg, Location = new Point(64, 11), BackColor = Color.Transparent };
         Header.Location = new Point(65, 36); Header.BackColor = Color.Transparent;
@@ -93,18 +95,19 @@ internal abstract class ParentWindow : Form
             if (ReturnTo == null) return;
             var back = Chrome("back", Txt.S("Back", "Zurück"));
             back.Glyph = Icons.Back;
-            back.Location = new Point(16, 15);
+            back.Location = new Point(Anim.S(16), (top.Height - back.Height) / 2);
             back.Click += (_, _) => Close();
             top.Controls.Add(back);
-            _logoX = 60; name.Left = 108; Header.Left = 109;
+            _logoX = 60; name.Left = Anim.S(108); Header.Left = Anim.S(109);
             top.Invalidate();
         };
         void Place()
         {
-            close.Location = new Point(top.Width - 34 - 16, 15);
-            max.Location = new Point(close.Left - 34 - 8, 15);
-            min.Location = new Point(max.Left - 34 - 8, 15);
-            tag.Location = new Point(min.Left - tag.Width - 16, 24);
+            int gap = Anim.S(8), y = (top.Height - close.Height) / 2;
+            close.Location = new Point(top.Width - close.Width - Anim.S(16), y);
+            max.Location = new Point(close.Left - max.Width - gap, y);
+            min.Location = new Point(max.Left - min.Width - gap, y);
+            tag.Location = new Point(min.Left - tag.Width - Anim.S(16), (top.Height - tag.Height) / 2);
         }
         top.Layout += (_, _) => Place();
         foreach (Control c in new Control[] { top, name, Header, tag })
@@ -241,22 +244,47 @@ internal abstract class ParentWindow : Form
         g.FillEllipse(dot, Grid / 2f - 0.9f, Grid / 2f - 0.9f, 1.8f, 1.8f);
         return tile;
     }
-    protected void ShowPage(params Control[] content)
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, int w, int l);
+
+    // Stops drawing while a page is rebuilt, then shows the finished page at once (no half-drawn cards).
+    protected void Frozen(Control c, Action build)
     {
-        Page.SuspendLayout();
-        Page.Controls.Clear();
-        var column = Ui.Column(760);
-        column.Controls.AddRange(content);
-        // A scrolling panel ignores Padding for its contents. The page slides up a little as it appears.
-        var top = Page.Padding.Top;
-        column.Location = new Point(Page.Padding.Left, top);
-        column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
-        Page.Controls.Add(column);
-        Page.ResumeLayout();
-        Page.AutoScrollPosition = new Point(0, 0);
-        column.Top = top; // shown at once: sliding a page full of glass controls made switching pages feel slow
+        if (!c.IsHandleCreated) { build(); return; }
+        SendMessage(c.Handle, 0x000B /* WM_SETREDRAW */, 0, 0);
+        try { build(); }
+        finally
+        {
+            SendMessage(c.Handle, 0x000B, 1, 0);
+            c.Invalidate(true);
+            c.Update();
+        }
     }
 
+    protected void ShowPage(params Control[] content)
+    {
+        Frozen(Page, () =>
+        {
+            Page.SuspendLayout();
+            foreach (var old in Page.Controls.Cast<Control>().ToList()) old.Dispose();
+            Page.Controls.Clear();
+            var column = Ui.Column(760);
+            column.Controls.AddRange(content);
+            column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
+            Page.Controls.Add(column); // scaled on joining
+            Page.ResumeLayout();
+            Page.AutoScrollPosition = new Point(0, 0);
+            Centre();
+        });
+    }
+
+    // On a wide (or maximised) window the page sits in the middle instead of in a strip on the left.
+    private void Centre()
+    {
+        if (Page.Controls.Count == 0) return;
+        var column = Page.Controls[0];
+        var left = Math.Max(Page.Padding.Left, (Page.ClientSize.Width - column.Width) / 2);
+        column.Location = new Point(left, Page.Padding.Top + Page.AutoScrollPosition.Y);
+    }
     protected void Buttons(params Button[] buttons)
     {
         // The first button is the main one, on the right (Continue, Save); the others (Cancel, Back, Close)
