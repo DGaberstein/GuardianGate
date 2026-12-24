@@ -8,6 +8,8 @@ namespace GuardianGate.Service;
 internal static class Ui
 {
     public static readonly Color Paper = Color.FromArgb(248, 245, 238);
+    public static readonly Color Paper2 = Color.FromArgb(239, 234, 223);
+    public static readonly Color Deep = Color.FromArgb(22, 70, 52);
     public static readonly Color Card = Color.FromArgb(255, 253, 249);
     public static readonly Color Line = Color.FromArgb(220, 214, 200);
     public static readonly Color Ink = Color.FromArgb(30, 43, 37);
@@ -33,13 +35,13 @@ internal static class Ui
 
     public static Button Button(string text, bool primary = false)
     {
+        // The design's .btn: flat, 14px corners, bold; forest green, or light beige (.btn.alt) for the others.
         var b = new RoundButton
         {
-            Text = text, AutoSize = true, Font = Body(10f, primary ? FontStyle.Bold : FontStyle.Regular), Filled = primary,
-            Padding = new Padding(14, 6, 14, 6), Margin = new Padding(0, 0, 8, 0), MinimumSize = new Size(0, 36),
-            BackColor = primary ? Forest : Card, ForeColor = primary ? Color.White : Ink, UseVisualStyleBackColor = false,
+            Text = text, AutoSize = true, Font = Body(10.5f, FontStyle.Bold), Filled = true, Radius = 14,
+            Padding = new Padding(18, 8, 18, 8), Margin = new Padding(0, 0, 10, 0), MinimumSize = new Size(0, 42),
+            BackColor = primary ? Forest : Paper2, ForeColor = primary ? Paper : Ink, UseVisualStyleBackColor = false,
         };
-        b.FlatAppearance.BorderColor = primary ? Forest : Line;
         return b;
     }
 
@@ -57,9 +59,9 @@ internal static class Ui
     // A light panel with a thin border. A plain panel ignores Padding for its contents, so the content is placed by hand.
     public static Panel Boxed(Control content)
     {
-        var card = new CardPanel { AutoSize = true, Padding = new Padding(20, 18, 20, 18), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(CardWidth, 0) };
+        var card = new CardPanel { AutoSize = true, Padding = new Padding(0, 18, 0, 18), Margin = new Padding(0, 6, 0, 6), MinimumSize = new Size(CardWidth, 0) };
         content.Location = new Point(card.Padding.Left, card.Padding.Top);
-        if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth - 36, 0);
+        if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth, 0);
         card.Controls.Add(content);
         return card;
     }

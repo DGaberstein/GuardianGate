@@ -171,6 +171,7 @@ public static class Preview
         "status" => ChildStatus("Allowed"),
         "parent-login" => new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = "preview", ["parent"] = Txt.S("Parent", "Eltern") },
         "parent-action" => new JsonObject { ["type"] = "action", ["ok"] = true },
+        "ask" or "ask-withdraw" or "ask-dismiss" => new JsonObject { ["type"] = "ok" },
         _ => null,
     };
 }

@@ -93,7 +93,7 @@ internal sealed class RoundButton : Button
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Anim.Behind(this));
         var rest = BackColor;
-        var hoverColor = Filled ? Anim.Darker(rest, 0.14f) : Anim.Blend(rest, Ui.Moss, 0.55f);
+        var hoverColor = Filled ? Anim.Darker(rest, 0.08f) : Anim.Blend(rest, Ui.Moss, 0.55f);
         var fill = Anim.Blend(rest, hoverColor, _hover);
         if (_pressed) fill = Anim.Darker(fill, 0.12f);
         if (!Enabled) fill = Anim.Blend(rest, Anim.Behind(this), 0.55f);
@@ -337,24 +337,20 @@ internal sealed class Field : Panel
     }
 }
 
-// A card with rounded corners and a thin border; its contents sit on the card colour.
+// A section as in the design: no box, just a firm line on top (like the time block in the app).
 internal sealed class CardPanel : Panel
 {
     public CardPanel()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = Ui.Card;
+        BackColor = Ui.Paper;
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 16);
-        using (var b = new SolidBrush(BackColor)) g.FillPath(b, path);
-        using var p = new Pen(Ui.Line);
-        g.DrawPath(p, path);
+        e.Graphics.Clear(BackColor);
+        using var top = new Pen(Ui.Ink, 2f);
+        e.Graphics.DrawLine(top, 0, 1, Width, 1);
     }
 }
 
@@ -369,7 +365,7 @@ internal sealed class ClickCard : Control
     {
         _title = title; _hint = hint;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
-        Size = new Size(330, 92); Cursor = Cursors.Hand; Margin = new Padding(0, 0, 14, 14); TabStop = true;
+        Size = new Size(680, 66); Cursor = Cursors.Hand; Margin = Padding.Empty; TabStop = true;
         AccessibleName = title; AccessibleDescription = hint; AccessibleRole = AccessibleRole.PushButton;
         Click += (_, _) => open();
         KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Space) open(); };
@@ -387,38 +383,22 @@ internal sealed class ClickCard : Control
 
     protected override void Dispose(bool disposing) { if (disposing) _timer.Dispose(); base.Dispose(disposing); }
 
+    // A row of the design's list: bold title, soft line under it, a hairline below, "Open" on the right.
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        var lift = 3 * _hover;
-        // shadow grows as the card lifts
-        using (var shadow = Anim.Rounded(new RectangleF(2, 4 + lift, Width - 5, Height - 7), 14))
-        using (var sb = new SolidBrush(Color.FromArgb((int)(18 + 26 * _hover), 30, 43, 37)))
-            g.FillPath(sb, shadow);
-        var r = new RectangleF(1, 1 + (3 - lift), Width - 4, Height - 8);
-        using (var path = Anim.Rounded(r, 14))
-        {
-            using var fill = new SolidBrush(Anim.Blend(Ui.Card, Color.White, _hover));
-            g.FillPath(fill, path);
-            var ring = Focused && ShowFocusCues;
-            using var pen = new Pen(ring ? Ui.Tang : Anim.Blend(Ui.Line, Ui.Forest, _hover), ring ? 2f : 1f);
-            g.DrawPath(pen, path);
-        }
+        g.Clear(Anim.Blend(Anim.Behind(this), Ui.Paper2, _hover));
+        using (var line = new Pen(Ui.Line)) g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+        var ring = Focused && ShowFocusCues;
+        if (ring) using (var pen = new Pen(Ui.Tang, 2f)) g.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
         using var titleFont = Ui.Body(11f, FontStyle.Bold);
         using var hintFont = Ui.Body(9.5f);
-        var y = (int)r.Y;
-        TextRenderer.DrawText(g, _title, titleFont, new Rectangle(18, y + 14, Width - 70, 24), Ui.Ink, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _hint, hintFont, new Rectangle(18, y + 40, Width - 64, 40), Ui.Soft, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-        // arrow that slides a little on hover
-        var ax = Width - 38 + 5 * _hover;
-        using var arrow = new Pen(Anim.Blend(Ui.Soft, Ui.Forest, _hover), 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        var cy = y + r.Height / 2;
-        g.DrawLines(arrow, new[] { new PointF(ax, cy - 7), new PointF(ax + 7, cy), new PointF(ax, cy + 7) });
+        using var open = Ui.Body(10f, FontStyle.Bold);
+        TextRenderer.DrawText(g, _title, titleFont, new Rectangle(4, 12, Width - 110, 24), Ui.Ink, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _hint, hintFont, new Rectangle(4, 36, Width - 110, 22), Ui.Soft, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, Txt.S("Open", "Öffnen"), open, new Rectangle(Width - 100, 0, 96, Height), Ui.Forest, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 }
-
 // The short message at the bottom after an action ("Saved"), like the phone app's: slides up, fades out.
 internal sealed class Toast : Control
 {

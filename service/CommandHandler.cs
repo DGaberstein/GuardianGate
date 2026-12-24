@@ -61,6 +61,7 @@ public class CommandHandler
                 ["status"] = verdict.ToString(),
                 ["web"] = JsonSerializer.SerializeToNode(l.Web ?? new WebFilterSettings(On: false), CamelCase),
                 ["today"] = TodayJson(l, day),
+                ["ask"] = AskBox.Json(l.Sid),
                 ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
                 ["week"] = WeekJson(l),
                 ["exceptions"] = new JsonArray(ScheduleText.Tidy(l.Exceptions ?? new(), day).Select(e => (JsonNode)new JsonObject
@@ -135,6 +136,22 @@ public class CommandHandler
             switch (type)
             {
                 case "get-state": return Reply(State());
+
+                case "answer-ask":
+                {
+                    var id = msg["childId"]?.GetValue<string>();
+                    var link = _store.Load().Links.FirstOrDefault(l => l.ChildId == id);
+                    if (link == null) return Error("unknown child");
+                    var give = Math.Clamp(msg["minutes"]?.GetValue<int>() ?? 0, 0, 120);
+                    if (!AskBox.Answer(link.Sid, give)) return Error("no request waiting");
+                    if (give > 0)
+                    {
+                        var today = DateOnly.FromDateTime(_now());
+                        _store.Update(s => s with { Links = s.Links.Select(l => l.ChildId != id ? l
+                            : l with { ExtraMinutes = (l.ExtraDate == today ? l.ExtraMinutes : 0) + give, ExtraDate = today }).ToList() });
+                    }
+                    return Reply(State());
+                }
 
                 case "set-dns":
                 {

@@ -113,6 +113,9 @@ public class ChildRequests
                 "status" => Status(callerSid, sessionId, msg),
                 "parent-login" => Login(callerSid, sessionId, msg),
                 "parent-action" => Action(callerSid, sessionId, msg),
+                "ask" => AskForTime(callerSid, msg),
+                "ask-withdraw" => Done(() => AskBox.Withdraw(callerSid)),
+                "ask-dismiss" => Done(() => AskBox.Dismiss(callerSid)),
                 _ => Error("unknown type"),
             };
         }
@@ -123,6 +126,18 @@ public class ChildRequests
     }
 
     private static JsonObject Error(string e) => new() { ["type"] = "error", ["error"] = e };
+    private static JsonObject Done(Action a) { a(); return new JsonObject { ["type"] = "ok" }; }
+
+    private JsonObject AskForTime(string sid, JsonObject msg)
+    {
+        if (LinkOf(sid) == null) return Error("not linked");
+        var minutes = msg["minutes"]?.GetValue<int>() ?? 30;
+        var reason = msg["reason"]?.GetValue<string>() ?? "other";
+        var why = AskBox.Send(sid, minutes, reason, msg["note"]?.GetValue<string>(), _now());
+        if (why != null) return Error(why);
+        _alert(sid, AlertKinds.Ask, $"{minutes}|{reason}|{msg["note"]?.GetValue<string>() ?? ""}");
+        return new JsonObject { ["type"] = "ok" };
+    }
 
     private ChildLink? LinkOf(string sid) => _store.Load().Links.FirstOrDefault(l => l.Sid == sid);
 
@@ -149,6 +164,10 @@ public class ChildRequests
             ["freeAt"] = night is DateOnly n ? RuleEngine.RuleFor(link, n).End.ToString("HH:mm") : null,
             ["secondsUntilSignOut"] = verdict == Verdict.Allowed ? null : _sessions.SecondsUntilSignOut(sessionId, now),
             ["parents"] = new JsonArray(_accounts().Where(a => a.IsAdministrator).Select(a => (JsonNode)a.Name).ToArray()),
+            ["ask"] = AskBox.Json(sid),
+            ["asksLeft"] = AskBox.Left(sid, day),
+            ["web"] = link.Web is { On: true },
+            ["dailyMinutes"] = rule.LimitMinutes,
         };
     }
 

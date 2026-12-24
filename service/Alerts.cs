@@ -14,7 +14,9 @@ public static class AlertKinds
     public const string WrongPassword = "wrong-password"; // 5 wrong parent passwords on the child's screen
     public const string ParentUsed = "parent-used";  // a parent password was used on the child's screen
 
-    public static readonly string[] All = { TimeUp, Bedtime, GotAround, WrongPassword, ParentUsed };
+    public const string Ask = "ask";                 // the child asked for more time (detail: "minutes|reason|note")
+
+    public static readonly string[] All = { Ask, TimeUp, Bedtime, GotAround, WrongPassword, ParentUsed };
 }
 
 public record Alert(string Kind, string ChildSid, string? Detail, DateTime AtUtc);
