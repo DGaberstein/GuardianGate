@@ -8,7 +8,7 @@ import { useTheme } from "./theme.js";
 const TABS = ["today", "rules", "web", "report", "family"];
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const MINUTES = [...Array.from({ length: 49 }, (_, i) => i * 15), 1440];
-const COLORS = ["var(--tang)", "var(--forest)", "oklch(58% .13 250)", "var(--berry)"];
+const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
 
 function Switch({ label, on, onChange, disabled }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
@@ -537,9 +537,7 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
       )}
       <Notifications t={t} lang={lang} pairing={pairing} send={send} />
       <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
-      <p className="sub" style={{ marginBottom: 0 }}>{t("theme")}</p>
-      <Choice value={themePref} onChange={setThemePref} options={[["auto", t("themeAuto")], ["light", t("themeLight")], ["dark", t("themeDark")]]} />
-      <p className="sub" style={{ margin: "10px 0 0" }}>{t("language")}</p>
+      <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
       <button className="btn alt danger" style={{ width: "100%", marginTop: 22 }} onClick={() => { if (confirm(t("unpair_sure"))) onUnpair(); }}>{t("unpair")}</button>
     </div>

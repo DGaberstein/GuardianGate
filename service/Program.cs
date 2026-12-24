@@ -11,6 +11,19 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 //   no arguments        setup, or settings when already installed; as a Windows service: the service itself
 //   --run               the service in a console window, for testing
 
+// Every part writes a problem report when it crashes; the screens a parent uses also show it, with Copy and a
+// link to GitHub issues. The child's window and the service only write it (the parent finds it under Protection).
+CrashLog.Install(
+    args.Length > 0 && Cli.Commands.Contains(args[0]) ? "command line"
+    : args.Contains(RulesWorker.ChildWindowArgument) ? "child window"
+    : args.Contains("--preview") || args.Contains("--preview-shots") ? "preview"
+    : args.Contains("--uninstall") ? "uninstall"
+    : args.Contains("--cleanup") ? "cleanup"
+    : args.Contains("--settings") ? "settings"
+    : !args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService() ? "setup"
+    : "service",
+    showDialog: !args.Contains(RulesWorker.ChildWindowArgument));
+
 if (args.Length > 0 && Cli.Commands.Contains(args[0]))
 {
     // The program has no console of its own (so the screens open without a black window);

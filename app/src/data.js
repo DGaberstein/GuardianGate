@@ -29,7 +29,7 @@ export const INITIAL_CHILDREN = [
   {
     id: "mia",
     name: "Mia",
-    color: "var(--tang)",
+    color: "var(--glow-violet)",
     limit: 270,
     links: [
       { pc: "laptop", account: "Mia", used: 100 },
@@ -38,7 +38,7 @@ export const INITIAL_CHILDREN = [
   },
 ];
 
-export const COLORS = ["var(--tang)", "var(--forest)", "oklch(58% .13 250)", "var(--berry)"];
+export const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
 
 // Example data for the preview only. The real report will come from the PC's usage log.
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);

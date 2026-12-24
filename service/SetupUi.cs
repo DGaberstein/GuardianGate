@@ -37,10 +37,10 @@ public static class ParentApp
 // A window with a header, a scrolling page and buttons at the bottom.
 internal abstract class ParentWindow : Form
 {
-    protected readonly Panel Page = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Paper, Padding = new Padding(32, 24, 32, 24) };
+    protected readonly Panel Page = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Bg, Padding = new Padding(32, 24, 32, 24) };
     protected readonly FlowLayoutPanel Footer = new()
-    { Dock = DockStyle.Bottom, Height = 64, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 13, 24, 0), BackColor = Ui.Card };
-    protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Soft, Location = new Point(62, 38) };
+    { Dock = DockStyle.Bottom, Height = 64, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(24, 13, 24, 0), BackColor = Ui.Surface };
+    protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Muted, Location = new Point(62, 38) };
     private readonly Toast _toast = new();
 
     // The short message after an action, like in the phone app.
@@ -48,21 +48,24 @@ internal abstract class ParentWindow : Form
 
     protected ParentWindow(string title)
     {
-        Text = title; Font = Ui.Body(); BackColor = Ui.Paper; StartPosition = FormStartPosition.CenterScreen;
+        Text = title; Font = Ui.Body(); BackColor = Ui.Bg; StartPosition = FormStartPosition.CenterScreen;
+        ForeColor = Ui.Fg;
+        Anim.DarkTitleBar(this);
+        Anim.DarkScrollBars(Page);
         ClientSize = new Size(860, 700); MinimumSize = new Size(760, 560);
-        var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Card };
+        var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Surface };
         top.Paint += (_, e) =>
         {
-            using var line = new Pen(Ui.Line); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
+            using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var shield = new SolidBrush(Ui.Forest);
-            e.Graphics.FillPolygon(shield, new[] { new Point(32, 14), new Point(48, 19), new Point(48, 31), new Point(32, 50), new Point(16, 31), new Point(16, 19) });
-            using var check = new Pen(Color.White, 3f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            e.Graphics.DrawLines(check, new[] { new Point(25, 31), new Point(30, 36), new Point(40, 25) });
+            // the app icon: a small glowing violet tile with a white check
+            Anim.Glow(e.Graphics, new RectangleF(14, 12, 38, 38), 12, GlowTone.Violet, 1.2f);
+            using var check = new Pen(Ui.Fg, 3f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            e.Graphics.DrawLines(check, new[] { new Point(25, 31), new Point(30, 36), new Point(41, 25) });
         };
-        top.Controls.Add(new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(14f), ForeColor = Ui.Ink, Location = new Point(60, 10) });
+        top.Controls.Add(new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(14f), ForeColor = Ui.Fg, Location = new Point(60, 10) });
         top.Controls.Add(Header);
-        Footer.Paint += (_, e) => { using var line = new Pen(Ui.Line); e.Graphics.DrawLine(line, 0, 0, Footer.Width, 0); };
+        Footer.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, 0, Footer.Width, 0); };
         Controls.Add(Page);
         Controls.Add(Footer);
         Controls.Add(top);
@@ -171,7 +174,7 @@ internal sealed class SetupWizard : ParentWindow
                                         $"Dein Konto \"{me}\" hat kein Passwort. Dann könnte ein Kind die Windows-Admin-Abfrage einfach mit Ja bestätigen. Bitte lege jetzt eins fest:"), warning: true));
             var p1 = new Field(260); p1.Box.UseSystemPasswordChar = true;
             var p2 = new Field(260); p2.Box.UseSystemPasswordChar = true;
-            var msg = Ui.Text("", 9.5f, Ui.Berry);
+            var msg = Ui.Text("", 9.5f, Ui.Danger);
             var set = Ui.Button(Txt.S("Set password", "Passwort festlegen"), primary: true);
             set.Click += (_, _) =>
             {
@@ -180,7 +183,7 @@ internal sealed class SetupWizard : ParentWindow
                 try { SetupActions.SetPassword(SetupActions.CurrentUserSid, p1.Box.Text); }
                 catch (Exception ex) { msg.Text = Err(ex); return; }
                 p1.Box.Text = p2.Box.Text = "";
-                msg.ForeColor = Ui.Forest; msg.Text = Txt.S("Done. Remember this password: you need it to unlock your child's PC.", "Erledigt. Merke dir das Passwort: Du brauchst es, um den PC deines Kindes zu entsperren.");
+                msg.ForeColor = Ui.Accent; msg.Text = Txt.S("Done. Remember this password: you need it to unlock your child's PC.", "Erledigt. Merke dir das Passwort: Du brauchst es, um den PC deines Kindes zu entsperren.");
                 next.Enabled = true; set.Enabled = false;
             };
             var form = Ui.Column(640);
@@ -208,7 +211,7 @@ internal sealed class SetupWizard : ParentWindow
             list.Controls.Clear();
             if (_choices.Count == 0)
                 list.Controls.Add(Ui.Text(Txt.S("There is no other account on this PC yet. Create one for your child below.",
-                                                "Auf diesem PC gibt es noch kein anderes Konto. Lege unten eins für dein Kind an."), 10.5f, Ui.Ink));
+                                                "Auf diesem PC gibt es noch kein anderes Konto. Lege unten eins für dein Kind an."), 10.5f, Ui.Fg));
             var rows = new List<Control>();
             foreach (var c in _choices)
             {
@@ -222,7 +225,7 @@ internal sealed class SetupWizard : ParentWindow
                 {
                     var std = new Toggle
                     {
-                        Checked = c.MakeStandard, Margin = new Padding(0, 10, 0, 10), ForeColor = Ui.Ink, TextWidth = 520,
+                        Checked = c.MakeStandard, Margin = new Padding(0, 10, 0, 10), ForeColor = Ui.Fg, TextWidth = 520,
                         Text = Txt.S($"Make {c.Account.Name} a standard account (recommended)", $"{c.Account.Name} in ein Standard-Konto umwandeln (empfohlen)"),
                     };
                     std.CheckedChanged += (_, _) => c.MakeStandard = std.Checked;
@@ -241,7 +244,7 @@ internal sealed class SetupWizard : ParentWindow
             _choices.Add(new Choice { Account = dlg.NewAccount, Selected = true, MakeStandard = false });
             Fill();
         };
-        var error = Ui.Text("", 10f, Ui.Berry);
+        var error = Ui.Text("", 10f, Ui.Danger);
         ShowPage(Ui.Heading(Txt.S("Who uses this PC?", "Wer nutzt diesen PC?"), 20f),
              Ui.Text(Txt.S("Tick the accounts of your children. Your own account is not listed: it is never limited.",
                            "Hake die Konten deiner Kinder an. Dein eigenes Konto steht nicht in der Liste: Es wird nie eingeschränkt."), 10.5f),
@@ -314,7 +317,7 @@ internal sealed class SetupWizard : ParentWindow
         var bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Width = 600, Height = 8, Margin = new Padding(0, 6, 0, 14) };
         ShowPage(Ui.Heading(Txt.S("Setting up protection…", "Schutz wird eingerichtet…"), 20f), bar, log);
         Buttons();
-        var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Ink)));
+        var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Fg)));
         var picked = _choices.Where(c => c.Selected).ToList();
         try
         {
@@ -374,9 +377,9 @@ internal sealed class SetupWizard : ParentWindow
         ShowPage(Ui.Heading(checks.All(c => c.Ok) ? Txt.S("This PC is protected", "Dieser PC ist geschützt") : Txt.S("Almost done", "Fast fertig"), 22f),
              Ui.List(checks.Select(c => Ui.CheckRow(c.Ok, c.Text))),
              Ui.Text(Txt.S("Children who are signed in right now should sign out and in once, so every rule applies.",
-                           "Kinder, die gerade angemeldet sind, sollten sich einmal ab- und wieder anmelden, damit alle Regeln gelten."), 10.5f, Ui.Ink),
+                           "Kinder, die gerade angemeldet sind, sollten sich einmal ab- und wieder anmelden, damit alle Regeln gelten."), 10.5f, Ui.Fg),
              Ui.Text(Txt.S("To change rules later: Start menu, GuardianGate. Windows asks for your password.",
-                           "Regeln später ändern: Startmenü, GuardianGate. Windows fragt nach deinem Passwort."), 10.5f, Ui.Ink));
+                           "Regeln später ändern: Startmenü, GuardianGate. Windows fragt nach deinem Passwort."), 10.5f, Ui.Fg));
         var finish = Ui.Button(Txt.S("Finish", "Fertig"), primary: true);
         finish.Click += (_, _) => Close();
         var settings = Ui.Button(Txt.S("Open settings", "Einstellungen öffnen"));
@@ -434,7 +437,7 @@ internal sealed class NewAccountDialog : Form
     private readonly Field _name = new(300);
     private readonly Field _p1 = new(300);
     private readonly Field _p2 = new(300);
-    private readonly Label _error = Ui.Text("", 9.5f, Ui.Berry, 360);
+    private readonly Label _error = Ui.Text("", 9.5f, Ui.Danger, 360);
     public WinAccount? NewAccount { get; private set; }
 
     public NewAccountDialog()
@@ -449,7 +452,7 @@ internal sealed class NewAccountDialog : Form
             try { NewAccount = SetupActions.CreateChildAccount(_name.Box.Text, _p1.Box.Text); DialogResult = DialogResult.OK; }
             catch (Exception ex) { _error.Text = ex.Message; }
         };
-        Label Caption(string text) { var l = Ui.Text(text, 9.5f, Ui.Soft); l.Font = Ui.Body(9.5f, FontStyle.Bold); l.Margin = new Padding(0, 6, 0, 4); return l; }
+        Label Caption(string text) { var l = Ui.Text(text, 9.5f, Ui.Muted); l.Font = Ui.Body(9.5f, FontStyle.Bold); l.Margin = new Padding(0, 6, 0, 4); return l; }
         var col = Ui.Column(380);
         col.Controls.AddRange(new Control[]
         {
@@ -476,9 +479,9 @@ internal sealed class UninstallForm : ParentWindow
         {
             var (mark, color, note) = i switch
             {
-                { WasLeft: false } => ("✓", Ui.Forest, Txt.S("nothing left", "nichts übrig")),
-                { Error: null } => ("✓", Ui.Forest, Txt.S("was left, removed now", "war übrig, jetzt entfernt")),
-                _ => ("!", Ui.Berry, i.Error!),
+                { WasLeft: false } => ("✓", Ui.Accent, Txt.S("nothing left", "nichts übrig")),
+                { Error: null } => ("✓", Ui.Accent, Txt.S("was left, removed now", "war übrig, jetzt entfernt")),
+                _ => ("!", Ui.Danger, i.Error!),
             };
             col.Controls.Add(Ui.Text($"{mark}  {i.What}: {note}", 10f, color));
         }
@@ -496,7 +499,7 @@ internal sealed class UninstallForm : ParentWindow
         var log = Ui.Column(640);
         ShowPage(Ui.Heading(Txt.S("Remove what GuardianGate left behind", "Reste von GuardianGate entfernen"), 20f),
              Ui.Text(Txt.S("Checks the service, Safe Mode entry, time zone right, DNS settings, browser policies, firewall rule, Start menu, Apps entry and PATH, and puts back whatever is still there. Your rules and used time are not touched.",
-                           "Prüft Dienst, Eintrag für den abgesicherten Modus, Zeitzonen-Recht, DNS-Einstellungen, Browser-Richtlinien, Firewall-Regel, Startmenü, Apps-Eintrag und PATH und setzt zurück, was noch da ist. Regeln und genutzte Zeit bleiben unberührt."), 10.5f, Ui.Ink),
+                           "Prüft Dienst, Eintrag für den abgesicherten Modus, Zeitzonen-Recht, DNS-Einstellungen, Browser-Richtlinien, Firewall-Regel, Startmenü, Apps-Eintrag und PATH und setzt zurück, was noch da ist. Regeln und genutzte Zeit bleiben unberührt."), 10.5f, Ui.Fg),
              log);
         var go = Ui.Button(Txt.S("Check and clean up", "Prüfen und aufräumen"), primary: true);
         var close = Ui.Button(Txt.S("Close", "Schließen"));
@@ -518,22 +521,22 @@ internal sealed class UninstallForm : ParentWindow
         Header.Text = Txt.S("Uninstall", "Deinstallieren");
         var keep = new Toggle
         {
-            AutoSize = true, Checked = true, ForeColor = Ui.Ink, Font = Ui.Body(10.5f),
+            AutoSize = true, Checked = true, ForeColor = Ui.Fg, Font = Ui.Body(10.5f),
             Text = Txt.S("Keep the rules and used time, in case GuardianGate is installed again", "Regeln und genutzte Zeit behalten, falls GuardianGate wieder installiert wird"),
         };
         var log = Ui.Column(640);
         ShowPage(Ui.Heading(Txt.S("Remove GuardianGate from this PC?", "GuardianGate von diesem PC entfernen?"), 20f),
              Ui.Text(Txt.S("Your children's accounts stay as they are. Time limits, bedtime and website rules stop. The Safe Mode and time zone settings go back to the Windows defaults.",
-                           "Die Konten deiner Kinder bleiben, wie sie sind. Zeitlimits, Schlafenszeit und Webseiten-Regeln enden. Abgesicherter Modus und Zeitzone kommen auf die Windows-Standards zurück."), 10.5f, Ui.Ink),
+                           "Die Konten deiner Kinder bleiben, wie sie sind. Zeitlimits, Schlafenszeit und Webseiten-Regeln enden. Abgesicherter Modus und Zeitzone kommen auf die Windows-Standards zurück."), 10.5f, Ui.Fg),
              keep, log);
         var go = Ui.Button(Txt.S("Uninstall", "Deinstallieren"), primary: true);
-        go.BackColor = Ui.Berry; go.FlatAppearance.BorderColor = Ui.Berry;
+        go.BackColor = Ui.Danger; go.FlatAppearance.BorderColor = Ui.Danger;
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
         cancel.Click += (_, _) => Close();
         go.Click += async (_, _) =>
         {
             go.Enabled = cancel.Enabled = keep.Enabled = false;
-            var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Ink)));
+            var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Fg)));
             try
             {
                 var leftovers = await Task.Run(() => SetupActions.Uninstall(!keep.Checked, progress));

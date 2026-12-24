@@ -15,6 +15,8 @@ An open parental control for Windows: the child knows it is there and sees the r
 - **Notifications on the phone**, also while the app is closed: time is up, bedtime, the notice was got around, wrong parent passwords, a parent password was used. Each phone picks which ones it wants; they are end-to-end encrypted like everything else.
 - **Works offline**: the rules run on the PC, so protection keeps working without internet; only the phone needs it. The phone connects through a small relay, so nothing has to be opened on the home network.
 
+- **Problem reports**: if something goes wrong, GuardianGate writes a short report (version, Windows version, the error; no passwords, rules or names). The parent screens show it with **Copy** and **Copy and open GitHub**, and Settings, Protection lists the recent ones. Please paste it into a [new issue](https://github.com/DGaberstein/GuardianGate/issues/new/choose).
+
 What it does not do: no hidden screenshots, no keystroke logging, no reading chats.
 
 ## What it looks like

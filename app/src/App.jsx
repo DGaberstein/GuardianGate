@@ -214,9 +214,7 @@ export default function App() {
                       <Row title={t("limitReached")} hint={t("limitReachedHint")}><Switch label={t("limitReached")} on={sw.limits} onChange={flip("limits")} /></Row>
                     </ul>
                     <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
-                    <p className="sub" style={{ marginBottom: 0 }}>{t("theme")}</p>
-                    <Choice value={themePref} onChange={setThemePref} options={[["auto", t("themeAuto")], ["light", t("themeLight")], ["dark", t("themeDark")]]} />
-                    <p className="sub" style={{ margin: "10px 0 0" }}>{t("language")}</p>
+                    <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
                     <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
                   </div>
                 )}
@@ -263,7 +261,7 @@ export default function App() {
       </section>
 
       {toast && (
-        <div role="status" style={{ position: "fixed", bottom: 28, left: "50%", transform: "translateX(-50%)", background: "var(--deep)", color: "var(--paper)", padding: "12px 18px", borderRadius: 12, fontSize: 14, zIndex: 9 }}>
+        <div role="status" style={{ position: "fixed", bottom: 28, left: "50%", transform: "translateX(-50%)", background: "var(--raised)", color: "var(--ink)", border: "1px solid var(--line2)", padding: "12px 20px", borderRadius: 99, fontSize: 14, zIndex: 9 }}>
           {toast}
         </div>
       )}

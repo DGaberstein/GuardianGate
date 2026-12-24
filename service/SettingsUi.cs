@@ -17,8 +17,8 @@ internal sealed class SettingsForm : ParentWindow
     public SettingsForm() : base(Txt.S("GuardianGate settings", "GuardianGate-Einstellungen"))
     {
         Header.Text = Txt.S($"Settings · version {SetupActions.Version}", $"Einstellungen · Version {SetupActions.Version}");
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 190, FlowDirection = FlowDirection.TopDown, BackColor = Ui.Card, Padding = new Padding(12, 18, 12, 12) };
-        nav.Paint += (_, e) => { using var line = new Pen(Ui.Line); e.Graphics.DrawLine(line, nav.Width - 1, 0, nav.Width - 1, nav.Height); };
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 190, FlowDirection = FlowDirection.TopDown, BackColor = Ui.Surface, Padding = new Padding(12, 18, 12, 12) };
+        nav.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, nav.Width - 1, 0, nav.Width - 1, nav.Height); };
         foreach (var (label, open) in new (string, Action)[]
         {
             (Txt.S("Children and rules", "Kinder und Regeln"), ChildrenPage),
@@ -29,8 +29,8 @@ internal sealed class SettingsForm : ParentWindow
         {
             var b = new RoundButton
             {
-                Text = label, Width = 166, Height = 40, AlignLeft = true, Filled = true, Radius = 10, Font = Ui.Body(10.5f),
-                ForeColor = Ui.Ink, BackColor = Ui.Card, Margin = new Padding(0, 0, 0, 4),
+                Text = label, Width = 166, Height = 42, AlignLeft = true, Radius = -1, Font = Ui.Body(10.5f),
+                ForeColor = Ui.Fg, BackColor = Ui.Surface, Margin = new Padding(0, 0, 0, 4),
             };
             b.Click += (_, _) => open();
             _nav.Add(b);
@@ -57,8 +57,9 @@ internal sealed class SettingsForm : ParentWindow
         foreach (var b in _nav)
         {
             var on = b == chosen;
-            b.BackColor = on ? Ui.Moss : Ui.Card;
-            b.ForeColor = on ? Ui.Forest : Ui.Ink;
+            b.BackColor = on ? Ui.Raised : Ui.Surface;
+            b.ForeColor = on ? Ui.Fg : Ui.Muted;
+            ((RoundButton)b).Quiet = !on;
             b.Font = Ui.Body(10.5f, on ? FontStyle.Bold : FontStyle.Regular);
         }
     }
@@ -108,7 +109,7 @@ internal sealed class SettingsForm : ParentWindow
         var pick = new ChoiceBox(240) { Margin = new Padding(0, 2, 10, 0) };
         pick.SetItems(links.Select((l, i) => (l.ChildName, i)));
         var add = Ui.Button(Txt.S("+ Add a child", "+ Kind hinzufügen"));
-        var remove = Ui.Danger(Txt.S("Remove child", "Kind entfernen"));
+        var remove = Ui.RemoveButton(Txt.S("Remove child", "Kind entfernen"));
         remove.Margin = new Padding(24, 0, 0, 0); // set apart from Add
         add.Click += (_, _) => AddChild();
         remove.Click += (_, _) => RemoveChild();
@@ -117,14 +118,14 @@ internal sealed class SettingsForm : ParentWindow
         var content = new List<Control> { Ui.Heading(Txt.S("Children and rules", "Kinder und Regeln"), 20f), top };
         if (links.Count == 0)
         {
-            content.Add(Ui.Text(Txt.S("No child is linked yet. Add one to set their rules.", "Noch kein Kind verknüpft. Füge eins hinzu, um Regeln festzulegen."), 10.5f, Ui.Ink));
+            content.Add(Ui.Text(Txt.S("No child is linked yet. Add one to set their rules.", "Noch kein Kind verknüpft. Füge eins hinzu, um Regeln festzulegen."), 10.5f, Ui.Fg));
             remove.Enabled = false;
         }
         else
         {
             var link = links.First(l => l.Sid == _current);
             pick.SelectedIndex = links.IndexOf(link);
-            if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved) content.Add(Ui.Boxed(TodayCard(saved)));
+            if (_store.Load().Links.FirstOrDefault(l => l.Sid == link.Sid) is ChildLink saved) content.Add(Ui.Boxed(TodayCard(saved), GlowTone.Violet));
             _editor = new RulesEditor();
             _editor.Load(link);
             content.Add(_editor);
@@ -168,7 +169,7 @@ internal sealed class SettingsForm : ParentWindow
         var col = Ui.Column(680);
         col.Controls.Add(Ui.Heading(Txt.S("Today", "Heute"), 13f));
         col.Controls.Add(Ui.Text(Txt.S($"{Txt.Minutes(used / 60)} used of {limitText} · {Txt.Minutes(left)} left · {state}",
-                                       $"{Txt.Minutes(used / 60)} von {limitText} genutzt · noch {Txt.Minutes(left)} · {state}"), 10.5f, Ui.Ink));
+                                       $"{Txt.Minutes(used / 60)} von {limitText} genutzt · noch {Txt.Minutes(left)} · {state}"), 10.5f, Ui.Fg));
         if (rule.BedtimeOn)
             col.Controls.Add(Ui.Text(skipped ? Txt.S("No bedtime tonight.", "Heute keine Schlafenszeit.")
                                              : Txt.S($"Bedtime {rule.Start:HH\\:mm} to {rule.End:HH\\:mm}.", $"Schlafenszeit {rule.Start:HH\\:mm} bis {rule.End:HH\\:mm}."), 9.5f));
@@ -186,7 +187,7 @@ internal sealed class SettingsForm : ParentWindow
         lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked },
             saved.Locked ? Txt.S($"{saved.ChildName}'s PC is unlocked.", $"Der PC von {saved.ChildName} ist entsperrt.") : Txt.S($"{saved.ChildName}'s PC is locked.", $"Der PC von {saved.ChildName} ist gesperrt."));
         row.Controls.Add(lockButton);
-        row.Controls.Add(new Label { Text = Txt.S("More time today:", "Mehr Zeit heute:"), AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(10f), Margin = new Padding(14, 10, 6, 0) });
+        row.Controls.Add(new Label { Text = Txt.S("More time today:", "Mehr Zeit heute:"), AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(10f), Margin = new Padding(14, 10, 6, 0) });
         foreach (var m in new[] { 15, 30, 60 })
         {
             var b = Ui.Button($"+{m}");
@@ -262,7 +263,7 @@ internal sealed class SettingsForm : ParentWindow
         close.Click += (_, _) => Close();
         if (links.Count == 0)
         {
-            content.Add(Ui.Text(Txt.S("No child is linked yet.", "Noch kein Kind verknüpft."), 10.5f, Ui.Ink));
+            content.Add(Ui.Text(Txt.S("No child is linked yet.", "Noch kein Kind verknüpft."), 10.5f, Ui.Fg));
             ShowPage(content.ToArray()); Buttons(close); return;
         }
         var link = links.FirstOrDefault(l => l.Sid == sid) ?? links[0];
@@ -293,16 +294,16 @@ internal sealed class SettingsForm : ParentWindow
             if (E(ActivityEvents.WrongPassword) > 0) notes.Add(Txt.S($"wrong parent password {E(ActivityEvents.WrongPassword)}×", $"falsches Eltern-Passwort {E(ActivityEvents.WrongPassword)}×"));
 
             var row = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = false, Size = new Size(96, 20), Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 2, 12, 0) });
+            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = false, Size = new Size(96, 20), Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 2, 12, 0) });
             row.Controls.Add(new UsageBar(used, limit) { Margin = new Padding(0, 4, 12, 0) });
             row.Controls.Add(new Label
             {
-                Text = $"{Txt.Minutes(used)} / {(limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit))}", AutoSize = true, ForeColor = Ui.Ink, Margin = new Padding(0, 2, 0, 0),
+                Text = $"{Txt.Minutes(used)} / {(limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit))}", AutoSize = true, ForeColor = Ui.Fg, Margin = new Padding(0, 2, 0, 0),
             });
             var detail = string.Join(" · ", apps.Concat(notes));
             var block = Ui.Column(700);
             block.Controls.Add(row);
-            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Soft, 560));
+            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Muted, 560));
             days.Controls.Add(block);
         }
         content.Add(Ui.Boxed(days));
@@ -317,8 +318,8 @@ internal sealed class SettingsForm : ParentWindow
         Mark(2);
         KeepEditor();
         _editor = null;
-        var status = Ui.Text("", 10f, Ui.Soft);
-        var code = new Label { AutoSize = true, Font = new Font("Consolas", 22f, FontStyle.Bold), ForeColor = Ui.Forest, Margin = new Padding(0, 4, 0, 4) };
+        var status = Ui.Text("", 10f, Ui.Muted);
+        var code = new Label { AutoSize = true, Font = new Font("Consolas", 22f, FontStyle.Bold), ForeColor = Ui.Accent, Margin = new Padding(0, 4, 0, 4) };
         var qr = new PictureBox { SizeMode = PictureBoxSizeMode.AutoSize, Visible = false, Margin = new Padding(0, 6, 0, 6) };
         var copy = Ui.Button(Txt.S("Copy link", "Link kopieren"));
         copy.Visible = false;
@@ -334,7 +335,7 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
-             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 0, 0, 10) },
+             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
              listBox, status, row, qr, code, copy, Ui.Boxed(LocalLinkBox()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
@@ -345,7 +346,7 @@ internal sealed class SettingsForm : ParentWindow
         {
             foreach (var c in list.Controls.Cast<Control>().ToList()) c.Dispose();
             list.Controls.Clear();
-            if (cfg == null) { list.Controls.Add(Ui.Text(Txt.S("No phone yet.", "Noch kein Handy."), 10.5f, Ui.Ink)); status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn."); return; }
+            if (cfg == null) { list.Controls.Add(Ui.Text(Txt.S("No phone yet.", "Noch kein Handy."), 10.5f, Ui.Fg)); status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn."); return; }
             try
             {
                 phones = await RelayConfigStore.ListPhonesAsync(cfg);
@@ -353,12 +354,12 @@ internal sealed class SettingsForm : ParentWindow
                 {
                     var paired = p.AddedAt is long ms ? Txt.S("Paired ", "Gekoppelt ") + DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : null;
                     var remove = Ui.Button(Txt.S("Remove", "Entfernen"));
-                    remove.ForeColor = Ui.Berry; remove.Margin = new Padding(12, 0, 0, 0);
+                    remove.ForeColor = Ui.Danger; remove.Margin = new Padding(12, 0, 0, 0);
                     var phone = p;
                     remove.Click += async (_, _) => await Remove(phone);
                     list.Controls.Add(Ui.ListRow(p.Name, paired, Ui.Tag(p.Online ? Txt.S("Online", "Online") : Txt.S("Offline", "Offline"), p.Online ? "ok" : "warn"), remove));
                 }
-                if (phones.Count == 0) list.Controls.Add(Ui.Text(Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt."), 10.5f, Ui.Ink));
+                if (phones.Count == 0) list.Controls.Add(Ui.Text(Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt."), 10.5f, Ui.Fg));
                 status.Text = "";
             }
             catch (Exception ex) { status.Text = Txt.S("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + ex.Message; }
@@ -404,9 +405,9 @@ internal sealed class SettingsForm : ParentWindow
         col.Controls.Add(Ui.Heading(Txt.S("Direct link on the home Wi-Fi", "Direkte Verbindung im WLAN zu Hause"), 13f));
         col.Controls.Add(Ui.Text(Txt.S("For the installed GuardianGate phone app: at home it talks to this PC directly, also when the internet is down. Other devices on your network can reach the port, but nothing works without a paired phone's key. The web app in the browser always uses the relay.",
                                        "Für die installierte GuardianGate-Handy-App: Zu Hause spricht sie direkt mit diesem PC, auch wenn das Internet weg ist. Andere Geräte im Netz erreichen den Port, aber ohne den Schlüssel eines gekoppelten Handys geht nichts. Die Web-App im Browser nutzt immer das Relay."), 10f));
-        var box = new Toggle { Checked = _store.Load().LocalLink, Font = Ui.Body(10.5f), ForeColor = Ui.Ink,
+        var box = new Toggle { Checked = _store.Load().LocalLink, Font = Ui.Body(10.5f), ForeColor = Ui.Fg,
             Text = Txt.S($"Allow the direct link (port {LocalLink.Port}, only from this home network)", $"Direkte Verbindung erlauben (Port {LocalLink.Port}, nur aus diesem Heimnetz)") };
-        var note = Ui.Text("", 9.5f, Ui.Forest);
+        var note = Ui.Text("", 9.5f, Ui.Accent);
         box.CheckedChanged += (_, _) =>
         {
             _store.Update(s => s with { LocalLink = box.Checked });
@@ -456,7 +457,7 @@ internal sealed class SettingsForm : ParentWindow
         dns.Controls.Add(Ui.Text(Txt.S("Works in every browser and app, for every account on this PC, including yours. Uses Cloudflare's free family DNS; browsers' own secure DNS is turned off so it cannot be skipped.",
                                        "Wirkt in jedem Browser und jeder App, für jedes Konto auf diesem PC, auch für deins. Nutzt das kostenlose Familien-DNS von Cloudflare; das eigene sichere DNS der Browser wird ausgeschaltet, damit es nicht umgangen werden kann."), 10f));
         var current = DnsFilter.Normalize(_store.Load().DnsFilter);
-        var dnsStatus = Ui.Text("", 9.5f, Ui.Forest);
+        var dnsStatus = Ui.Text("", 9.5f, Ui.Accent);
         foreach (var (level, label) in new[]
         {
             (DnsFilter.Off, Txt.S("Off", "Aus")),
@@ -483,7 +484,7 @@ internal sealed class SettingsForm : ParentWindow
         signedIn.Controls.Add(Ui.Heading(Txt.S("Signed in now", "Gerade angemeldet"), 13f));
         var linked = _store.Load().Links;
         var sessions = SessionApi.List();
-        if (sessions.Count == 0) signedIn.Controls.Add(Ui.Text(Txt.S("Nobody.", "Niemand."), 10.5f, Ui.Ink));
+        if (sessions.Count == 0) signedIn.Controls.Add(Ui.Text(Txt.S("Nobody.", "Niemand."), 10.5f, Ui.Fg));
         foreach (var s in sessions)
         {
             var child = linked.FirstOrDefault(l => l.Sid == s.Sid);
@@ -497,10 +498,40 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), checks,
              Ui.Text(Txt.S("Turning protection off or uninstalling needs this administrator account, so your children cannot do it.",
                            "Schutz ausschalten oder deinstallieren geht nur mit diesem Administrator-Konto, deine Kinder können es nicht."), 10.5f),
-             actions, Ui.Boxed(dns), Ui.Boxed(signedIn));
+             actions, Ui.Boxed(dns), Ui.Boxed(signedIn), Ui.Boxed(ProblemReports()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
+    }
+    // Problem reports GuardianGate wrote when something went wrong, with Copy and Report on GitHub.
+    private Control ProblemReports()
+    {
+        var col = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
+        col.Controls.Add(Ui.Heading(Txt.S("Problem reports", "Problemberichte"), 13f));
+        col.Controls.Add(Ui.Text(Txt.S("When something goes wrong, GuardianGate writes a short report (no passwords, rules or names). Copy it and open an issue on GitHub so it can be fixed.",
+                                       "Wenn etwas schiefgeht, schreibt GuardianGate einen kurzen Bericht (ohne Passwörter, Regeln oder Namen). Kopiere ihn und öffne ein Issue auf GitHub, damit es behoben werden kann."), 10f, null, Ui.CardWidth - Ui.CardPad * 2));
+        var reports = CrashLog.Recent();
+        if (reports.Count == 0) col.Controls.Add(Ui.Text(Txt.S("No problems so far.", "Bisher keine Probleme."), 10.5f, Ui.Fg));
+        var rows = new List<Control>();
+        foreach (var (path, at) in reports)
+        {
+            string text;
+            try { text = File.ReadAllText(path); } catch (Exception ex) { text = ex.Message; }
+            var part = text.Split('\n').FirstOrDefault(l => l.StartsWith("Part: "))?.Substring(6).Trim() ?? "";
+            var error = text.Split('\n').SkipWhile(l => l.Trim().Length > 0).Skip(1).FirstOrDefault()?.Trim() ?? "";
+            var copy = Ui.Button(Txt.S("Copy", "Kopieren"));
+            copy.Click += (_, _) => { try { Clipboard.SetText(text); Say(Txt.S("Report copied.", "Bericht kopiert.")); } catch (Exception) { } };
+            var report = Ui.Button(Txt.S("Report", "Melden"), primary: true);
+            report.Margin = new Padding(8, 0, 0, 0);
+            report.Click += (_, _) => { CrashLog.Report(text); Say(Txt.S("Copied. Paste it into the new issue.", "Kopiert. Füge ihn im neuen Issue ein.")); };
+            rows.Add(Ui.ListRow(at.ToString("g") + (part.Length > 0 ? "  ·  " + part : ""), error.Length > 70 ? error[..70] + "…" : error, copy, report));
+        }
+        if (rows.Count > 0) col.Controls.Add(Ui.List(rows, Ui.CardWidth - Ui.CardPad * 2));
+        var open = Ui.Button(Txt.S("Open GitHub issues", "GitHub-Issues öffnen"));
+        open.Margin = new Padding(0, 6, 0, 0);
+        open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CrashLog.IssueUrl) { UseShellExecute = true }); } catch (Exception) { } };
+        col.Controls.Add(open);
+        return col;
     }
 }
 
@@ -529,11 +560,11 @@ internal sealed class UsageBar : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        using var back = new SolidBrush(Ui.Paper);
-        using var line = new Pen(Ui.Line);
+        using var back = new SolidBrush(Ui.Bg);
+        using var line = new Pen(Ui.Border);
         e.Graphics.FillRectangle(back, 0, 0, Width - 1, Height - 1);
         var share = _limit is <= 0 or >= 1440 ? (_used > 0 ? 0.25 : 0) : Math.Min(1.0, _used / (double)_limit);
-        using var fill = new SolidBrush(_limit > 0 && _limit < 1440 && _used > _limit ? Ui.Tang : Ui.Forest);
+        using var fill = new SolidBrush(_limit > 0 && _limit < 1440 && _used > _limit ? Ui.Warm : Ui.Accent);
         e.Graphics.FillRectangle(fill, 0, 0, (int)((Width - 1) * share), Height - 1);
         e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
     }
@@ -579,7 +610,7 @@ internal sealed class AddChildDialog : Form
         var col = Ui.Column(560);
         col.Controls.AddRange(new Control[]
         {
-            Ui.Text(Txt.S("Pick your child's Windows account, or create a new one.", "Wähle das Windows-Konto deines Kindes oder lege ein neues an."), 10.5f, Ui.Soft, 520),
+            Ui.Text(Txt.S("Pick your child's Windows account, or create a new one.", "Wähle das Windows-Konto deines Kindes oder lege ein neues an."), 10.5f, Ui.Muted, 520),
             Ui.List(new Control[] { _rows }, 500), create, _standard,
         });
         _standard.Visible = false;
@@ -599,7 +630,7 @@ internal sealed class AddChildDialog : Form
         _rows.Controls.Clear();
         _picks.Clear();
         if (_accounts.Count == 0)
-            _rows.Controls.Add(Ui.Text(Txt.S("There is no other account yet. Create one below.", "Es gibt noch kein anderes Konto. Lege unten eins an."), 10.5f, Ui.Ink));
+            _rows.Controls.Add(Ui.Text(Txt.S("There is no other account yet. Create one below.", "Es gibt noch kein anderes Konto. Lege unten eins an."), 10.5f, Ui.Fg));
         for (var i = 0; i < _accounts.Count; i++)
         {
             var a = _accounts[i];
@@ -614,6 +645,7 @@ internal sealed class AddChildDialog : Form
             row.Width = 500;
             _rows.Controls.Add(row);
         }
+        if (_rows.Controls.Count > 0 && _rows.Controls[^1] is ListRowPanel last) last.LastRow = true;
         if (_picked >= _accounts.Count) _picked = -1;
         Pick(_picked);
     }

@@ -133,6 +133,7 @@ public static class Preview
                 Shot(s, "4b-settings-phones", () => Call(s, "PhonesPage"));
                 Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));
             });
+            Try("problem-report", () => { using var d = new CrashDialog(SampleReport()); Shot(d, "9-problem-report"); });
             Try("add-child", () => { using var d = new AddChildDialog(Accounts); Shot(d, "5b-add-child"); });
             Try("exception", () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
             Try("uninstall", () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
@@ -180,6 +181,13 @@ public static class Preview
         ui.Join();
         Console.WriteLine($"{done} screenshots in {outDir}");
         return done > 0 ? 0 : 1;
+    }
+
+    // A made-up problem report, for the preview.
+    public static string SampleReport()
+    {
+        try { throw new InvalidOperationException(Txt.S("Sample error for the preview", "Beispielfehler für die Vorschau")); }
+        catch (Exception ex) { return CrashLog.Format(ex, "preview", "window", DateTime.UtcNow); }
     }
 
     public static List<(bool Ok, string Text)> SampleChecks() => new()
@@ -249,11 +257,14 @@ internal sealed class PreviewLauncher : ParentWindow
             (Txt.S("Child: bedtime", "Kind: Schlafenszeit"), Txt.S("The same notice at bedtime.", "Derselbe Hinweis zur Schlafenszeit."), () => ShowBlock("Bedtime")),
             (Txt.S("Child: warning", "Kind: Warnung"), Txt.S("The note 10, 5 and 1 minute before the end.", "Der Hinweis 10, 5 und 1 Minute vor dem Ende."),
                 () => new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen.")).Show()),
+            (Txt.S("Problem report", "Problembericht"), Txt.S("What a parent sees if something goes wrong: Copy, and open an issue on GitHub.", "Was Eltern sehen, wenn etwas schiefgeht: Kopieren und ein Issue auf GitHub öffnen."),
+                () => new CrashDialog(Preview.SampleReport()).Show()),
             (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
                 () => Process.Start(new ProcessStartInfo("https://guardiangate-relay.dgaberstein.workers.dev/app/#demo") { UseShellExecute = true })),
         };
         var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(700, 0), WrapContents = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 0) };
-        foreach (var s in screens) grid.Controls.Add(new ClickCard(s.Label, s.Hint, s.Open));
+        var tones = new[] { GlowTone.Violet, GlowTone.Blue, GlowTone.Pink, GlowTone.Red, GlowTone.Teal, GlowTone.Gold, GlowTone.Violet };
+        for (var i = 0; i < screens.Length; i++) grid.Controls.Add(new ClickCard(screens[i].Label, screens[i].Hint, screens[i].Open) { Tone = tones[i % tones.Length] });
         ShowPage(Ui.Heading(Txt.S("See every screen", "Alle Bildschirme ansehen"), 20f),
              Ui.Notice(Txt.S("Sample children (Kai and Mia). Needs no administrator rights, installs nothing; buttons that would change the PC only say what they would do.",
                              "Beispielkinder (Kai und Mia). Braucht keine Administratorrechte, installiert nichts; Knöpfe, die den PC ändern würden, sagen nur, was sie tun würden."), warning: false),

@@ -1,11 +1,13 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
-// Small pieces that give the Windows screens the phone app's feel: rounded shapes, soft hover and press
-// animations, a visible focus ring, and a short message after every action.
+// The look of every GuardianGate screen: near-black glass, cards that glow in soft colour gradients, white pill
+// buttons for the main action and dark pills for the rest, big numbers drawn as dots. Every control has a hover,
+// a pressed state and a visible focus ring, and changes animate.
 internal static class Anim
 {
     public static Color Blend(Color a, Color b, float t)
@@ -15,16 +17,34 @@ internal static class Anim
     }
 
     public static Color Darker(Color c, float by) => Blend(c, Color.Black, by);
+    public static Color Lighter(Color c, float by) => Blend(c, Color.White, by);
+    public static bool IsLight(Color c) => c.GetBrightness() > 0.6f;
+    public static Color Alpha(Color c, int a) => Color.FromArgb(Math.Clamp(a, 0, 255), c.R, c.G, c.B);
 
-    // The colour really behind a control (see-through panels pass it up to their parent).
+    // The solid colour behind a control (see-through panels pass it up to their parent).
     public static Color Behind(Control c)
     {
         for (var p = c.Parent; p != null; p = p.Parent) if (p.BackColor.A == 255) return p.BackColor;
-        return Ui.Paper;
+        return Ui.Bg;
+    }
+
+    // Paints what is behind a control (a glowing card, a gradient) into it, so rounded controls sit on it cleanly.
+    // The two methods are the control's own protected InvokePaintBackground and InvokePaint.
+    public static void PaintParent(Control c, Graphics g, Action<Control, PaintEventArgs> background, Action<Control, PaintEventArgs> paint)
+    {
+        var p = c.Parent;
+        if (p == null) { g.Clear(Ui.Bg); return; }
+        var state = g.Save();
+        g.TranslateTransform(-c.Left, -c.Top);
+        var pe = new PaintEventArgs(g, new Rectangle(c.Left, c.Top, c.Width, c.Height));
+        background(p, pe);
+        paint(p, pe);
+        g.Restore(state);
     }
 
     public static GraphicsPath Rounded(RectangleF r, float radius)
     {
+        radius = Math.Max(0.5f, Math.Min(radius, Math.Min(r.Width, r.Height) / 2f));
         var d = radius * 2;
         var p = new GraphicsPath();
         p.AddArc(r.X, r.Y, d, d, 180, 90);
@@ -33,6 +53,48 @@ internal static class Anim
         p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
         p.CloseFigure();
         return p;
+    }
+
+    // A soft round light: full colour in the middle, fading to nothing at the edge.
+    public static void Blob(Graphics g, RectangleF e, Color c, float strength)
+    {
+        if (e.Width < 2 || e.Height < 2) return;
+        using var p = new GraphicsPath();
+        p.AddEllipse(e);
+        using var brush = new PathGradientBrush(p)
+        {
+            CenterColor = Alpha(c, (int)(255 * Math.Clamp(strength, 0f, 1f))),
+            SurroundColors = new[] { Alpha(c, 0) },
+        };
+        g.FillEllipse(brush, e);
+    }
+
+    // A glowing card: a dark tinted base with two coloured lights in it, a faint light edge.
+    public static void Glow(Graphics g, RectangleF r, float radius, GlowTone tone, float boost = 1f)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Rounded(r, radius);
+        using (var b = new SolidBrush(tone.Base)) g.FillPath(b, path);
+        var state = g.Save();
+        g.SetClip(path, CombineMode.Intersect);
+        Blob(g, new RectangleF(r.X - r.Width * 0.25f, r.Y - r.Height * 0.55f, r.Width * 0.95f, r.Height * 1.5f), tone.A, 0.80f * boost);
+        Blob(g, new RectangleF(r.X + r.Width * 0.40f, r.Y + r.Height * 0.10f, r.Width * 0.85f, r.Height * 1.45f), tone.B, 0.62f * boost);
+        // a darker floor at the bottom keeps small text readable
+        using (var floor = new LinearGradientBrush(new RectangleF(r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1), Alpha(Color.Black, 0), Alpha(Color.Black, 70), 90f))
+            g.FillRectangle(floor, r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.45f + 1);
+        g.Restore(state);
+        using var edge = new Pen(Alpha(Color.White, (int)(34 + 14 * (boost - 1) * 4)));
+        g.DrawPath(edge, path);
+    }
+
+    // A plain glass card: dark surface, faint light edge.
+    public static void Glass(Graphics g, RectangleF r, float radius, Color? fill = null, float hover = 0)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Rounded(r, radius);
+        using (var b = new SolidBrush(Blend(fill ?? Ui.Surface, Ui.Raised, hover))) g.FillPath(b, path);
+        using var edge = new Pen(Blend(Ui.Border, Ui.BorderHover, hover));
+        g.DrawPath(edge, path);
     }
 
     // Runs step(0..1) over the given time with an ease-out curve, on the UI thread.
@@ -49,18 +111,71 @@ internal static class Anim
         };
         timer.Start();
     }
+
+    // Windows' own title bar in dark, to match (Windows 10 2004 and later; older ones keep the light bar).
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(IntPtr hwnd, string app, string? id);
+
+    // Dark scroll bars on a scrolling panel (Windows 10 1809 and later).
+    public static void DarkScrollBars(Control c)
+    {
+        void Apply() { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch (Exception) { } }
+        if (c.IsHandleCreated) Apply(); else c.HandleCreated += (_, _) => Apply();
+    }
+
+    public static void DarkTitleBar(Form f)
+    {
+        void Apply() { try { var on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, sizeof(int)); } catch (Exception) { } }
+        if (f.IsHandleCreated) Apply(); else f.HandleCreated += (_, _) => Apply();
+    }
 }
 
-// A rounded button with an animated hover, a pressed state and a focus ring.
-// BackColor is its resting colour; FlatAppearance.BorderColor its outline (none for filled buttons).
+// The colours of a glowing card.
+internal sealed record GlowTone(Color Base, Color A, Color B)
+{
+    public static readonly GlowTone Violet = new(Color.FromArgb(30, 18, 58), Color.FromArgb(139, 76, 255), Color.FromArgb(206, 116, 255));
+    public static readonly GlowTone Pink = new(Color.FromArgb(52, 20, 38), Color.FromArgb(226, 72, 148), Color.FromArgb(255, 150, 190));
+    public static readonly GlowTone Blue = new(Color.FromArgb(14, 22, 64), Color.FromArgb(56, 92, 255), Color.FromArgb(118, 164, 255));
+    public static readonly GlowTone Teal = new(Color.FromArgb(14, 40, 38), Color.FromArgb(44, 176, 140), Color.FromArgb(120, 214, 196));
+    public static readonly GlowTone Gold = new(Color.FromArgb(48, 34, 12), Color.FromArgb(206, 150, 52), Color.FromArgb(240, 196, 110));
+    public static readonly GlowTone Red = new(Color.FromArgb(50, 16, 22), Color.FromArgb(232, 78, 96), Color.FromArgb(255, 140, 120));
+}
+
+// A soft animated 0..1 value for hover effects.
+internal sealed class Hover
+{
+    private readonly Control _owner;
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
+    private float _target;
+    public float Value { get; private set; }
+
+    public Hover(Control owner)
+    {
+        _owner = owner;
+        _timer.Tick += (_, _) =>
+        {
+            Value += (_target - Value) * 0.25f;
+            if (Math.Abs(_target - Value) < 0.02f) { Value = _target; _timer.Stop(); }
+            if (!_owner.IsDisposed) _owner.Invalidate();
+        };
+        owner.MouseEnter += (_, _) => To(1);
+        owner.MouseLeave += (_, _) => To(0);
+        owner.Disposed += (_, _) => _timer.Dispose();
+    }
+
+    public void To(float v) { _target = v; if (!_owner.IsDisposed) _timer.Start(); }
+}
+
+// A pill button. BackColor is its resting colour: white for the main action, dark glass for the others.
+// Hover lightens (or on white, dims a little), pressing pushes it in, focus shows a ring.
 internal sealed class RoundButton : Button
 {
-    private float _hover, _target;
+    private readonly Hover _hover;
     private bool _pressed;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
-    public bool Filled { get; set; }
-    public int Radius { get; set; } = 10;
+    public bool Filled { get; set; } = true; // kept for older call sites; every button is filled now
+    public int Radius { get; set; } = -1;    // -1: fully round ends
     public bool AlignLeft { get; set; }
+    public bool Quiet { get; set; }          // a text link: no fill until hovered
 
     public RoundButton()
     {
@@ -69,71 +184,69 @@ internal sealed class RoundButton : Button
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         Cursor = Cursors.Hand;
-        _timer.Tick += (_, _) =>
-        {
-            _hover += (_target - _hover) * 0.3f;
-            if (Math.Abs(_target - _hover) < 0.02f) { _hover = _target; _timer.Stop(); }
-            Invalidate();
-        };
+        BackColor = Ui.Raised; ForeColor = Ui.Fg;
+        _hover = new Hover(this);
     }
 
-    private void Animate(float to) { _target = to; _timer.Start(); }
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Animate(1); }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _pressed = false; Animate(0); }
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _pressed = true; Invalidate(); }
     protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); _pressed = false; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _pressed = false; }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
-    protected override void Dispose(bool disposing) { if (disposing) _timer.Dispose(); base.Dispose(disposing); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
         var rest = BackColor;
-        var hoverColor = Filled ? Anim.Darker(rest, 0.08f) : Anim.Blend(rest, Ui.Moss, 0.55f);
-        var fill = Anim.Blend(rest, hoverColor, _hover);
-        if (_pressed) fill = Anim.Darker(fill, 0.12f);
-        if (!Enabled) fill = Anim.Blend(rest, Anim.Behind(this), 0.55f);
-        var inset = _pressed ? 1.5f : 0.5f; // a little "press in"
+        var light = Anim.IsLight(rest);
+        var h = _hover.Value;
+        Color fill;
+        if (Quiet) fill = Anim.Alpha(Ui.Fg, (int)(22 * h));
+        else fill = light ? Anim.Blend(rest, Color.FromArgb(214, 214, 222), h * 0.55f) : Anim.Blend(rest, Anim.Lighter(rest, 0.10f), h);
+        if (_pressed) fill = Quiet ? Anim.Alpha(Ui.Fg, 34) : Anim.Darker(fill, light ? 0.12f : 0.18f);
+        if (!Enabled) fill = Quiet ? Color.Transparent : Anim.Blend(rest, Ui.Bg, 0.6f);
+        var inset = _pressed ? 2f : 0.5f;
         var r = new RectangleF(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2);
-        using (var path = Anim.Rounded(r, Radius))
+        var radius = Radius < 0 ? r.Height / 2f : Radius;
+        using (var path = Anim.Rounded(r, radius))
         {
-            using var brush = new SolidBrush(fill);
-            g.FillPath(brush, path);
-            if (!Filled)
+            using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+            if (!light && !Quiet && Enabled)
             {
-                using var pen = new Pen(Anim.Blend(FlatAppearance.BorderColor, Ui.Forest, _hover * 0.7f));
+                using var pen = new Pen(Anim.Blend(Ui.Border, Ui.BorderHover, h));
                 g.DrawPath(pen, path);
             }
         }
         if (Focused && ShowFocusCues)
         {
-            using var ring = Anim.Rounded(new RectangleF(2.5f, 2.5f, Width - 6, Height - 6), Radius - 2);
-            using var pen = new Pen(Ui.Tang, 2f);
+            using var ring = Anim.Rounded(new RectangleF(1.5f, 1.5f, Width - 4, Height - 4), Radius < 0 ? (Height - 4) / 2f : Radius);
+            using var pen = new Pen(Ui.Accent, 2f);
             g.DrawPath(pen, ring);
         }
-        var text = Enabled ? ForeColor : Anim.Blend(ForeColor, fill, 0.5f);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(AlignLeft ? 14 : 0, _pressed ? 1 : 0, AlignLeft ? Width - 14 : Width, Height), text,
+        var text = Enabled ? ForeColor : Anim.Blend(ForeColor, fill.A == 0 ? Ui.Bg : fill, 0.55f);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(AlignLeft ? 16 : 0, _pressed ? 1 : 0, AlignLeft ? Width - 16 : Width, Height), text,
             (AlignLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }
 
-// The app's switch: a pill with a knob that slides. A CheckBox underneath, so Checked/CheckedChanged work as usual.
+// The switch: a pill with a knob that slides. On: white with a dark knob. A CheckBox underneath.
 internal sealed class Toggle : CheckBox
 {
     private float _pos;
-    public Color On { get; set; } = Ui.Forest;
-    public Color OffColor { get; set; } = Color.FromArgb(200, 196, 186);
+    private readonly Hover _hover;
+    public Color On { get; set; } = Ui.Fg;
+    public Color OffColor { get; set; } = Ui.Raised;
     public int TextWidth { get; set; } = 520;
     public override bool AutoSize { get => false; set { } } // sized to its text by Fit()
 
     public Toggle()
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Cursor = Cursors.Hand; Font = Ui.Body(10.5f); ForeColor = Ui.Ink; Margin = new Padding(0, 4, 0, 6);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        Cursor = Cursors.Hand; Font = Ui.Body(10.5f); ForeColor = Ui.Fg; Margin = new Padding(0, 4, 0, 6); BackColor = Color.Transparent;
+        _hover = new Hover(this);
     }
 
     protected override void OnCheckedChanged(EventArgs e)
@@ -141,7 +254,7 @@ internal sealed class Toggle : CheckBox
         base.OnCheckedChanged(e);
         var from = _pos; var to = Checked ? 1f : 0f;
         if (!IsHandleCreated) { _pos = to; return; }
-        Anim.Run(this, 160, t => { _pos = from + (to - from) * t; Invalidate(); });
+        Anim.Run(this, 180, t => { _pos = from + (to - from) * t; Invalidate(); });
     }
 
     protected override void OnCreateControl() { base.OnCreateControl(); _pos = Checked ? 1 : 0; Fit(); }
@@ -150,52 +263,69 @@ internal sealed class Toggle : CheckBox
     private void Fit()
     {
         var text = string.IsNullOrEmpty(Text) ? Size.Empty : TextRenderer.MeasureText(Text, Font, new Size(TextWidth, 0), TextFormatFlags.WordBreak);
-        Size = new Size(46 + (text.Width > 0 ? text.Width + 10 : 0), Math.Max(26, text.Height + 4));
+        Size = new Size(46 + (text.Width > 0 ? text.Width + 12 : 0), Math.Max(26, text.Height + 4));
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        var track = new RectangleF(1, (Height - 22) / 2f, 40, 22);
-        var color = Anim.Blend(OffColor, On, _pos);
-        if (!Enabled) color = Anim.Blend(color, Anim.Behind(this), 0.55f);
-        using (var path = Anim.Rounded(track, 11)) using (var b = new SolidBrush(color)) g.FillPath(b, path);
-        var knob = new RectangleF(track.X + 3 + 18 * _pos, track.Y + 3, 16, 16);
-        using (var k = new SolidBrush(Color.White)) g.FillEllipse(k, knob);
-        if (Focused && ShowFocusCues) using (var ring = new Pen(Ui.Tang, 2f)) using (var p = Anim.Rounded(new RectangleF(0, track.Y - 1, 42, 24), 12)) g.DrawPath(ring, p);
+        var track = new RectangleF(1, (Height - 24) / 2f, 42, 24);
+        var off = Anim.Blend(OffColor, Anim.Lighter(OffColor, 0.08f), _hover.Value);
+        var color = Anim.Blend(off, On, _pos);
+        if (!Enabled) color = Anim.Blend(color, Ui.Bg, 0.55f);
+        using (var path = Anim.Rounded(track, 12))
+        {
+            using (var b = new SolidBrush(color)) g.FillPath(b, path);
+            using var edge = new Pen(Anim.Alpha(Color.White, (int)(30 * (1 - _pos))));
+            g.DrawPath(edge, path);
+        }
+        var knob = new RectangleF(track.X + 3 + 18 * _pos, track.Y + 3, 18, 18);
+        using (var k = new SolidBrush(Anim.Blend(Ui.Muted, Ui.Bg, _pos))) g.FillEllipse(k, knob);
+        if (Focused && ShowFocusCues) using (var ring = new Pen(Ui.Accent, 2f)) using (var p = Anim.Rounded(new RectangleF(-1, track.Y - 2, 46, 28), 14)) g.DrawPath(ring, p);
         if (!string.IsNullOrEmpty(Text))
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(52, 0, Width - 52, Height), Enabled ? ForeColor : Anim.Blend(ForeColor, Anim.Behind(this), 0.5f),
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(56, 0, Width - 56, Height), Enabled ? ForeColor : Ui.Muted,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.Left);
     }
 }
 
-// A round radio dot in the app's colours. A RadioButton underneath.
+// A round choice dot: a ring, white when chosen with a white dot inside. A RadioButton underneath.
 internal sealed class Radio : RadioButton
 {
+    private readonly Hover _hover;
+
     public Radio()
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Cursor = Cursors.Hand; Font = Ui.Body(10.5f); ForeColor = Ui.Ink; Margin = new Padding(0, 4, 18, 6);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        Cursor = Cursors.Hand; Font = Ui.Body(10.5f); ForeColor = Ui.Fg; Margin = new Padding(0, 4, 18, 6); BackColor = Color.Transparent;
+        _hover = new Hover(this);
     }
     public override bool AutoSize { get => false; set { } }
 
     protected override void OnCreateControl() { base.OnCreateControl(); Fit(); }
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); }
     protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
-    private void Fit() { var t = TextRenderer.MeasureText(Text, Font); Size = new Size(t.Width + 34, Math.Max(26, t.Height + 4)); }
+    private void Fit()
+    {
+        if (string.IsNullOrEmpty(Text)) return;
+        var t = TextRenderer.MeasureText(Text, Font);
+        Size = new Size(t.Width + 36, Math.Max(26, t.Height + 4));
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
         var y = (Height - 20) / 2f;
-        using (var pen = new Pen(Checked ? Ui.Forest : Ui.Line, 2f)) g.DrawEllipse(pen, 2, y, 19, 19);
-        if (Checked) using (var dot = new SolidBrush(Ui.Forest)) g.FillEllipse(dot, 7, y + 5, 9, 9);
-        if (Focused && ShowFocusCues) using (var ring = new Pen(Ui.Tang, 1.5f)) g.DrawEllipse(ring, 0, y - 2, 23, 23);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(30, 0, Width - 30, Height), Enabled ? ForeColor : Ui.Soft, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        var ring = Checked ? Ui.Fg : Anim.Blend(Ui.BorderHover, Ui.Muted, _hover.Value);
+        using (var fill = new SolidBrush(Anim.Blend(Ui.Raised, Anim.Lighter(Ui.Raised, 0.08f), _hover.Value))) g.FillEllipse(fill, 2, y, 20, 20);
+        using (var pen = new Pen(ring, 1.6f)) g.DrawEllipse(pen, 2, y, 20, 20);
+        if (Checked) using (var dot = new SolidBrush(Ui.Fg)) g.FillEllipse(dot, 7, y + 5, 10, 10);
+        if (Focused && ShowFocusCues) using (var focus = new Pen(Ui.Accent, 2f)) g.DrawEllipse(focus, 0, y - 2, 24, 24);
+        if (!string.IsNullOrEmpty(Text))
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(32, 0, Width - 32, Height), Enabled ? ForeColor : Ui.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
     }
 }
 
@@ -204,16 +334,18 @@ internal sealed class ChoiceBox : Control
 {
     private readonly List<(string Text, int Value)> _items = new();
     private int _index = -1;
-    private bool _hover;
+    private readonly Hover _hover;
+    private bool _open;
     public event EventHandler? SelectedIndexChanged;
-    public bool Dark { get; set; }
+    public bool Dark { get; set; } // every field is dark now; kept for older call sites
 
     public ChoiceBox(int width = 150)
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-        Size = new Size(width, 34); Cursor = Cursors.Hand; TabStop = true; Font = Ui.Body(10.5f); Margin = new Padding(0, 0, 8, 0);
-        MouseEnter += (_, _) => { _hover = true; Invalidate(); };
-        MouseLeave += (_, _) => { _hover = false; Invalidate(); };
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                 ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
+        Size = new Size(width, 36); Cursor = Cursors.Hand; TabStop = true; Font = Ui.Body(10.5f); Margin = new Padding(0, 0, 8, 0);
+        BackColor = Color.Transparent; ForeColor = Ui.Fg;
+        _hover = new Hover(this);
         Click += (_, _) => Open();
         KeyDown += (_, e) =>
         {
@@ -239,59 +371,68 @@ internal sealed class ChoiceBox : Control
     private void Open()
     {
         if (!Enabled || _items.Count == 0) return;
-        var menu = new ContextMenuStrip { Renderer = new MenuLook(Dark), ShowImageMargin = false, Font = Font, MaximumSize = new Size(0, 320), AutoClose = true };
+        var menu = new ContextMenuStrip { Renderer = new MenuLook(), ShowImageMargin = false, Font = Font, MaximumSize = new Size(0, 340), AutoClose = true, BackColor = Ui.Surface, ForeColor = Ui.Fg };
         for (var i = 0; i < _items.Count; i++)
         {
             var n = i;
-            var item = new ToolStripMenuItem(_items[i].Text) { Checked = i == _index, Padding = new Padding(6, 3, 6, 3), AutoSize = false, Size = new Size(Width - 4, 30) };
+            var item = new ToolStripMenuItem(_items[i].Text) { Checked = i == _index, Padding = new Padding(8, 4, 8, 4), AutoSize = false, Size = new Size(Width - 4, 32), ForeColor = Ui.Fg };
             item.Click += (_, _) => SelectedIndex = n;
             menu.Items.Add(item);
         }
         menu.Opened += (_, _) => { if (_index >= 0 && _index < menu.Items.Count) menu.Items[_index].Select(); };
-        menu.Closed += (_, _) => menu.Dispose();
-        menu.Show(this, new Point(0, Height + 2));
+        menu.Closed += (_, _) => { _open = false; Invalidate(); menu.Dispose(); };
+        _open = true; Invalidate();
+        menu.Show(this, new Point(0, Height + 4));
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        var fill = Dark ? Color.FromArgb(40, 52, 47) : Color.White;
-        var border = Focused && ShowFocusCues ? Ui.Tang : _hover ? (Dark ? Look.Accent : Ui.Forest) : (Dark ? Color.FromArgb(70, 86, 79) : Ui.Line);
-        if (!Enabled) fill = Anim.Blend(fill, Anim.Behind(this), 0.5f);
-        using (var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 9))
+        var h = _open ? 1 : _hover.Value;
+        var fill = Anim.Blend(Ui.Raised, Anim.Lighter(Ui.Raised, 0.07f), h);
+        var focus = Focused && ShowFocusCues;
+        var border = focus ? Ui.Accent : Anim.Blend(Ui.Border, Ui.BorderHover, h);
+        if (!Enabled) fill = Anim.Blend(fill, Ui.Bg, 0.5f);
+        using (var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 12))
         {
             using var b = new SolidBrush(fill); g.FillPath(b, path);
-            using var p = new Pen(border, Focused && ShowFocusCues ? 2f : 1f); g.DrawPath(p, path);
+            using var p = new Pen(border, focus ? 2f : 1f); g.DrawPath(p, path);
         }
-        var text = Dark ? Look.Text : (Enabled ? Ui.Ink : Ui.Soft);
-        TextRenderer.DrawText(g, SelectedText, Font, new Rectangle(12, 0, Width - 34, Height), text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-        using var chevron = new Pen(Dark ? Look.Muted : Ui.Soft, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        float cx = Width - 18, cy = Height / 2f;
-        g.DrawLines(chevron, new[] { new PointF(cx - 5, cy - 2), new PointF(cx, cy + 3), new PointF(cx + 5, cy - 2) });
+        TextRenderer.DrawText(g, SelectedText, Font, new Rectangle(14, 0, Width - 38, Height), Enabled ? Ui.Fg : Ui.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        using var chevron = new Pen(Anim.Blend(Ui.Muted, Ui.Fg, h), 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        float cx = Width - 20, cy = Height / 2f;
+        if (_open) g.DrawLines(chevron, new[] { new PointF(cx - 5, cy + 2), new PointF(cx, cy - 3), new PointF(cx + 5, cy + 2) });
+        else g.DrawLines(chevron, new[] { new PointF(cx - 5, cy - 2), new PointF(cx, cy + 3), new PointF(cx + 5, cy - 2) });
     }
 
-    // The opened list in the same colours.
+    // The opened list: a dark glass menu, the chosen line in bold, hover lightens.
     private sealed class MenuLook : ToolStripProfessionalRenderer
     {
-        private readonly bool _dark;
-        public MenuLook(bool dark) : base(new Colors(dark)) { _dark = dark; RoundedEdges = true; }
+        public MenuLook() : base(new Colors()) { RoundedEdges = true; }
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            e.TextColor = _dark ? Look.Text : Ui.Ink;
+            e.TextColor = Ui.Fg;
             if (e.Item is ToolStripMenuItem { Checked: true }) e.TextFont = new Font(e.TextFont ?? e.Item.Font, FontStyle.Bold);
             base.OnRenderItemText(e);
         }
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { }
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var path = Anim.Rounded(new RectangleF(3, 1, e.Item.Width - 6, e.Item.Height - 2), 8);
+            using var b = new SolidBrush(Ui.Raised);
+            e.Graphics.FillPath(b, path);
+        }
         private sealed class Colors : ProfessionalColorTable
         {
-            private readonly bool _dark;
-            public Colors(bool dark) { _dark = dark; UseSystemColors = false; }
-            public override Color ToolStripDropDownBackground => _dark ? Look.Panel : Color.White;
-            public override Color MenuItemSelected => _dark ? Color.FromArgb(52, 66, 60) : Ui.Moss;
+            public Colors() { UseSystemColors = false; }
+            public override Color ToolStripDropDownBackground => Ui.Surface;
+            public override Color MenuItemSelected => Ui.Raised;
             public override Color MenuItemBorder => Color.Transparent;
-            public override Color MenuBorder => _dark ? Color.FromArgb(70, 86, 79) : Ui.Line;
+            public override Color MenuBorder => Ui.Border;
             public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
             public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
             public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
@@ -299,69 +440,83 @@ internal sealed class ChoiceBox : Control
     }
 }
 
-// A text box inside a rounded field, so it matches the other fields.
+// A text box inside a rounded dark field. Hover lightens the edge, typing shows the accent edge.
 internal sealed class Field : Panel
 {
     public TextBox Box { get; }
     private bool _focused;
-    public bool Dark { get; set; }
+    private readonly Hover _hover;
+    public bool Dark { get; set; } = true;
 
-    public Field(int width, bool multiline = false, int height = 34)
+    public Field(int width, bool multiline = false, int height = 36)
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Size = new Size(width, multiline ? height : 34); Margin = new Padding(0, 0, 0, 8); Padding = new Padding(10, multiline ? 8 : 7, 10, 4);
-        Box = new TextBox { BorderStyle = BorderStyle.None, Font = Ui.Body(10.5f), Dock = DockStyle.Fill, Multiline = multiline, ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None };
+        Size = new Size(width, multiline ? height : 36); Margin = new Padding(0, 0, 0, 8); Padding = new Padding(13, multiline ? 9 : 9, 12, 4);
+        Box = new TextBox
+        {
+            BorderStyle = BorderStyle.None, Font = Ui.Body(10.5f), Dock = DockStyle.Fill, Multiline = multiline, ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None,
+            BackColor = Ui.Raised, ForeColor = Ui.Fg,
+        };
         Box.GotFocus += (_, _) => { _focused = true; Invalidate(); };
         Box.LostFocus += (_, _) => { _focused = false; Invalidate(); };
         Controls.Add(Box);
-        BackColor = Color.White;
+        BackColor = Ui.Raised;
+        _hover = new Hover(this);
+        Box.MouseEnter += (_, _) => _hover.To(1);
+        Box.MouseLeave += (_, _) => _hover.To(0);
+        Cursor = Cursors.IBeam;
+        Click += (_, _) => Box.Focus();
     }
 
-    public void MakeDark()
-    {
-        Dark = true;
-        BackColor = Box.BackColor = Color.FromArgb(40, 52, 47);
-        Box.ForeColor = Look.Text;
-    }
+    public void MakeDark() { } // every field is dark now
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 9);
+        using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 12);
         using (var b = new SolidBrush(BackColor)) g.FillPath(b, path);
-        var border = _focused ? (Dark ? Look.Accent : Ui.Forest) : (Dark ? Color.FromArgb(70, 86, 79) : Ui.Line);
+        var border = _focused ? Ui.Accent : Anim.Blend(Ui.Border, Ui.BorderHover, _hover.Value);
         using var p = new Pen(border, _focused ? 2f : 1f);
         g.DrawPath(p, path);
     }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { } // all painted in OnPaint
 }
 
-// A section as in the design: no box, just a firm line on top (like the time block in the app).
-internal sealed class CardPanel : Panel
+// A card. Plain: dark glass. With a tone: it glows in that colour, like the big cards in the phone app.
+internal class CardPanel : Panel
 {
+    public GlowTone? Tone { get; set; }
+    public int Radius { get; set; } = 22;
+
     public CardPanel()
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = Ui.Paper;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaintBackground(PaintEventArgs e)
     {
-        e.Graphics.Clear(BackColor);
-        using var top = new Pen(Ui.Ink, 2f);
-        e.Graphics.DrawLine(top, 0, 1, Width, 1);
+        base.OnPaintBackground(e); // what is behind (the page)
+        var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+        if (Tone != null) Anim.Glow(e.Graphics, r, Radius, Tone);
+        else Anim.Glass(e.Graphics, r, Radius);
     }
+
+    protected override void OnPaint(PaintEventArgs e) { }
 }
 
-// A row of the design's .list (see Ui.ListRow): text on the left, a tag or button on the right, a hairline under it.
+// A row of a list (see Ui.ListRow): text on the left, a tag or button on the right, a faint line under it.
 internal sealed class ListRowPanel : Panel
 {
     public Control? Lead, Side;
+    public bool LastRow { get; set; }
 
     public ListRowPanel()
     {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent; Margin = Padding.Empty; Height = 50;
     }
 
@@ -378,62 +533,194 @@ internal sealed class ListRowPanel : Panel
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(Anim.Behind(this));
-        using var line = new Pen(Ui.Line);
+        if (LastRow) return;
+        using var line = new Pen(Ui.Divider);
         e.Graphics.DrawLine(line, 0, Height - 1, Width, Height - 1);
     }
 }
 
-// A card you click: title, one line of help, and a soft lift on hover.
+// A small rounded label (the tags, "Protected by your family"): Fill is its colour, the rest shows what is behind.
+internal sealed class PillLabel : Label
+{
+    public Color Fill { get; set; } = Ui.Raised;
+
+    public PillLabel()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height / 2f))
+        using (var b = new SolidBrush(Fill)) g.FillPath(b, path);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+    }
+}
+
+// A short message in a soft tinted pill-card (information, or a warning in amber).
+internal sealed class NoticeLabel : Label
+{
+    public Color Tint { get; set; } = Ui.Accent;
+
+    // Wrap inside the padding, so a long message gets its second line.
+    public override Size GetPreferredSize(Size proposed)
+    {
+        var max = MaximumSize.Width > 0 ? MaximumSize.Width : proposed.Width > 0 ? proposed.Width : 600;
+        var inner = Math.Max(60, max - Padding.Horizontal);
+        var s = TextRenderer.MeasureText(Text, Font, new Size(inner, 0), TextFormatFlags.WordBreak);
+        return new Size(Math.Min(max, s.Width + Padding.Horizontal + 2), s.Height + Padding.Vertical);
+    }
+
+    public NoticeLabel()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 14);
+        using (var b = new SolidBrush(Anim.Blend(Ui.Surface, Tint, 0.16f))) g.FillPath(b, path);
+        using (var p = new Pen(Anim.Blend(Ui.Border, Tint, 0.35f))) g.DrawPath(p, path);
+        using (var dot = new SolidBrush(Tint)) g.FillEllipse(dot, Padding.Left - 14, Padding.Top + Font.Height / 2f - 3, 6, 6);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(Padding.Left, Padding.Top, Width - Padding.Horizontal, Height - Padding.Vertical), ForeColor, TextFormatFlags.WordBreak | TextFormatFlags.Left);
+    }
+}
+
+// Big numbers drawn as dots, like the phone app's "29°" and "7h42m": digits, ":", "h", "m", "+", "-" and "%".
+internal sealed class DotText : Control
+{
+    private static readonly Dictionary<char, string[]> Glyphs = new()
+    {
+        ['0'] = new[] { " ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### " },
+        ['1'] = new[] { "  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### " },
+        ['2'] = new[] { " ### ", "#   #", "    #", "   # ", "  #  ", " #   ", "#####" },
+        ['3'] = new[] { "#####", "   # ", "  #  ", "   # ", "    #", "#   #", " ### " },
+        ['4'] = new[] { "   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # " },
+        ['5'] = new[] { "#####", "#    ", "#### ", "    #", "    #", "#   #", " ### " },
+        ['6'] = new[] { "  ## ", " #   ", "#    ", "#### ", "#   #", "#   #", " ### " },
+        ['7'] = new[] { "#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   " },
+        ['8'] = new[] { " ### ", "#   #", "#   #", " ### ", "#   #", "#   #", " ### " },
+        ['9'] = new[] { " ### ", "#   #", "#   #", " ####", "    #", "   # ", " ##  " },
+        [':'] = new[] { " ", " ", "#", " ", "#", " ", " " },
+        ['h'] = new[] { "    ", "#   ", "#   ", "### ", "#  #", "#  #", "#  #" },
+        ['m'] = new[] { "     ", "     ", "     ", "#### ", "# # #", "# # #", "# # #" },
+        ['+'] = new[] { "     ", "  #  ", "  #  ", "#####", "  #  ", "  #  ", "     " },
+        ['-'] = new[] { "     ", "     ", "     ", "#####", "     ", "     ", "     " },
+        ['%'] = new[] { "##   ", "##  #", "   # ", "  #  ", " #   ", "#  ##", "   ##" },
+        [' '] = new[] { " ", " ", " ", " ", " ", " ", " " },
+    };
+
+    private float _dot = 6f;
+    public float Dot { get => _dot; set { _dot = value; Fit(); } }
+    public Color DotColor { get; set; } = Ui.Fg;
+
+    public DotText()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent; Margin = new Padding(0, 4, 0, 8);
+    }
+
+    private float Cell => _dot * 1.55f;
+    private IEnumerable<string[]> Shapes => (Text ?? "").Select(c => Glyphs.TryGetValue(c, out var s) ? s : Glyphs[' ']);
+
+    private void Fit()
+    {
+        var cols = Shapes.Sum(s => s[0].Length + 1) - 1;
+        Size = new Size((int)Math.Ceiling(Math.Max(1, cols) * Cell + 4), (int)Math.Ceiling(7 * Cell + 4));
+        AccessibleName = Text;
+    }
+
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var x = 2f;
+        using var lit = new SolidBrush(DotColor);
+        using var halo = new SolidBrush(Anim.Alpha(DotColor, 38));
+        foreach (var s in Shapes)
+        {
+            for (var row = 0; row < 7; row++)
+                for (var col = 0; col < s[row].Length; col++)
+                {
+                    if (s[row][col] != '#') continue;
+                    var cx = x + col * Cell + Cell / 2f;
+                    var cy = 2 + row * Cell + Cell / 2f;
+                    g.FillEllipse(halo, cx - _dot * 0.85f, cy - _dot * 0.85f, _dot * 1.7f, _dot * 1.7f);
+                    g.FillEllipse(lit, cx - _dot / 2f, cy - _dot / 2f, _dot, _dot);
+                }
+            x += (s[0].Length + 1) * Cell;
+        }
+    }
+
+    // "1 h 35 min" as dots: "1h35m"; under an hour "25m".
+    public static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60}h{minutes % 60:00}m" : $"{minutes}m";
+}
+
+// A card you click: a glass row with a title, one line of help and a round arrow button; it lights up on hover.
 internal sealed class ClickCard : Control
 {
-    private float _hover, _target;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
+    private readonly Hover _hover;
+    private bool _pressed;
     private readonly string _title, _hint;
+    public GlowTone? Tone { get; set; }
 
     public ClickCard(string title, string hint, Action open)
     {
         _title = title; _hint = hint;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
-        Size = new Size(680, 66); Cursor = Cursors.Hand; Margin = Padding.Empty; TabStop = true;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable |
+                 ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        Size = new Size(680, 72); Cursor = Cursors.Hand; Margin = new Padding(0, 0, 0, 10); TabStop = true; BackColor = Color.Transparent;
         AccessibleName = title; AccessibleDescription = hint; AccessibleRole = AccessibleRole.PushButton;
+        _hover = new Hover(this);
         Click += (_, _) => open();
         KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Space) open(); };
-        _timer.Tick += (_, _) =>
-        {
-            _hover += (_target - _hover) * 0.3f;
-            if (Math.Abs(_target - _hover) < 0.02f) { _hover = _target; _timer.Stop(); }
-            Invalidate();
-        };
-        MouseEnter += (_, _) => { _target = 1; _timer.Start(); };
-        MouseLeave += (_, _) => { _target = 0; _timer.Start(); };
+        MouseDown += (_, _) => { _pressed = true; Invalidate(); };
+        MouseUp += (_, _) => { _pressed = false; Invalidate(); };
         GotFocus += (_, _) => Invalidate();
         LostFocus += (_, _) => Invalidate();
     }
 
-    protected override void Dispose(bool disposing) { if (disposing) _timer.Dispose(); base.Dispose(disposing); }
-
-    // A row of the design's list: bold title, soft line under it, a hairline below, "Open" on the right.
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Anim.Blend(Anim.Behind(this), Ui.Paper2, _hover));
-        using (var line = new Pen(Ui.Line)) g.DrawLine(line, 0, Height - 1, Width, Height - 1);
-        var ring = Focused && ShowFocusCues;
-        if (ring) using (var pen = new Pen(Ui.Tang, 2f)) g.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var h = _hover.Value;
+        var inset = _pressed ? 2f : 0.5f;
+        var r = new RectangleF(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2);
+        if (Tone != null) Anim.Glow(g, r, 20, Tone, 1f + 0.25f * h);
+        else Anim.Glass(g, r, 20, null, h);
+        if (Focused && ShowFocusCues) using (var ring = Anim.Rounded(new RectangleF(1.5f, 1.5f, Width - 4, Height - 4), 19)) using (var pen = new Pen(Ui.Accent, 2f)) g.DrawPath(pen, ring);
         using var titleFont = Ui.Body(11f, FontStyle.Bold);
         using var hintFont = Ui.Body(9.5f);
-        using var open = Ui.Body(10f, FontStyle.Bold);
-        TextRenderer.DrawText(g, _title, titleFont, new Rectangle(4, 12, Width - 110, 24), Ui.Ink, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _hint, hintFont, new Rectangle(4, 36, Width - 110, 22), Ui.Soft, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, Txt.S("Open", "Öffnen"), open, new Rectangle(Width - 100, 0, 96, Height), Ui.Forest, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, _title, titleFont, new Rectangle(20, 14, Width - 100, 24), Ui.Fg, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _hint, hintFont, new Rectangle(20, 38, Width - 100, 22), Ui.Muted, TextFormatFlags.EndEllipsis);
+        // the round arrow button on the right: dark, turns white on hover
+        var d = 38f;
+        var c = new RectangleF(Width - d - 18, (Height - d) / 2f, d, d);
+        using (var b = new SolidBrush(Anim.Blend(Color.FromArgb(10, 10, 14), Ui.Fg, h))) g.FillEllipse(b, c);
+        using var arrow = new Pen(Anim.Blend(Ui.Fg, Ui.Bg, h), 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        float ax = c.X + d / 2f, ay = c.Y + d / 2f;
+        g.DrawLine(arrow, ax - 5, ay + 5, ax + 5, ay - 5);
+        g.DrawLines(arrow, new[] { new PointF(ax - 3, ay - 5), new PointF(ax + 5, ay - 5), new PointF(ax + 5, ay + 3) });
     }
 }
-// The short message at the bottom after an action ("Saved"), like the phone app's: slides up, fades out.
+
+// The short message at the bottom after an action ("Saved"): a glass pill that slides up and fades out.
 internal sealed class Toast : Control
 {
     private string _text = "";
     private float _alpha;
+    private bool _error;
+    private int _version;
 
     public Toast()
     {
@@ -447,8 +734,8 @@ internal sealed class Toast : Control
         _error = error;
         using var font = Ui.Body(10.5f);
         var size = TextRenderer.MeasureText(text, font);
-        Size = new Size(Math.Min(size.Width + 44, host.ClientSize.Width - 60), size.Height + 22);
-        var finalTop = host.ClientSize.Height - Height - 80;
+        Size = new Size(Math.Min(size.Width + 60, host.ClientSize.Width - 60), size.Height + 24);
+        var finalTop = host.ClientSize.Height - Height - 84;
         Left = (host.ClientSize.Width - Width) / 2;
         Top = finalTop + 16;
         Visible = true;
@@ -467,20 +754,18 @@ internal sealed class Toast : Control
         });
     }
 
-    private bool _error;
-    private int _version;
-
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Anim.Behind(this));
-        var bg = _error ? Ui.Berry : Color.FromArgb(24, 58, 45);
+        var bg = _error ? Anim.Blend(Ui.Raised, Ui.Danger, 0.35f) : Ui.Raised;
         using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height / 2f);
-        using var brush = new SolidBrush(Anim.Blend(Anim.Behind(this), bg, _alpha));
-        g.FillPath(brush, path);
+        using (var brush = new SolidBrush(Anim.Alpha(bg, (int)(255 * _alpha)))) g.FillPath(brush, path);
+        using (var edge = new Pen(Anim.Alpha(Ui.BorderHover, (int)(255 * _alpha)))) g.DrawPath(edge, path);
+        using (var dot = new SolidBrush(Anim.Alpha(_error ? Ui.Danger : Ui.Good, (int)(255 * _alpha)))) g.FillEllipse(dot, 18, Height / 2f - 4, 8, 8);
         using var font = Ui.Body(10.5f);
-        TextRenderer.DrawText(g, _text, font, ClientRectangle, Anim.Blend(bg, Color.White, _alpha),
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _text, font, new Rectangle(34, 0, Width - 46, Height), Anim.Blend(Ui.Bg, Ui.Fg, _alpha),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }
