@@ -77,6 +77,7 @@ internal sealed class ServiceLink : IDisposable
 
     public async Task<JsonObject?> Send(JsonObject message)
     {
+        if (Preview.On) return Preview.FakeService(message);
         await _one.WaitAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         try
@@ -338,6 +339,7 @@ internal sealed class BlockScreen
     private Button? _parentButton;
     private ParentPanel? _parent;
     private bool _closing;
+    private readonly bool _preview;
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
@@ -367,9 +369,9 @@ internal sealed class BlockScreen
         finally { if (joined) AttachThreadInput(me, fgThread, false); }
     }
 
-    public BlockScreen(ServiceLink service, Action changed)
+    public BlockScreen(ServiceLink service, Action changed, bool preview = false)
     {
-        _service = service; _changed = changed;
+        _service = service; _changed = changed; _preview = preview;
         _keepFront.Tick += (_, _) =>
         {
             if (!Visible || InFront()) return;
@@ -424,7 +426,8 @@ internal sealed class BlockScreen
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = screen.Bounds,
                 TopMost = true, ShowInTaskbar = false, BackColor = Look.Back, ForeColor = Look.Text, KeyPreview = true, Text = "GuardianGate",
             };
-            form.FormClosing += (_, e) => { if (!_closing) e.Cancel = true; }; // Alt+F4 does nothing
+            form.FormClosing += (_, e) => { if (!_closing && !_preview) e.Cancel = true; }; // Alt+F4 does nothing (except in the preview)
+            if (_preview) form.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
             _forms.Add(form);
         }
 
@@ -439,6 +442,12 @@ internal sealed class BlockScreen
         _parentButton.Click += (_, _) => { _parent.Visible = true; _parentButton.Visible = false; _parent.FocusPassword(); };
         _parent.Closed += () => { _parent.Visible = false; _parentButton.Visible = true; };
         column.Controls.AddRange(new Control[] { _title, _info, _countdown, _parentButton, _parent });
+        if (_preview)
+        {
+            var close = Look.Button(Txt.S("Close preview (Esc)", "Vorschau schließen (Esc)"));
+            close.Click += (_, _) => Hide();
+            column.Controls.Add(close);
+        }
         center.Controls.Add(column, 0, 0);
         main.Controls.Add(center);
 
@@ -448,7 +457,7 @@ internal sealed class BlockScreen
         foreach (var f in _forms.Skip(1)) f.Show();
         main.Show();
         ForceFront(main);
-        _keepFront.Start();
+        if (!_preview) _keepFront.Start();
     }
 
     public void Hide()

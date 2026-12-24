@@ -1,0 +1,229 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows.Forms;
+
+namespace GuardianGate.Service;
+
+// "GuardianGate-Setup.exe --preview": every screen with sample data, to see how it looks and works.
+// Needs no administrator rights, installs nothing and changes nothing in Windows: the sample data lives in a
+// temporary folder, and every step that would change the PC only says what it would do.
+public static class Preview
+{
+    public static bool On { get; private set; }
+
+    public static void Guard(string what)
+    {
+        if (On) throw new InvalidOperationException(Txt.S($"Preview: {what} is not done. Nothing on this PC is changed.",
+                                                          $"Vorschau: {what} wird nicht ausgeführt. Auf diesem PC wird nichts geändert."));
+    }
+
+    public const string KaiSid = "S-1-5-21-0-0-0-1001", MiaSid = "S-1-5-21-0-0-0-1002", ParentSid = "S-1-5-21-0-0-0-1000";
+
+    public static List<WinAccount> Accounts => new()
+    {
+        new(Txt.S("Parent", "Eltern"), ParentSid, true), new("Kai", KaiSid, false), new("Mia", MiaSid, false), new("Guest", "S-1-5-21-0-0-0-1003", false),
+    };
+
+    public static int Run()
+    {
+        On = true;
+        var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview");
+        try { Directory.Delete(dir, true); } catch { }
+        Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
+        Seed();
+        var ui = new Thread(() =>
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new PreviewLauncher());
+        });
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        try { Directory.Delete(dir, true); } catch { }
+        return 0;
+    }
+
+    // Two children with a weekly plan, a holiday, websites and a week of activity.
+    public static void Seed()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var kai = WeekModel.ToLink(new ChildLink("kai", "Kai", KaiSid, 120, Web: new WebFilterSettings(Blocked: new() { "tiktok.com", "roblox.com" })),
+            Presets.Week(Presets.All[1])) with
+        {
+            Exceptions = new() { new DayException(today.AddDays(5), today.AddDays(7), new DayRule(300, false), Txt.S("Holidays", "Ferien")) },
+        };
+        var mia = WeekModel.ToLink(new ChildLink("mia", "Mia", MiaSid, 90, Web: new WebFilterSettings(OnlyAllowed: new() { "wikipedia.org", "kinder.wdr.de" })),
+            Presets.Week(Presets.All[0]));
+        new SettingsStore().Save(new FamilySettings(new() { kai, mia }));
+
+        var usage = new UsageStore();
+        var activity = new ActivityStore();
+        var rnd = new Random(7);
+        for (var i = 6; i >= 0; i--)
+        {
+            var day = today.AddDays(-i);
+            var kaiMinutes = i == 0 ? 95 : 70 + rnd.Next(80);
+            usage.Add(KaiSid, day, kaiMinutes * 60);
+            usage.Add(MiaSid, day, (i == 0 ? 40 : 30 + rnd.Next(50)) * 60);
+            foreach (var (app, share) in new[] { ("Minecraft", 0.45), ("Microsoft Edge", 0.25), ("YouTube", 0.2), ("Rechner", 0.1) })
+                activity.AddApp(KaiSid, day, app, (int)(kaiMinutes * 60 * share));
+            if (i == 2) { activity.AddEvent(KaiSid, day, ActivityEvents.ExtraMinutes, 30); activity.AddEvent(KaiSid, day, ActivityEvents.TimeUp); }
+            if (i == 4) activity.AddEvent(KaiSid, day, ActivityEvents.ScreenClosed);
+        }
+        usage.Flush();
+        activity.Flush();
+    }
+
+    // Draws the main screens into PNG files (for documentation and review), without showing them on screen.
+    public static int Shots(string outDir)
+    {
+        On = true;
+        var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview-shots");
+        try { Directory.Delete(dir, true); } catch { }
+        Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
+        Seed();
+        Directory.CreateDirectory(outDir);
+        var done = 0;
+        var ui = new Thread(() =>
+        {
+            Application.EnableVisualStyles();
+            void Shot(Form f, string name, Action? before = null)
+            {
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(-5000, -5000);
+                f.ShowInTaskbar = false;
+                f.Show();
+                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                before?.Invoke();
+                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                using var bmp = new Bitmap(f.Width, f.Height);
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                bmp.Save(Path.Combine(outDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                done++;
+            }
+            void Call(object o, string method) =>
+                o.GetType().GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, Type.EmptyTypes)!.Invoke(o, null);
+
+            using (var w = new SetupWizard()) { Shot(w, "1-setup-welcome"); Call(w, "Children"); Shot(w, "2-setup-children"); }
+            using (var s = new SettingsForm())
+            {
+                Shot(s, "3-settings-children");
+                Shot(s, "4-settings-activity", () => Call(s, "ActivityPage"));
+                Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));
+            }
+            var status = new StatusForm(new ServiceLink(), () => { });
+            status.Update(ChildStatus("Allowed"));
+            Shot(status, "6-child-window");
+            status.Dispose();
+            using (var block = new Form { FormBorderStyle = FormBorderStyle.None, Size = new Size(1280, 720), BackColor = Look.Back })
+            {
+                var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
+                bs.Show(ChildStatus("OutOfTime"));
+                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                var main = Application.OpenForms.Cast<Form>().Last(f => f.Text == "GuardianGate" && f.FormBorderStyle == FormBorderStyle.None);
+                main.Location = new Point(-5000, -5000);
+                main.Size = new Size(1280, 720);
+                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                using var bmp = new Bitmap(1280, 720);
+                main.DrawToBitmap(bmp, new Rectangle(0, 0, 1280, 720));
+                bmp.Save(Path.Combine(outDir, "7-child-time-is-up.png"), System.Drawing.Imaging.ImageFormat.Png);
+                done++;
+                bs.Hide();
+            }
+        });
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        Console.WriteLine($"{done} screenshots in {outDir}");
+        return done > 0 ? 0 : 1;
+    }
+
+    public static List<(bool Ok, string Text)> SampleChecks() => new()
+    {
+        (true, Txt.S("Protection is on", "Der Schutz ist an")),
+        (true, Txt.S("Also works in Safe Mode", "Wirkt auch im abgesicherten Modus")),
+        (true, Txt.S("Children cannot change the time zone", "Kinder können die Zeitzone nicht ändern")),
+        (true, Txt.S("Kai uses a standard account", "Kai nutzt ein Standard-Konto")),
+        (true, Txt.S("Mia uses a standard account", "Mia nutzt ein Standard-Konto")),
+    };
+
+    // What the service would tell the child's window.
+    public static JsonObject ChildStatus(string verdict) => new()
+    {
+        ["type"] = "status", ["linked"] = true, ["name"] = "Kai", ["verdict"] = verdict,
+        ["minutesLeft"] = verdict == "Allowed" ? 25 : 0, ["usedMinutes"] = 95, ["limitMinutes"] = 120,
+        ["bedtimeAt"] = verdict == "Allowed" ? "20:30" : null, ["freeAt"] = verdict == "Bedtime" ? "07:00" : null,
+        ["secondsUntilSignOut"] = verdict == "Allowed" ? null : 165,
+        ["parents"] = new JsonArray(Txt.S("Parent", "Eltern")),
+    };
+
+    // Answers for the child's window in place of the service: any password works, nothing is saved.
+    public static JsonObject? FakeService(JsonObject msg) => msg["type"]?.GetValue<string>() switch
+    {
+        "status" => ChildStatus("Allowed"),
+        "parent-login" => new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = "preview", ["parent"] = Txt.S("Parent", "Eltern") },
+        "parent-action" => new JsonObject { ["type"] = "action", ["ok"] = true },
+        _ => null,
+    };
+}
+
+internal sealed class PreviewLauncher : ParentWindow
+{
+    public PreviewLauncher() : base(Txt.S("GuardianGate preview", "GuardianGate-Vorschau"))
+    {
+        ClientSize = new Size(760, 600);
+        Header.Text = Txt.S("Preview · sample data · nothing is installed or changed", "Vorschau · Beispieldaten · nichts wird installiert oder geändert");
+        Button Open(string label, string hint, Action open)
+        {
+            var b = Ui.Button(label, primary: true);
+            b.Click += (_, _) => open();
+            return b;
+        }
+        var screens = new (string Label, string Hint, Action Open)[]
+        {
+            (Txt.S("Setup wizard", "Einrichtungs-Assistent"), Txt.S("What a parent sees when installing.", "Was Eltern beim Installieren sehen."), () => new SetupWizard().Show()),
+            (Txt.S("Settings window", "Einstellungen"), Txt.S("Start menu, GuardianGate: children, rules, activity, phones, protection.", "Startmenü, GuardianGate: Kinder, Regeln, Aktivität, Handys, Schutz."), () => new SettingsForm().Show()),
+            (Txt.S("Child: small window", "Kind: kleines Fenster"), Txt.S("From the tray icon: time left, and Parent: more time.", "Über das Symbol in der Taskleiste: Restzeit und Eltern: mehr Zeit."), ShowStatus),
+            (Txt.S("Child: time is up", "Kind: Zeit ist um"), Txt.S("The full-screen notice. In the preview it has a Close button.", "Der Vollbild-Hinweis. In der Vorschau hat er einen Schließen-Knopf."), () => ShowBlock("OutOfTime")),
+            (Txt.S("Child: bedtime", "Kind: Schlafenszeit"), Txt.S("The same notice at bedtime.", "Derselbe Hinweis zur Schlafenszeit."), () => ShowBlock("Bedtime")),
+            (Txt.S("Child: warning", "Kind: Warnung"), Txt.S("The note 10, 5 and 1 minute before the end.", "Der Hinweis 10, 5 und 1 Minute vor dem Ende."),
+                () => new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen.")).Show()),
+            (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
+                () => Process.Start(new ProcessStartInfo("https://guardiangate-relay.dgaberstein.workers.dev/app/#demo") { UseShellExecute = true })),
+        };
+        var list = Ui.Column(700);
+        foreach (var s in screens)
+        {
+            var row = Ui.Row();
+            var b = Open(s.Label, s.Hint, s.Open);
+            b.MinimumSize = new Size(230, 0);
+            row.Controls.Add(b);
+            row.Controls.Add(Ui.Text(s.Hint, 10f, Ui.Soft, 420));
+            list.Controls.Add(row);
+        }
+        ShowPage(Ui.Heading(Txt.S("See every screen", "Alle Bildschirme ansehen"), 20f),
+             Ui.Notice(Txt.S("This is a preview with sample children (Kai and Mia). It needs no administrator rights, installs nothing, and every button that would change the PC only says what it would do.",
+                             "Das ist eine Vorschau mit Beispielkindern (Kai und Mia). Sie braucht keine Administratorrechte, installiert nichts, und jeder Knopf, der den PC ändern würde, sagt nur, was er tun würde."), warning: false),
+             list);
+        var close = Ui.Button(Txt.S("Close preview", "Vorschau schließen"));
+        close.Click += (_, _) => Close();
+        Buttons(close);
+    }
+
+    private static void ShowStatus()
+    {
+        var f = new StatusForm(new ServiceLink(), () => { });
+        f.Update(Preview.ChildStatus("Allowed"));
+        f.Show();
+    }
+
+    private static void ShowBlock(string verdict)
+    {
+        var block = new BlockScreen(new ServiceLink(), () => { }, preview: true);
+        block.Show(Preview.ChildStatus(verdict));
+    }
+}

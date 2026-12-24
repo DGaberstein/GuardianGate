@@ -52,6 +52,7 @@ public static class DnsFilter
     // so the service calls it every minute: a new adapter (USB Wi-Fi, a hotspot) gets the filter too.
     public static List<string> Apply(string? level)
     {
+        Preview.Guard(Txt.S("changing the DNS settings", "DNS-Einstellungen ändern"));
         var changes = new List<string>();
         var servers = ServersFor(Normalize(level));
         var backup = AtomicFile.ReadJson<Dictionary<string, Saved>>(BackupPath) ?? new();

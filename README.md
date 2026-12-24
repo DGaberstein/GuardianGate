@@ -17,6 +17,15 @@ An open parental control for Windows: the child knows it is there and sees the r
 
 What it does not do: no hidden screenshots, no keystroke logging, no reading chats.
 
+## What it looks like
+| Setup | Settings: children and rules | Settings: activity |
+|---|---|---|
+| ![Setup wizard](docs/screens/1-setup-welcome.png) | ![Children and rules](docs/screens/3-settings-children.png) | ![Activity](docs/screens/4-settings-activity.png) |
+| **The child's PC: time is up** | **The child's window** | **Protection** |
+| ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) | ![Protection](docs/screens/5-settings-protection.png) |
+
+To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://guardiangate-relay.dgaberstein.workers.dev/app/#demo.
+
 ## Install
 Download `GuardianGate-Setup.exe` from the latest [Actions run](../../actions) (Artifacts) or a Release, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
 

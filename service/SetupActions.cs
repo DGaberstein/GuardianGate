@@ -25,7 +25,15 @@ public static class SetupActions
 
     public static string CurrentUserSid => WindowsIdentity.GetCurrent().User!.Value;
 
-    public static bool IsInstalled => ServiceController.GetServices().Any(s => s.ServiceName == ServiceName);
+    public static bool IsInstalled
+    {
+        get
+        {
+            if (Preview.On) return false;
+            try { return ServiceController.GetServices().Any(s => s.ServiceName == ServiceName); }
+            catch (InvalidOperationException) { return File.Exists(InstalledExe); } // no rights to ask Windows
+        }
+    }
 
     public static bool RunningFromInstallDir =>
         string.Equals(Path.GetFullPath(Environment.ProcessPath ?? ""), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
@@ -48,6 +56,7 @@ public static class SetupActions
 
     public static void Install(IProgress<string> step)
     {
+        Preview.Guard(Txt.S("installing", "Installieren"));
         step.Report(Txt.S("Stopping the old version", "Alte Version wird beendet"));
         StopService();
         StopOtherCopies();
@@ -77,6 +86,7 @@ public static class SetupActions
 
     public static List<Leftover> Uninstall(bool removeData, IProgress<string> step)
     {
+        Preview.Guard(Txt.S("uninstalling", "Deinstallieren"));
         var links = new SettingsStore().Load().Links;
 
         step.Report(Txt.S("Stopping GuardianGate", "GuardianGate wird beendet"));
@@ -124,6 +134,7 @@ public static class SetupActions
     // and on its own with "GuardianGate-Setup.exe --cleanup".
     public static List<Leftover> CleanupLeftovers()
     {
+        Preview.Guard(Txt.S("cleaning up", "Aufräumen"));
         var result = new List<Leftover>();
         void Check(string what, Func<bool> isLeft, Action fix)
         {
@@ -181,6 +192,7 @@ public static class SetupActions
     {
         get
         {
+            if (Preview.On) return true;
             using var sc = Find();
             return sc != null && sc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
         }
@@ -189,6 +201,7 @@ public static class SetupActions
     // Off: the service stops and does not start with Windows. On: it starts now and with Windows again.
     public static void SetProtection(bool on)
     {
+        Preview.Guard(on ? Txt.S("turning protection on", "Schutz einschalten") : Txt.S("turning protection off", "Schutz ausschalten"));
         Scm.SetStartType(ServiceName, automatic: on);
         if (on) StartService();
         else { StopService(); StopOtherCopies(); }
@@ -233,12 +246,14 @@ public static class SetupActions
     // Windows admin prompt by just clicking Yes.
     public static bool HasBlankPassword(string accountName)
     {
+        if (Preview.On) return false;
         if (LogonUser(accountName, ".", "", 3, 0, out var token)) { CloseHandle(token); return true; }
         return Marshal.GetLastWin32Error() == 1327; // ERROR_ACCOUNT_RESTRICTION: blank passwords are refused for network sign-in
     }
 
     public static void SetPassword(string sid, string password)
     {
+        Preview.Guard(Txt.S("setting a password", "Passwort festlegen"));
         using var ctx = new PrincipalContext(ContextType.Machine);
         using var user = UserPrincipal.FindByIdentity(ctx, IdentityType.Sid, sid) ?? throw new InvalidOperationException("Account not found");
         user.SetPassword(password);
@@ -248,6 +263,7 @@ public static class SetupActions
     // A new standard account for a child. An empty password means the child signs in without one.
     public static WinAccount CreateChildAccount(string name, string? password)
     {
+        Preview.Guard(Txt.S("creating an account", "Konto anlegen"));
         name = name.Trim();
         if (name.Length is 0 or > 20 || name.IndexOfAny("\"/\\[]:;|=,+*?<>@".ToCharArray()) >= 0)
             throw new ArgumentException(Txt.S("Use up to 20 letters or numbers for the account name.", "Bitte bis zu 20 Buchstaben oder Ziffern für den Kontonamen."));
@@ -315,6 +331,7 @@ public static class SetupActions
     // is opened for a moment so the rules can be removed there too.
     public static void RemoveBrowserRules(string sid, IProgress<string>? step = null)
     {
+        if (Preview.On) return;
         try
         {
             if (WebFilterApplier.Apply(sid, null)) return; // signed in: their registry is already open

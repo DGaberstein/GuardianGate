@@ -70,6 +70,8 @@ internal abstract class ParentWindow : Form
         Page.Controls.Clear();
         var column = Ui.Column(760);
         column.Controls.AddRange(content);
+        column.Location = new Point(Page.Padding.Left, Page.Padding.Top); // a scrolling panel ignores Padding for its contents
+        column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
         Page.Controls.Add(column);
         Page.ResumeLayout();
         Page.AutoScrollPosition = new Point(0, 0);
@@ -309,6 +311,20 @@ internal sealed class SetupWizard : ParentWindow
         var picked = _choices.Where(c => c.Selected).ToList();
         try
         {
+            if (Preview.On)
+            {
+                // Shows the steps without doing them.
+                IProgress<string> p = progress;
+                foreach (var line in new[]
+                {
+                    Txt.S("Saving the rules (preview: not saved)", "Regeln werden gespeichert (Vorschau: nicht gespeichert)"),
+                    Txt.S("Copying the program", "Programm wird kopiert"), Txt.S("Setting up the GuardianGate service", "GuardianGate-Dienst wird eingerichtet"),
+                    Txt.S("Adding GuardianGate to the Start menu and Apps", "GuardianGate wird ins Startmenü und zu den Apps hinzugefügt"), Txt.S("Starting protection", "Schutz wird gestartet"),
+                })
+                { p.Report(line); await Task.Delay(450); }
+                Done();
+                return;
+            }
             await Task.Run(() =>
             {
                 IProgress<string> p = progress;
@@ -373,6 +389,7 @@ internal static class ProtectionChecks
 {
     public static List<(bool Ok, string Text)> Run()
     {
+        if (Preview.On) return Preview.SampleChecks();
         var result = new List<(bool, string)>();
         bool running;
         try { running = SetupActions.ProtectionOn; } catch { running = false; }

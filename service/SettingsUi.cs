@@ -276,7 +276,7 @@ internal sealed class SettingsForm : ParentWindow
             if (E(ActivityEvents.WrongPassword) > 0) notes.Add(Txt.S($"wrong parent password {E(ActivityEvents.WrongPassword)}×", $"falsches Eltern-Passwort {E(ActivityEvents.WrongPassword)}×"));
 
             var row = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 2, 12, 0), Width = 90 });
+            row.Controls.Add(new Label { Text = date.ToString("ddd dd.MM."), AutoSize = false, Size = new Size(96, 20), Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 2, 12, 0) });
             row.Controls.Add(new UsageBar(used, limit) { Margin = new Padding(0, 4, 12, 0) });
             row.Controls.Add(new Label
             {
@@ -285,7 +285,7 @@ internal sealed class SettingsForm : ParentWindow
             var detail = string.Join(" · ", apps.Concat(notes));
             var block = Ui.Column(700);
             block.Controls.Add(row);
-            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Soft, 680));
+            if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Soft, 560));
             days.Controls.Add(block);
         }
         content.Add(Ui.Boxed(days));
@@ -350,7 +350,9 @@ internal sealed class SettingsForm : ParentWindow
             pair.Enabled = false;
             try
             {
-                var (c, l) = await RelayConfigStore.NewPairingAsync(cfg?.RelayUrl ?? DefaultRelay);
+                var (c, l) = Preview.On
+                    ? ("K7QF3MZP", RelayConfigStore.PairingLink(DefaultRelay, "K7QF3MZP", new byte[32]))
+                    : await RelayConfigStore.NewPairingAsync(cfg?.RelayUrl ?? DefaultRelay);
                 cfg = RelayConfigStore.Load();
                 link = l;
                 qr.Image?.Dispose();

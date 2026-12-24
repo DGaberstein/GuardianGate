@@ -19,6 +19,8 @@ if (args.Length > 0 && Cli.Commands.Contains(args[0]))
     return Cli.Run(args);
 }
 if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
+if (args.Contains("--preview")) return Preview.Run();
+if (args.Length == 2 && args[0] == "--preview-shots") { AttachConsole(-1); return Preview.Shots(args[1]); }
 if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
 if (args.Contains("--cleanup")) return ParentApp.Cleanup(args);
 if (args.Contains("--settings")) return ParentApp.Settings(args);
