@@ -56,7 +56,7 @@ internal abstract class ParentWindow : Form
         Page.Paint += PaintPageGlow;
         Page.Scroll += (_, _) => Page.Invalidate(true);
         Page.Resize += (_, _) => Page.Invalidate(true);
-        ClientSize = new Size(860, 700); MinimumSize = new Size(760, 560);
+        ClientSize = new Size(920, 720); MinimumSize = new Size(800, 560);
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
         {
