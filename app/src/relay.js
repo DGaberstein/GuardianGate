@@ -62,6 +62,66 @@ export async function open(key, family, direction, sealed) {
   }
 }
 
+// ---------- notifications ----------
+// The service worker (public/sw.js) cannot read localStorage, so the message key is also kept in IndexedDB.
+
+function keyStore(mode, use) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("gg", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const tx = req.result.transaction("keys", mode);
+      const r = use(tx.objectStore("keys"));
+      tx.oncomplete = () => resolve(r?.result);
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+
+export const notificationsSupported = () =>
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+export async function notificationsOn() {
+  if (!notificationsSupported() || Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.getRegistration("./");
+  return !!(await reg?.pushManager.getSubscription());
+}
+
+// Must be called from a tap (browsers only ask for permission then). Throws "denied" or "unavailable".
+export async function enableNotifications(pairing, lang) {
+  if (!notificationsSupported()) throw new Error("unavailable");
+  const reg = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("denied");
+  const vapid = await fetch(pairing.relay + "/vapid");
+  if (!vapid.ok) throw new Error("unavailable");
+  const { publicKey } = await vapid.json();
+  await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64url(publicKey) });
+  await keyStore("readwrite", (s) => s.put({ family: pairing.family, key: pairing.key, lang }, "current"));
+  const res = await fetch(`${pairing.relay}/family/${pairing.family}/subscribe`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + pairing.phoneToken },
+    body: JSON.stringify({ subscription: sub.toJSON() }),
+  });
+  if (!res.ok) throw new Error("unavailable");
+}
+
+export async function disableNotifications(pairing) {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration("./");
+    await (await reg?.pushManager.getSubscription())?.unsubscribe();
+  } catch { /* nothing to undo */ }
+  try { await keyStore("readwrite", (s) => s.delete("current")); } catch { /* no store */ }
+  if (pairing) {
+    await fetch(`${pairing.relay}/family/${pairing.family}/subscribe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + pairing.phoneToken },
+      body: JSON.stringify({ subscription: null }),
+    }).catch(() => {});
+  }
+}
+
 // Returns the saved pairing, or throws an Error with a message for the parent.
 export async function pair(code, phoneName, messageKey) {
   const relay = relayUrl();
@@ -84,10 +144,11 @@ export async function pair(code, phoneName, messageKey) {
 
 // Status: "connecting" | "online" (PC reachable) | "pc-offline" | "offline" (no relay) | "removed" (unpaired on the PC)
 export class Connection {
-  constructor(pairing, { onStatus, onState }) {
+  constructor(pairing, { onStatus, onState, onNotify }) {
     this.pairing = pairing;
     this.onStatus = onStatus;
     this.onState = onState;
+    this.onNotify = onNotify;
     this.pending = new Map();
     this.nextId = 1;
     this.delay = 1000;
@@ -136,6 +197,7 @@ export class Connection {
       else this.request({ type: "get-state" }).catch(() => {});
       return;
     }
+    if (msg.type === "notify") { this.onNotify?.(msg); return; }
     if (msg.type === "state") {
       this.pcOnline = true;
       this.lastSeen = Date.now();

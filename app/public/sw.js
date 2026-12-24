@@ -1,0 +1,71 @@
+// Shows GuardianGate alerts while the app is closed. Each push holds a message the PC encrypted for this
+// phone; it is opened here with this phone's key (kept in IndexedDB), so neither the relay nor the push
+// service can read it.
+
+const TEXT = {
+  en: {
+    "time-up": (c) => [`${c}'s time is up`, "The PC shows the notice. You can give more time in the app."],
+    bedtime: (c) => [`Bedtime for ${c}`, "The PC shows the bedtime notice."],
+    "got-around": (c) => [`${c} got around the notice`, "The notice was closed or pushed aside, so GuardianGate signed them out."],
+    "wrong-password": (c) => [`Wrong parent passwords on ${c}'s PC`, "5 wrong tries on the notice. It waits before the next try."],
+    "parent-used": (c, d) => [`Parent password used on ${c}'s PC`, d ? `Signed in as ${d}.` : "A parent signed in on the notice."],
+    fallback: ["GuardianGate", "Something happened on the PC. Open the app to see."],
+  },
+  de: {
+    "time-up": (c) => [`Die Zeit von ${c} ist um`, "Der PC zeigt den Hinweis. In der App kannst du mehr Zeit geben."],
+    bedtime: (c) => [`Schlafenszeit für ${c}`, "Der PC zeigt den Schlafenszeit-Hinweis."],
+    "got-around": (c) => [`${c} hat den Hinweis umgangen`, "Der Hinweis wurde geschlossen oder verdeckt, darum hat GuardianGate abgemeldet."],
+    "wrong-password": (c) => [`Falsche Eltern-Passwörter am PC von ${c}`, "5 falsche Versuche am Hinweis. Vor dem nächsten Versuch gibt es eine Wartezeit."],
+    "parent-used": (c, d) => [`Eltern-Passwort am PC von ${c} benutzt`, d ? `Angemeldet als ${d}.` : "Ein Elternteil hat sich am Hinweis angemeldet."],
+    fallback: ["GuardianGate", "Auf dem PC ist etwas passiert. Öffne die App."],
+  },
+};
+
+function readKey() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("gg", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const get = req.result.transaction("keys").objectStore("keys").get("current");
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+    };
+  });
+}
+
+async function openSealed(record, sealed) {
+  const raw = Uint8Array.from(atob(record.key.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (record.key.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const bytes = Uint8Array.from(atob(sealed), (c) => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(`gg1|${record.family}|to-phone`) },
+    key, bytes.slice(12));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    let record = null;
+    try { record = await readKey(); } catch { /* no key */ }
+    const words = TEXT[record?.lang === "de" ? "de" : "en"];
+    let [title, body] = words.fallback;
+    let tag = "gg";
+    try {
+      const m = await openSealed(record, event.data.json().e);
+      const make = words[m.kind];
+      if (m.type === "notify" && make) { [title, body] = make(m.child || "", m.detail); tag = `${m.kind}|${m.child}`; }
+    } catch { /* could not open it: show the plain fallback, never anything unverified */ }
+    await self.registration.showNotification(title, { body, tag, icon: "icon-180.png", badge: "icon-180.png", data: { url: "./" } });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const app = open.find((c) => c.url.includes("/app/"));
+    if (app) return app.focus();
+    return self.clients.openWindow("./");
+  })());
+});

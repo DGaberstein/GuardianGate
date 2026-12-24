@@ -28,6 +28,7 @@ builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<UsageStore>();
 builder.Services.AddSingleton<ActivityStore>();
+builder.Services.AddSingleton<Alerts>();
 builder.Services.AddSingleton<ChildSessions>();
 builder.Services.AddSingleton<IPasswordCheck, WindowsPasswordCheck>();
 builder.Services.AddSingleton(sp =>
@@ -35,9 +36,11 @@ builder.Services.AddSingleton(sp =>
     var log = sp.GetRequiredService<ILogger<ChildRequests>>();
     var usage = sp.GetRequiredService<UsageStore>();
     var activity = sp.GetRequiredService<ActivityStore>();
+    var alerts = sp.GetRequiredService<Alerts>();
     return new ChildRequests(sp.GetRequiredService<SettingsStore>(), usage.Get, sp.GetRequiredService<AccountService>().ListAccounts,
         sp.GetRequiredService<IPasswordCheck>(), sp.GetRequiredService<ChildSessions>(), audit: m => log.LogInformation("{Message}", m),
-        record: (sid, kind, count) => activity.AddEvent(sid, DateOnly.FromDateTime(DateTime.Now), kind, count));
+        record: (sid, kind, count) => activity.AddEvent(sid, DateOnly.FromDateTime(DateTime.Now), kind, count),
+        alert: (sid, kind, detail) => alerts.Raise(kind, sid, detail, oncePerDay: false));
 });
 builder.Services.AddHostedService<RulesWorker>();
 builder.Services.AddHostedService<RelayClient>();

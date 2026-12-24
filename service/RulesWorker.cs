@@ -19,6 +19,7 @@ public class RulesWorker : BackgroundService
     private readonly UsageStore _usage;
     private readonly ChildSessions _children;
     private readonly ActivityStore _activity;
+    private readonly Alerts _alerts;
     private readonly Dictionary<string, string> _appliedWeb = new();
     private readonly HashSet<string> _adminWarned = new();
     private readonly HashSet<int> _launchFailedLogged = new();
@@ -27,8 +28,9 @@ public class RulesWorker : BackgroundService
     private string? _timeZone;
     private readonly Stopwatch _sinceLastTick = new();
 
-    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity)
+    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
     {
+        _alerts = alerts;
         _log = log; _accounts = accounts; _settings = settings; _usage = usage; _children = children; _activity = activity;
     }
 
@@ -128,10 +130,13 @@ public class RulesWorker : BackgroundService
 
         var verdict = RuleEngine.Evaluate(link, used, now);
         if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
+        if (!_children.BlockedSince.ContainsKey(session.Id) && verdict != Verdict.Locked)
+            _alerts.Raise(verdict == Verdict.Bedtime ? AlertKinds.Bedtime : AlertKinds.TimeUp, link.Sid);
         if (_children.KeepWhileBlocked(session.Id, link.Sid, now)) return;
 
         var reason = _children.SignOutReason(session.Id, link.Sid, now);
         _activity.AddEvent(link.Sid, day, reason);
+        if (reason == ActivityEvents.ScreenClosed) _alerts.Raise(AlertKinds.GotAround, link.Sid);
         _log.LogInformation("Ending session {Id} for {Child}: {Verdict} ({Reason})", session.Id, link.ChildName, verdict, reason);
         SessionApi.Disconnect(session.Id);
         _children.Unblocked(session.Id);

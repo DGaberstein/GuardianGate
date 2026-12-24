@@ -163,11 +163,13 @@ public class PhoneChannel
     }
 
     // {"to": phone id, "e": ...}: the relay delivers it to that phone only.
-    public string? Seal(string phoneId, JsonObject message)
+    public string? Seal(string phoneId, JsonObject message, bool notify = false)
     {
         if (!_load().Bound.TryGetValue(phoneId, out var key)) return null;
         message["ts"] = new DateTimeOffset(_utcNow()).ToUnixTimeMilliseconds();
         var sealedText = PhoneCrypto.Seal(PhoneCrypto.FromBase64Url(key), _family, PhoneCrypto.ToPhone, message.ToJsonString());
-        return new JsonObject { ["to"] = phoneId, ["e"] = sealedText }.ToJsonString();
+        var envelope = new JsonObject { ["to"] = phoneId, ["e"] = sealedText };
+        if (notify) envelope["notify"] = true; // the relay also sends it as a push
+        return envelope.ToJsonString();
     }
 }

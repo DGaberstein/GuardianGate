@@ -4,6 +4,8 @@
   "compatibility_date": "2025-01-01",
   // The parent app (built from ../app) is served from /app/. Every other path runs the Worker.
   "assets": { "directory": "./public", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  // Contact for push services (Web Push). The private key is a secret: see scripts/make-vapid.mjs.
+  "vars": { "VAPID_SUBJECT": "mailto:DGaberstein@users.noreply.github.com" },
   "durable_objects": {
     "bindings": [
       { "name": "FAMILY", "class_name": "FamilyRoom" },

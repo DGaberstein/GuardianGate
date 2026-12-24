@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Connection, forgetPairing, loadPairing, pair, parsePairLink } from "./relay.js";
+import { Connection, disableNotifications, enableNotifications, forgetPairing, loadPairing, notificationsOn, notificationsSupported, pair, parsePairLink } from "./relay.js";
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT } from "./liveText.js";
 import { useTheme } from "./theme.js";
@@ -48,7 +48,7 @@ export default function Live() {
   }, []);
 
   const [pairing, setPairing] = useState(loadPairing);
-  const unpair = () => { forgetPairing(); setPairing(null); };
+  const unpair = async () => { await disableNotifications(pairing); forgetPairing(); setPairing(null); };
 
   return (
     <section className="livewrap">
@@ -130,6 +130,7 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
     const c = new Connection(pairing, {
       onStatus: (kind, lastSeen) => setStatus({ kind, lastSeen }),
       onState: (s) => setState(s),
+      onNotify: (n) => say(t("ntf_" + n.kind, { child: n.child || "", detail: n.detail || "" })),
     });
     conn.current = c;
     return () => c.close();
@@ -184,7 +185,7 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
         {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
-        {tab === "family" && <Family t={t} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} />}
+        {tab === "family" && <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} />}
       </div>
       <nav className="nav">
         {TABS.map((id) => (
@@ -458,7 +459,55 @@ function Report({ t, lang, kid, send }) {
   );
 }
 
-function Family({ t, state, pairing, onUnpair, appearance }) {
+const ALERT_KINDS = ["time-up", "bedtime", "got-around", "wrong-password", "parent-used"];
+
+function Notifications({ t, lang, pairing, send }) {
+  const supported = notificationsSupported();
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [kinds, setKinds] = useState(null);
+  useEffect(() => { notificationsOn().then(setOn).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!on) return;
+    send({ type: "get-alerts" }).then((r) => { if (r?.kinds) setKinds(r.kinds); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+
+  const turnOn = async () => {
+    setBusy(true); setNote("");
+    try { await enableNotifications(pairing, lang); setOn(true); }
+    catch (e) { setNote(t(e.message === "denied" ? "ntf_denied" : "ntf_unavailable")); }
+    finally { setBusy(false); }
+  };
+  const turnOff = async () => { setBusy(true); await disableNotifications(pairing); setOn(false); setBusy(false); };
+  const flip = async (kind, value) => {
+    const next = value ? [...(kinds ?? []), kind] : (kinds ?? []).filter((k) => k !== kind);
+    const r = await send({ type: "set-alerts", kinds: next });
+    if (r?.kinds) setKinds(r.kinds);
+  };
+
+  return (
+    <>
+      <h2 style={{ marginTop: 18 }}>{t("ntf_title")}</h2>
+      <p className="sub">{supported ? t("ntf_sub") : t("ntf_ios")}</p>
+      {supported && !on && <button className="btn" style={{ width: "100%" }} disabled={busy} onClick={turnOn}>{t("ntf_on")}</button>}
+      {note && <p className="err" role="alert">{note}</p>}
+      {on && (
+        <>
+          <ul className="list">
+            {ALERT_KINDS.map((k) => (
+              <Row key={k} title={t("ntfk_" + k)}><Switch label={t("ntfk_" + k)} on={!!kinds?.includes(k)} onChange={(v) => flip(k, v)} disabled={!kinds} /></Row>
+            ))}
+          </ul>
+          <button className="btn alt" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={turnOff}>{t("ntf_off")}</button>
+        </>
+      )}
+    </>
+  );
+}
+
+function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
   const { themePref, setThemePref, langPref, setLangPref } = appearance;
   return (
     <div className="view on">
@@ -472,6 +521,7 @@ function Family({ t, state, pairing, onUnpair, appearance }) {
         {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
       </ul>
       <p className="sub" style={{ marginTop: 10 }}>{t("fam_add")}</p>
+      <Notifications t={t} lang={lang} pairing={pairing} send={send} />
       <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
       <p className="sub" style={{ marginBottom: 0 }}>{t("theme")}</p>
       <Choice value={themePref} onChange={setThemePref} options={[["auto", t("themeAuto")], ["light", t("themeLight")], ["dark", t("themeDark")]]} />

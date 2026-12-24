@@ -169,9 +169,10 @@ public class RelayClient : BackgroundService
     private readonly AccountService _accounts;
     private readonly UsageStore _usage;
     private readonly ActivityStore _activity;
+    private readonly Alerts _alerts;
 
-    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity)
-    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; }
+    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity, Alerts alerts)
+    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; _alerts = alerts; }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -204,9 +205,9 @@ public class RelayClient : BackgroundService
         var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get);
         var phones = new PhoneChannel(cfg.FamilyId);
         var sending = new SemaphoreSlim(1, 1); // a WebSocket allows one send at a time
-        async Task SendTo(string phoneId, JsonObject message, CancellationToken ct)
+        async Task SendTo(string phoneId, JsonObject message, CancellationToken ct, bool notify = false)
         {
-            var sealedText = phones.Seal(phoneId, message);
+            var sealedText = phones.Seal(phoneId, message, notify);
             if (sealedText == null) return;
             await sending.WaitAsync(ct);
             try { await ws.SendAsync(Encoding.UTF8.GetBytes(sealedText), WebSocketMessageType.Text, true, ct); }
@@ -226,6 +227,23 @@ public class RelayClient : BackgroundService
                 await Task.Delay(TimeSpan.FromSeconds(60), linked.Token);
                 await PushState(linked.Token);
             }
+        }, linked.Token);
+
+        // Alerts go to each phone that wants that kind. Ones older than an hour are not worth a buzz any more.
+        var alertSender = Task.Run(async () =>
+        {
+            while (await _alerts.Reader.WaitToReadAsync(linked.Token))
+                while (_alerts.Reader.TryRead(out var alert))
+                {
+                    if (DateTime.UtcNow - alert.AtUtc > Alerts.MaxAge) continue;
+                    var child = _settings.Load().Links.FirstOrDefault(l => l.Sid == alert.ChildSid)?.ChildName ?? "";
+                    foreach (var phone in phones.Phones.Where(p => AlertChoices.For(p).Contains(alert.Kind)).ToList())
+                        await SendTo(phone, new JsonObject
+                        {
+                            ["type"] = "notify", ["kind"] = alert.Kind, ["child"] = child, ["detail"] = alert.Detail,
+                            ["at"] = new DateTimeOffset(alert.AtUtc).ToUnixTimeMilliseconds(),
+                        }, linked.Token, notify: true);
+                }
         }, linked.Token);
 
         var buf = new byte[64 * 1024];
@@ -258,9 +276,20 @@ public class RelayClient : BackgroundService
                 if (type != "get-state" && type != "get-report" && type != "list-accounts")
                     _log.LogInformation("Phone {Phone} sent {Type}", from, type);
                 command.Remove("ts"); command.Remove("id");
+                if (type is "get-alerts" or "set-alerts")
+                {
+                    // Per phone, so they are answered here, where the sender is known.
+                    var kinds = type == "set-alerts" && command["kinds"] is JsonArray arr
+                        ? AlertChoices.Set(from!, arr.Select(k => k?.GetValue<string>() ?? ""))
+                        : AlertChoices.For(from!);
+                    var reply = new JsonObject { ["type"] = "alerts", ["kinds"] = new JsonArray(kinds.Select(k => (JsonNode)k).ToArray()) };
+                    if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
+                    await SendTo(from!, reply, stop);
+                    continue;
+                }
                 await SendTo(from!, handler.Handle(command.ToJsonString()), stop);
             }
         }
-        finally { linked.Cancel(); try { await pusher; } catch { } }
+        finally { linked.Cancel(); try { await pusher; } catch { } try { await alertSender; } catch { } }
     }
 }

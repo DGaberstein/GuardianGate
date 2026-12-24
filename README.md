@@ -10,6 +10,7 @@ An open parental control for Windows: the child knows it is there and sees the r
 - **Websites** in Edge and Chrome: a block list or "only these sites", safe search, no private windows.
 - **Hard to get around**: works in Safe Mode, children cannot change the time zone, time behind the lock screen does not count, and closing the notice signs the child out. Turning it off, changing settings or uninstalling needs the administrator's password.
 - **A phone app for the parent**: time left, lock and unlock, more time, no bedtime tonight, the weekly plan, websites and the 7-day report, from home or away. It is a web app served by the relay: open it on the phone and add it to the home screen.
+- **Notifications on the phone**, also while the app is closed: time is up, bedtime, the notice was got around, wrong parent passwords, a parent password was used. Each phone picks which ones it wants; they are end-to-end encrypted like everything else.
 - **Works offline**: the rules run on the PC, so protection keeps working without internet; only the phone needs it. The phone connects through a small relay, so nothing has to be opened on the home network.
 
 What it does not do: no hidden screenshots, no keystroke logging, no reading chats.
@@ -44,11 +45,11 @@ Needs the .NET 8 SDK (a newer SDK works too; with only a newer runtime installed
 ./installer/build-release.ps1        # tests, then dist/GuardianGate-Setup.exe and a zip
 cd app;   npm install; npm run dev   # phone app preview on http://127.0.0.1:5173
 cd relay; npm install; npm run deploy  # builds the phone app into relay/public/app, then deploys
+# once, for notifications: node scripts/make-vapid.mjs, then npx wrangler secret put VAPID_PRIVATE_JWK
 ```
 
 ## Roadmap
 1. A direct link on the home Wi-Fi, in an installed phone app (the web app cannot reach a PC on the local network)
-2. Notifications on the phone (time is up, a parent was needed, the notice was got around)
-3. One daily time shared across several PCs
-4. Web filter for Firefox and DNS category lists
-5. A signed setup file, so Windows shows no warning
+2. One daily time shared across several PCs
+3. Web filter for Firefox and DNS category lists
+4. A signed setup file, so Windows shows no warning

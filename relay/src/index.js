@@ -1,9 +1,10 @@
 import { statusPage, pickLanguage, STATUS_PAGE_HEADERS } from "./status-page.js";
+import { sendPush, vapidPublicKey } from "./webpush.js";
 
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const MAX_PAIR_ATTEMPTS = 5;
 const OLDER_PC_KEY = "agent"; // key used before version 2
-const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|forget|pc|phone)$/;
+const FAMILY_ID = /^\/family\/([A-Za-z0-9_-]{8,64})\/(create|invite|join|phones|revoke|forget|subscribe|pc|phone)$/;
 const PROTOCOL = "gg.v1";
 
 function randomHex(bytes) {
@@ -75,6 +76,7 @@ export class FamilyRoom {
     if (step === "phones") return this.phones(request);
     if (step === "revoke") return this.revoke(request);
     if (step === "forget") return this.forget(request);
+    if (step === "subscribe") return this.subscribe(request);
     if (step === "pc" || step === "phone") return this.connect(request, step);
     return json({ error: "not found" }, 404);
   }
@@ -165,6 +167,8 @@ export class FamilyRoom {
     if (!tokens.phones.some((p) => p.id === phoneId)) return json({ error: "no such phone" }, 404);
     tokens.phones = tokens.phones.filter((p) => p.id !== phoneId);
     await this.state.storage.put("tokens", tokens);
+    const subs = (await this.state.storage.get("subs")) ?? {};
+    if (subs[phoneId]) { delete subs[phoneId]; await this.state.storage.put("subs", subs); }
     for (const ws of this.state.getWebSockets(phoneId)) ws.close(4001, "removed");
     return json({ removed: phoneId });
   }
@@ -230,6 +234,38 @@ export class FamilyRoom {
     }
   }
 
+  // Phone only: where to send its notifications (a Web Push subscription), or null to stop them.
+  // The relay keeps only the push address; what is sent there is end-to-end encrypted by the PC.
+  async subscribe(request) {
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+    const tokens = await this.loadTokens();
+    const hash = await sha256Hex(bearer(request));
+    const phone = tokens?.phones.find((p) => p.hash === hash);
+    if (!phone) return json({ error: "unauthorized" }, 401);
+    const body = await request.json().catch(() => null);
+    const sub = body?.subscription ?? null;
+    const subs = (await this.state.storage.get("subs")) ?? {};
+    if (sub === null) delete subs[phone.id];
+    else {
+      const valid = typeof sub.endpoint === "string" && sub.endpoint.startsWith("https://") && sub.endpoint.length < 1000 &&
+        typeof sub.keys?.p256dh === "string" && typeof sub.keys?.auth === "string";
+      if (!valid) return json({ error: "bad subscription" }, 400);
+      subs[phone.id] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+    }
+    await this.state.storage.put("subs", subs);
+    return json({ ok: true });
+  }
+
+  // An alert from the PC for one phone: also sent as a push, so it arrives while the app is closed.
+  async push(phoneId, payload) {
+    const subs = (await this.state.storage.get("subs")) ?? {};
+    const sub = subs[phoneId];
+    if (!sub) return;
+    try {
+      if ((await sendPush(sub, payload, this.env)) === "gone") { delete subs[phoneId]; await this.state.storage.put("subs", subs); }
+    } catch { /* the push service is unreachable; the phone still sees it in the app */ }
+  }
+
   // PC only: delete the family (used when GuardianGate is uninstalled with its data). Every phone is unpaired.
   async forget(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
@@ -247,10 +283,12 @@ export class FamilyRoom {
     if (role === "pc") {
       // {"to": phone id, "e": ...} goes to that phone only. Each phone has its own key, so it could not read
       // another phone's message anyway; this also keeps traffic down.
-      let to = null;
-      try { to = typeof message === "string" ? JSON.parse(message).to ?? null : null; } catch { /* not JSON */ }
-      const targets = typeof to === "string" ? this.state.getWebSockets(to) : this.state.getWebSockets("phone");
+      let parsed = null;
+      try { parsed = typeof message === "string" ? JSON.parse(message) : null; } catch { /* not JSON */ }
+      const to = typeof parsed?.to === "string" ? parsed.to : null;
+      const targets = to ? this.state.getWebSockets(to) : this.state.getWebSockets("phone");
       for (const peer of targets) peer.send(message);
+      if (to && parsed.notify === true && typeof parsed.e === "string") await this.push(to, JSON.stringify({ e: parsed.e }));
       return;
     }
     if (typeof message !== "string") return; // the protocol is JSON text only
@@ -353,6 +391,10 @@ export default {
       return new Response(statusPage(pickLanguage(request.headers.get("Accept-Language"))), { headers: STATUS_PAGE_HEADERS });
     }
     if (path === "/pair") return pairWithCode(request, env);
+    if (path === "/vapid") {
+      if (!env.VAPID_PRIVATE_JWK) return json({ error: "notifications are not set up on this relay" }, 404);
+      return json({ publicKey: vapidPublicKey(env.VAPID_PRIVATE_JWK) });
+    }
     const match = path.match(FAMILY_ID);
     if (!match) return json({ error: "not found" }, 404);
     if (match[2] === "join" && request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });

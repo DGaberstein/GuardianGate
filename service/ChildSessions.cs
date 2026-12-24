@@ -87,6 +87,7 @@ public class ChildRequests
     private readonly Func<DateTime> _now;
     private readonly Action<string> _audit;
     private readonly Action<string, string, int> _record; // sid, event, count
+    private readonly Action<string, string, string?> _alert; // sid, alert kind, detail
 
     private record Failures(int Count, DateTime BlockedUntil);
     private record ParentToken(int SessionId, string ParentName, DateTime Expires);
@@ -95,8 +96,9 @@ public class ChildRequests
 
     public ChildRequests(SettingsStore store, Func<string, DateOnly, int> usedSeconds, Func<List<WinAccount>> accounts,
         IPasswordCheck passwords, ChildSessions sessions, Func<DateTime>? now = null, Action<string>? audit = null,
-        Action<string, string, int>? record = null)
+        Action<string, string, int>? record = null, Action<string, string, string?>? alert = null)
     {
+        _alert = alert ?? ((_, _, _) => { });
         _store = store; _usedSeconds = usedSeconds; _accounts = accounts; _passwords = passwords; _sessions = sessions;
         _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { }); _record = record ?? ((_, _, _) => { });
     }
@@ -169,6 +171,7 @@ public class ChildRequests
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         _tokens[token] = new ParentToken(sessionId, parent.Name, now + TokenLife);
         _audit($"Parent {parent.Name} signed in on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid}");
+        _alert(callerSid, AlertKinds.ParentUsed, parent.Name);
         return new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = token, ["parent"] = parent.Name };
     }
 
@@ -179,6 +182,7 @@ public class ChildRequests
         var until = count >= MaxFailures ? now + TimeSpan.FromMinutes(Math.Min(30, Math.Pow(2, count - MaxFailures))) : DateTime.MinValue;
         _failures[callerSid] = new Failures(count, until);
         _record(callerSid, ActivityEvents.WrongPassword, 1);
+        if (count == MaxFailures) _alert(callerSid, AlertKinds.WrongPassword, user);
         _audit($"Wrong parent password on the child screen (account typed: {user}, try {count})");
         var reply = new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wrong" };
         if (until > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds); }
