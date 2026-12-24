@@ -57,8 +57,7 @@ internal static class Ui
     // A light panel with a thin border. A plain panel ignores Padding for its contents, so the content is placed by hand.
     public static Panel Boxed(Control content)
     {
-        var card = new Panel { AutoSize = true, BackColor = Card, Padding = new Padding(18, 16, 18, 16), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(CardWidth, 0) };
-        card.Paint += (_, e) => { using var pen = new Pen(Line); e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1); };
+        var card = new CardPanel { AutoSize = true, Padding = new Padding(20, 18, 20, 18), Margin = new Padding(0, 0, 0, 14), MinimumSize = new Size(CardWidth, 0) };
         content.Location = new Point(card.Padding.Left, card.Padding.Top);
         if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth - 36, 0);
         card.Controls.Add(content);
@@ -88,107 +87,92 @@ internal static class Ui
 // Used by the setup wizard and the settings window.
 internal sealed class RulesEditor : FlowLayoutPanel
 {
-    private readonly TextBox _name = new() { Width = 260, Font = Ui.Body(11f) };
-    private readonly ComboBox[] _time = new ComboBox[7];
-    private readonly CheckBox[] _bedOn = new CheckBox[7];
-    private readonly DateTimePicker[] _bedFrom = new DateTimePicker[7];
-    private readonly DateTimePicker[] _bedTo = new DateTimePicker[7];
-    private readonly CheckBox _webOn = new() { AutoSize = true, Text = Txt.S("Filter websites in Edge and Chrome", "Webseiten in Edge und Chrome filtern") };
-    private readonly CheckBox _safeSearch = new() { AutoSize = true, Text = Txt.S("Safe search on Google, Bing and YouTube", "Sichere Suche bei Google, Bing und YouTube") };
-    private readonly CheckBox _noPrivate = new() { AutoSize = true, Text = Txt.S("No private or incognito windows", "Keine privaten oder Inkognito-Fenster") };
-    private readonly TextBox _blocked = new() { Multiline = true, Width = 560, Height = 60, ScrollBars = ScrollBars.Vertical, Font = Ui.Body(10f) };
-    private readonly TextBox _only = new() { Multiline = true, Width = 560, Height = 60, ScrollBars = ScrollBars.Vertical, Font = Ui.Body(10f), Visible = false };
-    private readonly RadioButton _modeBlock = new() { AutoSize = true, Checked = true, Text = Txt.S("Block these sites", "Diese Seiten sperren") };
-    private readonly RadioButton _modeOnly = new() { AutoSize = true, Text = Txt.S("Allow only these sites (everything else is blocked)", "Nur diese Seiten erlauben (alles andere ist gesperrt)") };
-    private readonly Label _listHint = Ui.Text("", 9.5f);
-    private readonly ListView _exceptions = new()
-    { View = View.Details, FullRowSelect = true, Width = Ui.CardWidth - 40, Height = 110, HeaderStyle = ColumnHeaderStyle.Nonclickable, Font = Ui.Body(9.5f) };
+    private readonly Field _name = new(260);
+    private readonly ChoiceBox[] _time = new ChoiceBox[7];
+    private readonly Toggle[] _bedOn = new Toggle[7];
+    private readonly ChoiceBox[] _bedFrom = new ChoiceBox[7];
+    private readonly ChoiceBox[] _bedTo = new ChoiceBox[7];
+    private readonly Toggle _webOn = new() { Text = Txt.S("Filter websites in Edge and Chrome", "Webseiten in Edge und Chrome filtern") };
+    private readonly Toggle _safeSearch = new() { Text = Txt.S("Safe search on Google, Bing and YouTube", "Sichere Suche bei Google, Bing und YouTube") };
+    private readonly Toggle _noPrivate = new() { Text = Txt.S("No private or incognito windows", "Keine privaten oder Inkognito-Fenster") };
+    private readonly Field _blocked = new(Ui.CardWidth - 40, multiline: true, height: 76);
+    private readonly Field _only = new(Ui.CardWidth - 40, multiline: true, height: 76) { Visible = false };
+    private readonly Radio _modeBlock = new() { Checked = true, Text = Txt.S("Block these sites", "Diese Seiten sperren") };
+    private readonly Radio _modeOnly = new() { Text = Txt.S("Allow only these sites", "Nur diese Seiten erlauben") };
+    private readonly Label _listHint = Ui.Text("", 9.5f, null, Ui.CardWidth - 40);
+    private readonly FlowLayoutPanel _exceptionRows = new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 6) };
     private List<DayException> _exceptionList = new();
+
+    // Times of day in 15-minute steps.
+    public static IEnumerable<(string, int)> Times() => Enumerable.Range(0, 96).Select(i => ($"{i / 4:00}:{i % 4 * 15:00}", i * 15));
+    public static IEnumerable<(string, int)> Durations() => WeekModel.MinuteChoices.Select(m => (WeekModel.Format(m, Ui.German), m));
 
     public RulesEditor()
     {
         FlowDirection = FlowDirection.TopDown; WrapContents = false; AutoSize = true; BackColor = Color.Transparent;
 
-        // Name
+        // Name and presets
         var nameRow = Ui.Row();
-        nameRow.Controls.Add(new Label { Text = Txt.S("Name", "Name"), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Padding = new Padding(0, 6, 8, 0) });
+        nameRow.Controls.Add(new Label { Text = Txt.S("Name", "Name"), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Padding = new Padding(0, 9, 12, 0) });
         nameRow.Controls.Add(_name);
         Controls.Add(nameRow);
-
-        // Presets
         var presets = Ui.Row();
-        presets.Controls.Add(new Label { Text = Txt.S("Start from:", "Vorlage:"), AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(), Padding = new Padding(0, 7, 6, 0) });
-        foreach (var p in Presets.All)
+        presets.Controls.Add(new Label { Text = Txt.S("Start from:", "Vorlage:"), AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(), Padding = new Padding(0, 10, 8, 0) });
+        foreach (var pr in Presets.All)
         {
-            var b = Ui.Button(Ui.German ? p.German : p.English);
-            b.Click += (_, _) => SetWeek(Presets.Week(p));
+            var b = Ui.Button(Ui.German ? pr.German : pr.English);
+            b.Click += (_, _) => SetWeek(Presets.Week(pr));
             presets.Controls.Add(b);
         }
+        presets.Margin = new Padding(0, 0, 0, 14);
         Controls.Add(presets);
 
-        // Week grid
+        // Week
+        var week = Ui.Column(Ui.CardWidth - 40);
+        week.Controls.Add(Ui.Heading(Txt.S("Weekly plan", "Wochenplan"), 13f));
         var grid = new TableLayoutPanel { ColumnCount = 5, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 4) };
         foreach (var head in new[] { "", Txt.S("Time a day", "Zeit pro Tag"), Txt.S("Bedtime", "Schlafenszeit"), Txt.S("from", "von"), Txt.S("to", "bis") })
-            grid.Controls.Add(new Label { Text = head, AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(9f), Margin = new Padding(4, 0, 4, 2) });
+            grid.Controls.Add(new Label { Text = head, AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(9f), Margin = new Padding(0, 0, 4, 4) });
         for (var i = 0; i < 7; i++)
         {
-            var day = ScheduleText.WeekOrder[i];
-            _time[i] = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Font = Ui.Body() };
-            _time[i].Items.AddRange(WeekModel.MinuteChoices.Select(m => (object)WeekModel.Format(m, Ui.German)).ToArray());
-            _bedOn[i] = new CheckBox { AutoSize = true, Text = Txt.S("on", "an"), Margin = new Padding(8, 6, 4, 0) };
-            _bedFrom[i] = TimePicker();
-            _bedTo[i] = TimePicker();
             var idx = i;
-            _bedOn[i].CheckedChanged += (_, _) => { _bedFrom[idx].Enabled = _bedTo[idx].Enabled = _bedOn[idx].Checked; };
-            grid.Controls.Add(new Label { Text = Ui.Day(day), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 7, 12, 0) });
-            grid.Controls.Add(_time[i]);
-            grid.Controls.Add(_bedOn[i]);
-            grid.Controls.Add(_bedFrom[i]);
-            grid.Controls.Add(_bedTo[i]);
+            _time[i] = new ChoiceBox(130); _time[i].SetItems(Durations());
+            _bedOn[i] = new Toggle { Margin = new Padding(6, 4, 6, 0) };
+            _bedFrom[i] = new ChoiceBox(88); _bedFrom[i].SetItems(Times());
+            _bedTo[i] = new ChoiceBox(88); _bedTo[i].SetItems(Times());
+            _bedOn[i].CheckedChanged += (_, _) => _bedFrom[idx].Enabled = _bedTo[idx].Enabled = _bedOn[idx].Checked;
+            grid.Controls.Add(new Label { Text = Ui.Day(ScheduleText.WeekOrder[i]), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 9, 14, 0) });
+            foreach (var c in new Control[] { _time[i], _bedOn[i], _bedFrom[i], _bedTo[i] }) { c.Margin = new Padding(c.Margin.Left, 3, 8, 3); grid.Controls.Add(c); }
         }
-        Controls.Add(Ui.Boxed(grid));
-
-        var copy = new LinkLabel { Text = Txt.S("Copy Monday to Tuesday–Thursday", "Montag für Dienstag bis Donnerstag übernehmen"), AutoSize = true, LinkColor = Ui.Forest, Margin = new Padding(0, 0, 0, 12) };
+        week.Controls.Add(grid);
+        var copy = new LinkLabel { Text = Txt.S("Copy Monday to Tuesday–Thursday", "Montag für Dienstag bis Donnerstag übernehmen"), AutoSize = true, LinkColor = Ui.Forest, ActiveLinkColor = Ui.Tang, Margin = new Padding(0, 8, 0, 4) };
         copy.LinkClicked += (_, _) => { var w = GetWeek(); SetWeek(new[] { w[0], w[0], w[0], w[0], w[4], w[5], w[6] }); };
-        Controls.Add(copy);
-        Controls.Add(Ui.Text(Txt.S("A bedtime that runs past midnight belongs to the evening it starts on: Friday 22:00 to 08:00 also covers Saturday morning.",
-                                   "Eine Schlafenszeit über Mitternacht gehört zum Abend, an dem sie beginnt: Freitag 22:00 bis 08:00 gilt auch Samstagmorgen."), 9f));
+        week.Controls.Add(copy);
+        week.Controls.Add(Ui.Text(Txt.S("A bedtime past midnight belongs to the evening it starts on: Friday 22:00 to 08:00 also covers Saturday morning.",
+                                        "Eine Schlafenszeit über Mitternacht gehört zum Abend, an dem sie beginnt: Freitag 22:00 bis 08:00 gilt auch Samstagmorgen."), 9f, null, Ui.CardWidth - 40));
+        Controls.Add(Ui.Boxed(week));
 
         // Web
-        var web = Ui.Column(600);
+        var web = Ui.Column(Ui.CardWidth - 40);
         web.Controls.Add(Ui.Heading(Txt.S("Websites", "Webseiten"), 13f));
         web.Controls.AddRange(new Control[] { _webOn, _safeSearch, _noPrivate });
-        var mode = Ui.Row();
+        var mode = Ui.Row(); mode.Margin = new Padding(0, 8, 0, 2);
         mode.Controls.AddRange(new Control[] { _modeBlock, _modeOnly });
-        web.Controls.Add(mode);
-        web.Controls.Add(_listHint);
-        web.Controls.Add(_blocked);
-        web.Controls.Add(_only);
+        web.Controls.AddRange(new Control[] { mode, _listHint, _blocked, _only });
         _modeOnly.CheckedChanged += (_, _) => ShowListMode();
         _webOn.CheckedChanged += (_, _) => EnableWeb(_webOn.Checked);
         ShowListMode();
         Controls.Add(Ui.Boxed(web));
 
-        // Exceptions
-        var ex = Ui.Column(620);
+        // Days with other rules
+        var ex = Ui.Column(Ui.CardWidth - 40);
         ex.Controls.Add(Ui.Heading(Txt.S("Days with other rules", "Tage mit anderen Regeln"), 13f));
         ex.Controls.Add(Ui.Text(Txt.S("Holidays, birthdays or an exam day. These dates replace the weekly plan.",
                                       "Ferien, Geburtstage oder ein Prüfungstag. Diese Tage ersetzen den Wochenplan."), 9.5f));
-        foreach (var (title, w) in new[] { (Txt.S("From", "Von"), 88), (Txt.S("To", "Bis"), 88), (Txt.S("Time", "Zeit"), 100), (Txt.S("Bedtime", "Schlafenszeit"), 100), (Txt.S("Note", "Notiz"), 160) })
-            _exceptions.Columns.Add(title, w);
-        ex.Controls.Add(_exceptions);
-        var exButtons = Ui.Row();
-        var add = Ui.Button(Txt.S("Add dates…", "Tage hinzufügen…"));
-        var remove = Ui.Danger(Txt.S("Remove", "Entfernen"));
+        ex.Controls.Add(_exceptionRows);
+        var add = Ui.Button(Txt.S("+ Add days", "+ Tage hinzufügen"));
         add.Click += (_, _) => AddException();
-        remove.Click += (_, _) =>
-        {
-            foreach (var i in _exceptions.SelectedIndices.Cast<int>().OrderByDescending(i => i)) _exceptionList.RemoveAt(i);
-            ShowExceptions();
-        };
-        exButtons.Controls.AddRange(new Control[] { add, remove });
-        exButtons.Margin = new Padding(0, 8, 0, 0);
-        ex.Controls.Add(exButtons);
+        ex.Controls.Add(add);
         Controls.Add(Ui.Boxed(ex));
     }
 
@@ -200,30 +184,24 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var only = _modeOnly.Checked;
         _blocked.Visible = !only; _only.Visible = only;
         _listHint.Text = only
-            ? Txt.S("Allowed sites, one per line (subdomains are included). Good for young children or school time.",
-                    "Erlaubte Seiten, eine pro Zeile (Unterseiten zählen mit). Gut für kleine Kinder oder die Schulzeit.")
-            : Txt.S("Blocked sites, one per line or separated by commas (subdomains are included):",
-                    "Gesperrte Seiten, eine pro Zeile oder mit Komma getrennt (Unterseiten zählen mit):");
+            ? Txt.S("Allowed sites, one per line. Everything else is blocked. Good for young children or school time.",
+                    "Erlaubte Seiten, eine pro Zeile. Alles andere ist gesperrt. Gut für kleine Kinder oder die Schulzeit.")
+            : Txt.S("Blocked sites, one per line (subdomains are included).", "Gesperrte Seiten, eine pro Zeile (Unterseiten zählen mit).");
     }
 
     private static readonly char[] SiteSeparators = { ',', ';', '\n', '\r', ' ' };
+    private static List<string> Sites(Field f) => WebFilterPolicy.CleanList(f.Box.Text.Split(SiteSeparators, StringSplitOptions.RemoveEmptyEntries));
 
-    private static List<string> Sites(TextBox box) =>
-        WebFilterPolicy.CleanList(box.Text.Split(SiteSeparators, StringSplitOptions.RemoveEmptyEntries));
-
-    private static DateTimePicker TimePicker() => new()
-    { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80, Font = Ui.Body() };
-
-    public string ChildName => _name.Text.Trim();
+    public string ChildName => _name.Box.Text.Trim();
 
     public void Load(ChildLink link)
     {
-        _name.Text = link.ChildName;
+        _name.Box.Text = link.ChildName;
         SetWeek(WeekModel.FromLink(link));
         var w = link.Web ?? new WebFilterSettings();
         _webOn.Checked = w.On; _safeSearch.Checked = w.SafeSearch; _noPrivate.Checked = w.NoPrivateWindows;
-        _blocked.Text = string.Join(Environment.NewLine, w.Blocked ?? new());
-        _only.Text = string.Join(Environment.NewLine, w.OnlyAllowed ?? new());
+        _blocked.Box.Text = string.Join(Environment.NewLine, w.Blocked ?? new());
+        _only.Box.Text = string.Join(Environment.NewLine, w.OnlyAllowed ?? new());
         _modeOnly.Checked = (w.OnlyAllowed?.Count ?? 0) > 0;
         _modeBlock.Checked = !_modeOnly.Checked;
         ShowListMode();
@@ -232,7 +210,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         ShowExceptions();
     }
 
-    // The edited link. Anything this screen does not show (lock, extra time, "only these sites") is kept.
+    // The edited link. Anything this screen does not show (lock, extra time, "no bedtime tonight") is kept.
     public ChildLink Apply(ChildLink link)
     {
         var name = ChildName.Length > 0 ? ChildName : link.ChildName;
@@ -250,30 +228,37 @@ internal sealed class RulesEditor : FlowLayoutPanel
     {
         for (var i = 0; i < 7; i++)
         {
-            _time[i].SelectedIndex = Array.IndexOf(WeekModel.MinuteChoices, WeekModel.Nearest(days[i].LimitMinutes));
+            _time[i].SelectValue(WeekModel.Nearest(days[i].LimitMinutes));
             _bedOn[i].Checked = days[i].BedtimeOn;
-            _bedFrom[i].Value = DateTime.Today + days[i].Start.ToTimeSpan();
-            _bedTo[i].Value = DateTime.Today + days[i].End.ToTimeSpan();
+            _bedFrom[i].SelectValue(days[i].Start.Hour * 60 + days[i].Start.Minute);
+            _bedTo[i].SelectValue(days[i].End.Hour * 60 + days[i].End.Minute);
             _bedFrom[i].Enabled = _bedTo[i].Enabled = days[i].BedtimeOn;
         }
     }
 
-    private DayRule[] GetWeek() => Enumerable.Range(0, 7).Select(i => new DayRule(
-        WeekModel.MinuteChoices[Math.Max(0, _time[i].SelectedIndex)], _bedOn[i].Checked,
-        TimeOnly.FromDateTime(_bedFrom[i].Value), TimeOnly.FromDateTime(_bedTo[i].Value))).ToArray();
+    private static TimeOnly At(ChoiceBox c) => new(c.SelectedValue / 60, c.SelectedValue % 60);
+
+    private DayRule[] GetWeek() => Enumerable.Range(0, 7).Select(i => new DayRule(_time[i].SelectedValue, _bedOn[i].Checked, At(_bedFrom[i]), At(_bedTo[i]))).ToArray();
 
     private void ShowExceptions()
     {
-        _exceptions.Items.Clear();
-        foreach (var e in _exceptionList)
+        _exceptionRows.SuspendLayout();
+        _exceptionRows.Controls.Clear();
+        if (_exceptionList.Count == 0) _exceptionRows.Controls.Add(Ui.Text(Txt.S("None planned.", "Keine geplant."), 10f, Ui.Soft));
+        foreach (var e in _exceptionList.ToList())
         {
-            var item = new ListViewItem(e.From.ToString("dd.MM.yyyy"));
-            item.SubItems.Add(e.To.ToString("dd.MM.yyyy"));
-            item.SubItems.Add(WeekModel.Format(e.Rule.LimitMinutes, Ui.German));
-            item.SubItems.Add(e.Rule.BedtimeOn ? $"{e.Rule.Start:HH\\:mm}–{e.Rule.End:HH\\:mm}" : Txt.S("none", "keine"));
-            item.SubItems.Add(e.Note ?? "");
-            _exceptions.Items.Add(item);
+            var row = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 6), Width = Ui.CardWidth - 40 };
+            var when = e.From == e.To ? e.From.ToString("dd.MM.yyyy") : $"{e.From:dd.MM.} – {e.To:dd.MM.yyyy}";
+            var what = $"{WeekModel.Format(e.Rule.LimitMinutes, Ui.German)} · " + (e.Rule.BedtimeOn ? $"{e.Rule.Start:HH\\:mm}–{e.Rule.End:HH\\:mm}" : Txt.S("no bedtime", "keine Schlafenszeit"));
+            var text = new Label { AutoSize = true, Font = Ui.Body(10f), ForeColor = Ui.Ink, Text = $"{when}   {what}" + (e.Note != null ? $"   {e.Note}" : ""), Margin = new Padding(0, 9, 12, 0), MaximumSize = new Size(Ui.CardWidth - 170, 0) };
+            var remove = Ui.Danger(Txt.S("Remove", "Entfernen"));
+            var item = e;
+            remove.Click += (_, _) => { _exceptionList.Remove(item); ShowExceptions(); };
+            row.Controls.Add(text, 0, 0);
+            row.Controls.Add(remove, 1, 0);
+            _exceptionRows.Controls.Add(row);
         }
+        _exceptionRows.ResumeLayout();
     }
 
     private void AddException()
@@ -289,13 +274,13 @@ internal sealed class RulesEditor : FlowLayoutPanel
 
 internal sealed class ExceptionDialog : Form
 {
-    private readonly DateTimePicker _from = new() { Format = DateTimePickerFormat.Short, Width = 130 };
-    private readonly DateTimePicker _to = new() { Format = DateTimePickerFormat.Short, Width = 130 };
-    private readonly ComboBox _time = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-    private readonly CheckBox _bed = new() { AutoSize = true, Text = Txt.S("Bedtime", "Schlafenszeit") };
-    private readonly DateTimePicker _bedFrom = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80 };
-    private readonly DateTimePicker _bedTo = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80 };
-    private readonly TextBox _note = new() { Width = 300, MaxLength = 60 };
+    private readonly DateTimePicker _from = new() { Format = DateTimePickerFormat.Short, Width = 140, Font = Ui.Body(10.5f) };
+    private readonly DateTimePicker _to = new() { Format = DateTimePickerFormat.Short, Width = 140, Font = Ui.Body(10.5f) };
+    private readonly ChoiceBox _time = new(160);
+    private readonly Toggle _bed = new() { Text = Txt.S("Bedtime", "Schlafenszeit") };
+    private readonly ChoiceBox _bedFrom = new(88);
+    private readonly ChoiceBox _bedTo = new(88);
+    private readonly Field _note = new(300);
     private readonly Label _error = Ui.Text("", 9.5f, Ui.Berry);
     public DayException? Result { get; private set; }
 
@@ -303,26 +288,26 @@ internal sealed class ExceptionDialog : Form
     {
         Text = Txt.S("Days with other rules", "Tage mit anderen Regeln");
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
-        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(18);
+        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(22);
+        _note.Box.MaxLength = 60;
 
         _from.Value = _to.Value = DateTime.Today;
-        _time.Items.AddRange(WeekModel.MinuteChoices.Select(m => (object)WeekModel.Format(m, Ui.German)).ToArray());
-        _time.SelectedIndex = Array.IndexOf(WeekModel.MinuteChoices, WeekModel.Nearest(start.LimitMinutes));
+        _time.SetItems(RulesEditor.Durations()); _time.SelectValue(WeekModel.Nearest(start.LimitMinutes));
+        _bedFrom.SetItems(RulesEditor.Times()); _bedFrom.SelectValue(start.Start.Hour * 60 + start.Start.Minute);
+        _bedTo.SetItems(RulesEditor.Times()); _bedTo.SelectValue(start.End.Hour * 60 + start.End.Minute);
         _bed.Checked = start.BedtimeOn;
-        _bedFrom.Value = DateTime.Today + start.Start.ToTimeSpan();
-        _bedTo.Value = DateTime.Today + start.End.ToTimeSpan();
         _bed.CheckedChanged += (_, _) => _bedFrom.Enabled = _bedTo.Enabled = _bed.Checked;
 
-        var table = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+        var table = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent };
         void Add(string label, params Control[] cs)
         {
-            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Soft, Margin = new Padding(0, 8, 12, 0) });
-            var row = Ui.Row(); row.Margin = new Padding(0, 2, 0, 2); row.Controls.AddRange(cs); table.Controls.Add(row);
+            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Soft, Margin = new Padding(0, 10, 14, 0) });
+            var row = Ui.Row(); row.Margin = new Padding(0, 3, 0, 3); row.Controls.AddRange(cs); table.Controls.Add(row);
         }
         Add(Txt.S("From", "Von"), _from);
         Add(Txt.S("To", "Bis"), _to);
         Add(Txt.S("Time that day", "Zeit an dem Tag"), _time);
-        Add("", _bed, _bedFrom, new Label { Text = "–", AutoSize = true, Padding = new Padding(0, 5, 0, 0) }, _bedTo);
+        Add("", _bed, _bedFrom, _bedTo);
         Add(Txt.S("Note", "Notiz"), _note);
 
         var ok = Ui.Button(Txt.S("Add", "Hinzufügen"), primary: true);
@@ -335,13 +320,13 @@ internal sealed class ExceptionDialog : Form
             if (to < from) { _error.Text = Txt.S("The last day is before the first.", "Der letzte Tag liegt vor dem ersten."); return; }
             if (to.DayNumber - from.DayNumber >= ScheduleText.MaxExceptionDays) { _error.Text = Txt.S("At most one year.", "Höchstens ein Jahr."); return; }
             if (to < DateOnly.FromDateTime(DateTime.Today)) { _error.Text = Txt.S("These days are already over.", "Diese Tage sind schon vorbei."); return; }
-            var rule = new DayRule(WeekModel.MinuteChoices[_time.SelectedIndex], _bed.Checked,
-                TimeOnly.FromDateTime(_bedFrom.Value), TimeOnly.FromDateTime(_bedTo.Value));
-            Result = new DayException(from, to, rule, string.IsNullOrWhiteSpace(_note.Text) ? null : _note.Text.Trim());
+            var rule = new DayRule(_time.SelectedValue, _bed.Checked, new TimeOnly(_bedFrom.SelectedValue / 60, _bedFrom.SelectedValue % 60), new TimeOnly(_bedTo.SelectedValue / 60, _bedTo.SelectedValue % 60));
+            var note = _note.Box.Text.Trim();
+            Result = new DayException(from, to, rule, note.Length == 0 ? null : note);
             DialogResult = DialogResult.OK;
         };
-        var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel });
-        var column = Ui.Column(460);
+        var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel }); buttons.Margin = new Padding(0, 12, 0, 0);
+        var column = Ui.Column(480);
         column.Controls.AddRange(new Control[] { table, _error, buttons });
         Controls.Add(column);
         AcceptButton = ok; CancelButton = cancel;

@@ -101,8 +101,8 @@ internal sealed class SettingsForm : ParentWindow
         _current = select ?? (_current != null && links.Any(l => l.Sid == _current) ? _current : links.FirstOrDefault()?.Sid);
         _editor = null;
 
-        var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Font = Ui.Body(11f), Margin = new Padding(0, 6, 10, 0) };
-        pick.Items.AddRange(links.Select(l => (object)l.ChildName).ToArray());
+        var pick = new ChoiceBox(240) { Margin = new Padding(0, 2, 10, 0) };
+        pick.SetItems(links.Select((l, i) => (l.ChildName, i)));
         var add = Ui.Button(Txt.S("+ Add a child", "+ Kind hinzufügen"));
         var remove = Ui.Danger(Txt.S("Remove child", "Kind entfernen"));
         remove.Margin = new Padding(24, 0, 0, 0); // set apart from Add
@@ -261,8 +261,8 @@ internal sealed class SettingsForm : ParentWindow
             ShowPage(content.ToArray()); Buttons(close); return;
         }
         var link = links.FirstOrDefault(l => l.Sid == sid) ?? links[0];
-        var pick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Font = Ui.Body(11f) };
-        pick.Items.AddRange(links.Select(l => (object)l.ChildName).ToArray());
+        var pick = new ChoiceBox(240) { Margin = new Padding(0, 0, 0, 10) };
+        pick.SetItems(links.Select((l, i) => (l.ChildName, i)));
         pick.SelectedIndex = links.IndexOf(link);
         pick.SelectedIndexChanged += (_, _) => ActivityPage(links[pick.SelectedIndex].Sid);
         content.Add(pick);
@@ -395,7 +395,7 @@ internal sealed class SettingsForm : ParentWindow
         col.Controls.Add(Ui.Heading(Txt.S("Direct link on the home Wi-Fi", "Direkte Verbindung im WLAN zu Hause"), 13f));
         col.Controls.Add(Ui.Text(Txt.S("For the installed GuardianGate phone app: at home it talks to this PC directly, also when the internet is down. Other devices on your network can reach the port, but nothing works without a paired phone's key. The web app in the browser always uses the relay.",
                                        "Für die installierte GuardianGate-Handy-App: Zu Hause spricht sie direkt mit diesem PC, auch wenn das Internet weg ist. Andere Geräte im Netz erreichen den Port, aber ohne den Schlüssel eines gekoppelten Handys geht nichts. Die Web-App im Browser nutzt immer das Relay."), 10f));
-        var box = new CheckBox { AutoSize = true, Checked = _store.Load().LocalLink, Font = Ui.Body(10.5f), ForeColor = Ui.Ink,
+        var box = new Toggle { Checked = _store.Load().LocalLink, Font = Ui.Body(10.5f), ForeColor = Ui.Ink,
             Text = Txt.S($"Allow the direct link (port {LocalLink.Port}, only from this home network)", $"Direkte Verbindung erlauben (Port {LocalLink.Port}, nur aus diesem Heimnetz)") };
         var note = Ui.Text("", 9.5f, Ui.Forest);
         box.CheckedChanged += (_, _) =>
@@ -455,7 +455,7 @@ internal sealed class SettingsForm : ParentWindow
             (DnsFilter.Family, Txt.S("Also block adult content", "Auch Inhalte für Erwachsene sperren")),
         })
         {
-            var radio = new RadioButton { AutoSize = true, Text = label, Checked = current == level, Font = Ui.Body(10.5f), ForeColor = Ui.Ink };
+            var radio = new Radio { Text = label, Checked = current == level };
             radio.CheckedChanged += (_, _) =>
             {
                 if (!radio.Checked) return;

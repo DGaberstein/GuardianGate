@@ -170,17 +170,17 @@ internal sealed class SetupWizard : ParentWindow
             next.Enabled = false;
             content.Add(Ui.Notice(Txt.S($"Your account \"{me}\" has no password. Then a child could pass the Windows admin prompt just by clicking Yes. Please set one now:",
                                         $"Dein Konto \"{me}\" hat kein Passwort. Dann könnte ein Kind die Windows-Admin-Abfrage einfach mit Ja bestätigen. Bitte lege jetzt eins fest:"), warning: true));
-            var p1 = new TextBox { UseSystemPasswordChar = true, Width = 240, Font = Ui.Body(11f) };
-            var p2 = new TextBox { UseSystemPasswordChar = true, Width = 240, Font = Ui.Body(11f) };
+            var p1 = new Field(260); p1.Box.UseSystemPasswordChar = true;
+            var p2 = new Field(260); p2.Box.UseSystemPasswordChar = true;
             var msg = Ui.Text("", 9.5f, Ui.Berry);
             var set = Ui.Button(Txt.S("Set password", "Passwort festlegen"), primary: true);
             set.Click += (_, _) =>
             {
-                if (p1.Text.Length < 4) { msg.Text = Txt.S("At least 4 characters.", "Mindestens 4 Zeichen."); return; }
-                if (p1.Text != p2.Text) { msg.Text = Txt.S("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."); return; }
-                try { SetupActions.SetPassword(SetupActions.CurrentUserSid, p1.Text); }
+                if (p1.Box.Text.Length < 4) { msg.Text = Txt.S("At least 4 characters.", "Mindestens 4 Zeichen."); return; }
+                if (p1.Box.Text != p2.Box.Text) { msg.Text = Txt.S("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."); return; }
+                try { SetupActions.SetPassword(SetupActions.CurrentUserSid, p1.Box.Text); }
                 catch (Exception ex) { msg.Text = Err(ex); return; }
-                p1.Text = p2.Text = "";
+                p1.Box.Text = p2.Box.Text = "";
                 msg.ForeColor = Ui.Forest; msg.Text = Txt.S("Done. Remember this password: you need it to unlock your child's PC.", "Erledigt. Merke dir das Passwort: Du brauchst es, um den PC deines Kindes zu entsperren.");
                 next.Enabled = true; set.Enabled = false;
             };
@@ -213,7 +213,7 @@ internal sealed class SetupWizard : ParentWindow
             foreach (var c in _choices)
             {
                 var row = Ui.Column(660);
-                var pick = new CheckBox
+                var pick = new Toggle
                 {
                     AutoSize = true, Checked = c.Selected, Font = Ui.Body(11f, FontStyle.Bold), ForeColor = Ui.Ink,
                     Text = $"{c.Account.Name}   ·   {(c.Account.IsAdministrator ? Txt.S("Administrator", "Administrator") : Txt.S("Standard account", "Standard-Konto"))}",
@@ -222,7 +222,7 @@ internal sealed class SetupWizard : ParentWindow
                 row.Controls.Add(pick);
                 if (c.Account.IsAdministrator)
                 {
-                    var std = new CheckBox
+                    var std = new Toggle
                     {
                         AutoSize = true, Checked = c.MakeStandard, Margin = new Padding(24, 2, 0, 4), ForeColor = Ui.Ink,
                         Text = Txt.S("Make it a standard account (recommended: an administrator can switch GuardianGate off)",
@@ -436,15 +436,16 @@ internal static class ProtectionChecks
 
 internal sealed class NewAccountDialog : Form
 {
-    private readonly TextBox _name = new() { Width = 260, MaxLength = 20, Font = Ui.Body(11f) };
-    private readonly TextBox _p1 = new() { Width = 260, UseSystemPasswordChar = true, Font = Ui.Body(11f) };
-    private readonly TextBox _p2 = new() { Width = 260, UseSystemPasswordChar = true, Font = Ui.Body(11f) };
+    private readonly Field _name = new(300);
+    private readonly Field _p1 = new(300);
+    private readonly Field _p2 = new(300);
     private readonly Label _error = Ui.Text("", 9.5f, Ui.Berry, 360);
     public WinAccount? NewAccount { get; private set; }
 
     public NewAccountDialog()
     {
         Text = Txt.S("New account for a child", "Neues Konto für ein Kind");
+        _name.Box.MaxLength = 20; _p1.Box.UseSystemPasswordChar = true; _p2.Box.UseSystemPasswordChar = true;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(20);
         var ok = Ui.Button(Txt.S("Create account", "Konto anlegen"), primary: true);
@@ -452,8 +453,8 @@ internal sealed class NewAccountDialog : Form
         cancel.DialogResult = DialogResult.Cancel;
         ok.Click += (_, _) =>
         {
-            if (_p1.Text != _p2.Text) { _error.Text = Txt.S("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."); return; }
-            try { NewAccount = SetupActions.CreateChildAccount(_name.Text, _p1.Text); DialogResult = DialogResult.OK; }
+            if (_p1.Box.Text != _p2.Box.Text) { _error.Text = Txt.S("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."); return; }
+            try { NewAccount = SetupActions.CreateChildAccount(_name.Box.Text, _p1.Box.Text); DialogResult = DialogResult.OK; }
             catch (Exception ex) { _error.Text = ex.Message; }
         };
         var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel });
@@ -523,7 +524,7 @@ internal sealed class UninstallForm : ParentWindow
         ClientSize = new Size(720, 560);
         if (cleanupOnly) { CleanupOnly(); return; }
         Header.Text = Txt.S("Uninstall", "Deinstallieren");
-        var keep = new CheckBox
+        var keep = new Toggle
         {
             AutoSize = true, Checked = true, ForeColor = Ui.Ink, Font = Ui.Body(10.5f),
             Text = Txt.S("Keep the rules and used time, in case GuardianGate is installed again", "Regeln und genutzte Zeit behalten, falls GuardianGate wieder installiert wird"),

@@ -210,10 +210,9 @@ internal sealed class ParentPanel : FlowLayoutPanel
     private readonly ServiceLink _service;
     private readonly Action _changed;
     // Dark fields to match the screen (white boxes looked out of place on it).
-    private readonly ComboBox _who = new() { DropDownStyle = ComboBoxStyle.DropDownList, Font = Look.Font(13), Width = 340, FlatStyle = FlatStyle.Flat,
-        BackColor = Color.FromArgb(40, 52, 47), ForeColor = Look.Text, Margin = new Padding(0, 0, 0, 14) };
-    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Font = Look.Font(13), Width = 340, BorderStyle = BorderStyle.FixedSingle,
-        BackColor = Color.FromArgb(40, 52, 47), ForeColor = Look.Text, Margin = new Padding(0, 0, 0, 8) };
+    private readonly ChoiceBox _who = new(340) { Dark = true, Font = Look.Font(12), Height = 40, Margin = new Padding(0, 0, 0, 14) };
+    private readonly Field _password = new(340) { Margin = new Padding(0, 0, 0, 8) };
+    private List<string> _parents = new();
     private readonly Label _message = Look.Label("", 11, Look.Error);
     private readonly FlowLayoutPanel _login = Column();
     private readonly FlowLayoutPanel _choices = Column();
@@ -231,24 +230,16 @@ internal sealed class ParentPanel : FlowLayoutPanel
         Margin = new Padding(0, 8, 0, 0);
         // Rounded corners like the app's cards.
         Resize += (_, _) => { using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 16); Region = new Region(path); };
-        // Windows draws a dropdown's selection white; draw it in the screen's colours instead.
-        _who.DrawMode = DrawMode.OwnerDrawFixed;
-        _who.ItemHeight = 26;
-        _who.DrawItem += (_, e) =>
-        {
-            if (e.Index < 0) return;
-            var selected = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            using var bg = new SolidBrush(selected ? Look.Accent : _who.BackColor);
-            e.Graphics.FillRectangle(bg, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, _who.Items[e.Index]?.ToString(), _who.Font, new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
-                selected ? Color.White : Look.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-        };
+        _password.MakeDark();
+        _password.Box.UseSystemPasswordChar = true;
+        _password.Box.Font = Look.Font(12);
+        _password.Height = 40;
 
         var ok = Look.Button(Txt.S("Continue", "Weiter"), primary: true);
         var cancel = Look.Button(Txt.S("Cancel", "Abbrechen"));
         ok.Click += async (_, _) => await SignIn();
         cancel.Click += (_, _) => Close();
-        _password.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SignIn(); } };
+        _password.Box.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SignIn(); } };
         var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
         ok.Margin = new Padding(0, 0, 10, 0); cancel.Margin = Padding.Empty;
         buttons.Controls.AddRange(new Control[] { ok, cancel });
@@ -269,11 +260,11 @@ internal sealed class ParentPanel : FlowLayoutPanel
     public void Prepare(JsonObject status)
     {
         var parents = (status["parents"] as JsonArray)?.Select(p => p?.GetValue<string>() ?? "").Where(p => p != "").ToList() ?? new();
-        if (!parents.SequenceEqual(_who.Items.Cast<string>()))
+        if (!parents.SequenceEqual(_parents))
         {
-            _who.Items.Clear();
-            _who.Items.AddRange(parents.Cast<object>().ToArray());
-            if (_who.Items.Count > 0) _who.SelectedIndex = 0;
+            _parents = parents;
+            _who.SetItems(parents.Select((p, i) => (p, i)));
+            if (parents.Count > 0) _who.SelectedIndex = 0;
         }
         if (SignedIn) ShowChoices(status);
         else if (Controls.Contains(_choices)) Reset(); // the parent sign-in ran out
@@ -281,20 +272,21 @@ internal sealed class ParentPanel : FlowLayoutPanel
 
     public void Reset()
     {
-        _password.Text = ""; _message.Text = ""; _token = null;
+        _password.Box.Text = ""; _message.Text = ""; _token = null;
         Controls.Clear(); Controls.Add(_login);
     }
 
-    public void FocusPassword() => _password.Focus();
+    public void FocusPassword() => _password.Box.Focus();
 
     private void Close() { Reset(); Closed?.Invoke(); }
 
     private async Task SignIn()
     {
-        if (_who.SelectedItem is not string user || _password.Text.Length == 0) return;
+        var user = _who.SelectedText;
+        if (user.Length == 0 || _password.Box.Text.Length == 0) return;
         _message.Text = "";
-        var reply = await _service.Send(new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Text });
-        _password.Text = "";
+        var reply = await _service.Send(new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Box.Text });
+        _password.Box.Text = "";
         if (reply == null) { _message.Text = Txt.S("GuardianGate is not answering. Try again.", "GuardianGate antwortet nicht. Bitte nochmal."); return; }
         if (reply["ok"]?.GetValue<bool>() == true)
         {
@@ -592,8 +584,7 @@ internal sealed class WarningToast : Form
     {
         _message = message;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Look.Back; Size = new Size(380, 96); DoubleBuffered = true;
-        using (var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 14)) Region = new Region(path);
+        BackColor = Look.Panel; Size = new Size(380, 96); DoubleBuffered = true;
         var close = new System.Windows.Forms.Timer { Interval = 10000 };
         close.Tick += (_, _) => { close.Stop(); Close(); };
         Shown += (_, _) =>
@@ -606,6 +597,14 @@ internal sealed class WarningToast : Form
             close.Start();
         };
         Click += (_, _) => Close();
+    }
+
+    // The rounded outline is set after Windows has scaled the window (on a 125% screen the size changes).
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 14);
+        Region = new Region(path);
     }
 
     protected override void OnPaint(PaintEventArgs e)
