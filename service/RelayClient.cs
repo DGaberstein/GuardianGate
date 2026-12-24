@@ -7,6 +7,48 @@ namespace GuardianGate.Service;
 
 public record RelayConfig(string RelayUrl, string FamilyId, string PcToken);
 
+// Where the relay can be reached. Both addresses lead to the same relay and the same families: the own one
+// first, the workers.dev one as a backup. A PC that cannot reach one uses the other; a PC still set to the
+// old address moves to the new one as soon as that answers.
+public static class RelayHosts
+{
+    public const string Primary = "https://api.guardiangate.gaberstein.dev";
+    public const string Backup = "https://guardiangate-relay.dgaberstein.workers.dev";
+    private static readonly string[] Known = { Primary, Backup };
+    private static (string Url, DateTime At)? _picked;
+    private static readonly object Gate = new();
+
+    public static bool IsKnown(string url) => Known.Contains(url.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
+
+    // The address to use now: the own address if it answers, otherwise the backup. Checked at most every
+    // 5 minutes (and again at once after Failed). Another relay set by hand is used as it is.
+    public static string Pick(string stored)
+    {
+        stored = stored.TrimEnd('/');
+        if (!IsKnown(stored)) return stored;
+        lock (Gate)
+        {
+            if (_picked is { } p && DateTime.UtcNow - p.At < TimeSpan.FromMinutes(5)) return p.Url;
+            var url = Answers(Primary) ? Primary : Answers(Backup) ? Backup : stored;
+            _picked = (url, DateTime.UtcNow);
+            return url;
+        }
+    }
+
+    public static void Failed() { lock (Gate) _picked = null; }
+
+    private static bool Answers(string url)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var res = http.GetAsync(url + "/", HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            return (int)res.StatusCode < 400;
+        }
+        catch (Exception) { return false; }
+    }
+}
+
 public static class RelayConfigStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "relay.json");
@@ -19,7 +61,19 @@ public static class RelayConfigStore
         foreach (var f in new[] { FilePath, FilePath + ".bak" }) if (File.Exists(f)) File.Delete(f);
         PhoneKeys.Change(_ => new PhoneKeyFile(new(), new()));
     }
+    // The saved connection, with the relay address that answers right now (see RelayHosts).
     public static RelayConfig? Load()
+    {
+        var c = LoadSaved();
+        if (c == null) return null;
+        var url = RelayHosts.Pick(c.RelayUrl);
+        if (url == c.RelayUrl) return c;
+        if (url == RelayHosts.Primary)
+            try { Save(c with { RelayUrl = url }); } catch (IOException) { } catch (UnauthorizedAccessException) { } // moved for good
+        return c with { RelayUrl = url };
+    }
+
+    private static RelayConfig? LoadSaved()
     {
         var c = AtomicFile.ReadJson<RelayConfig>(FilePath);
         if (c == null || !string.IsNullOrEmpty(c.PcToken)) return c;
@@ -34,7 +88,7 @@ public static class RelayConfigStore
     // One-time setup: creates the family on the relay and returns the pairing code for the first phone.
     public static async Task<string> CreateFamilyAsync(string relayUrl)
     {
-        relayUrl = relayUrl.TrimEnd('/');
+        relayUrl = RelayHosts.Pick(relayUrl);
         var familyId = "f" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         using var http = new HttpClient();
         var res = await http.PostAsync($"{relayUrl}/family/{familyId}/create", null);
@@ -187,7 +241,7 @@ public class RelayClient : BackgroundService
                 delay = 2;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-            catch (Exception ex) { _log.LogWarning("Relay connection lost: {Msg}", ex.Message); }
+            catch (Exception ex) { _log.LogWarning("Relay connection lost ({Url}): {Msg}", cfg.RelayUrl, ex.Message); RelayHosts.Failed(); }
             await Task.Delay(TimeSpan.FromSeconds(delay), stop);
             delay = Math.Min(delay * 2, 60);
         }

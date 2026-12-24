@@ -5,7 +5,10 @@
 //  - the message key, from the pairing QR code, which the relay never sees. Every message is
 //    end-to-end encrypted with it (AES-GCM), so the relay passes on what it cannot read.
 
-const DEFAULT_RELAY = "https://guardiangate-relay.dgaberstein.workers.dev";
+// The relay answers on both addresses (same families). The app talks to the one it was opened from;
+// opened anywhere else (the website, a local test), it uses the own address.
+const DEFAULT_RELAY = "https://api.guardiangate.gaberstein.dev";
+const RELAY_HOSTS = ["api.guardiangate.gaberstein.dev", "guardiangate-relay.dgaberstein.workers.dev"];
 const KEY = "gg.pairing";
 const REPLY_TIMEOUT_MS = 12000;
 
@@ -16,7 +19,7 @@ export const isInstalledApp = () => !!globalThis.Capacitor?.isNativePlatform?.()
 export function relayUrl() {
   if (import.meta.env?.VITE_RELAY_URL) return import.meta.env.VITE_RELAY_URL;
   if (isInstalledApp()) return DEFAULT_RELAY;
-  return ["localhost", "127.0.0.1"].includes(location.hostname) ? DEFAULT_RELAY : location.origin;
+  return RELAY_HOSTS.includes(location.hostname) ? location.origin : DEFAULT_RELAY;
 }
 
 export function loadPairing() {

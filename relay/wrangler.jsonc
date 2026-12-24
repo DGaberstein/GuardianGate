@@ -2,6 +2,10 @@
   "name": "guardiangate-relay",
   "main": "src/index.js",
   "compatibility_date": "2025-01-01",
+  // The relay answers on its own address and, as before, on workers.dev. Both reach the same families,
+  // so phones paired on the old address keep working; the PC falls back to the other one if one is down.
+  "routes": [{ "pattern": "api.guardiangate.gaberstein.dev", "custom_domain": true }],
+  "workers_dev": true,
   // The parent app (built from ../app) is served from /app/. Every other path runs the Worker.
   "assets": { "directory": "./public", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
   // Contact for push services (Web Push). The private key is a secret: see scripts/make-vapid.mjs.

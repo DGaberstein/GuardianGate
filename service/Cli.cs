@@ -227,7 +227,7 @@ public static class Cli
 
             case "relay-setup":
             {
-                var url = opt.GetValueOrDefault("url", "https://guardiangate-relay.dgaberstein.workers.dev");
+                var url = opt.GetValueOrDefault("url", RelayHosts.Primary);
                 if (RelayConfigStore.Load() != null && !opt.ContainsKey("force"))
                     return Fail("Already set up. Use relay-invite for a new phone code, or add --force to start over.");
                 if (opt.ContainsKey("force")) RelayConfigStore.Forget();

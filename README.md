@@ -26,7 +26,7 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 | **The child's PC: time is up** | **The child's window** | **Protection** |
 | ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) | ![Protection](docs/screens/5-settings-protection.png) |
 
-To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://guardiangate-relay.dgaberstein.workers.dev/app/#demo.
+To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://api.guardiangate.gaberstein.dev/app/#demo.
 
 ## Install
 Download `GuardianGate-Setup.exe` from the latest [Actions run](../../actions) (Artifacts) or a Release, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
@@ -42,7 +42,7 @@ Step-by-step testing, including what to try as the child: [`installer/TESTING.md
 |---|---|---|
 | `service/` | `GuardianGate.exe`, C# .NET 8: the Windows service, the setup and settings windows, the child's screen, and the `gg` command | Working; version 0.4.0 |
 | `service.Tests/` | xUnit tests: rules and weekly plan, parent sign-in, sign-out decisions, activity and reports, settings upgrades, the rules editor, web filter, phone commands | Run by `build-release.ps1` |
-| `relay/` | Cloudflare Worker and Durable Objects: pairs phones with the PC by an 8-character code, passes messages, tells phones whether the PC is online, and serves the phone app at `/app/` | Deployed at https://guardiangate-relay.dgaberstein.workers.dev |
+| `relay/` | Cloudflare Worker and Durable Objects: pairs phones with the PC by an 8-character code, passes messages, tells phones whether the PC is online, and serves the phone app at `/app/` | Deployed at https://api.guardiangate.gaberstein.dev |
 | `app/` | React + Vite phone app for the parent (English/German, light/dark), as a web app and as an installed app (Capacitor, `app/NATIVE.md`). `#demo` shows the design preview with sample data | Connected to the PC through the relay, or directly at home |
 | `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing | |
 | `installer/` | `build-release.ps1` and the testing guide | |

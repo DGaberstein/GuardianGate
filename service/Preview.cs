@@ -291,7 +291,7 @@ internal sealed class PreviewLauncher : ParentWindow
             (Txt.S("Problem report", "Problembericht"), Txt.S("What a parent sees if something goes wrong: Copy, and open an issue on GitHub.", "Was Eltern sehen, wenn etwas schiefgeht: Kopieren und ein Issue auf GitHub öffnen."),
                 () => new CrashDialog(Preview.SampleReport()).ShowDialog(this)),
             (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
-                () => Process.Start(new ProcessStartInfo("https://guardiangate-relay.dgaberstein.workers.dev/app/#demo") { UseShellExecute = true })),
+                () => Process.Start(new ProcessStartInfo(RelayHosts.Pick(RelayHosts.Primary) + "/app/#demo") { UseShellExecute = true })),
         };
         var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(700, 0), WrapContents = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 0) };
         var tones = new[] { GlowTone.Violet, GlowTone.Blue, GlowTone.Pink, GlowTone.Red, GlowTone.Teal, GlowTone.Gold, GlowTone.Violet };

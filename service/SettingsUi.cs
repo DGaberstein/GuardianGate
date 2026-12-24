@@ -6,7 +6,7 @@ namespace GuardianGate.Service;
 // GuardianGate settings (Start menu). Runs as administrator: children and their rules, phones, protection on/off, uninstall.
 internal sealed class SettingsForm : ParentWindow
 {
-    private const string DefaultRelay = "https://guardiangate-relay.dgaberstein.workers.dev";
+    private const string DefaultRelay = RelayHosts.Primary;
     private readonly SettingsStore _store = new();
     private readonly AccountService _accounts = new();
     private readonly Dictionary<string, ChildLink> _edits = new();
