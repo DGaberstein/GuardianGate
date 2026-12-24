@@ -11,7 +11,7 @@ internal sealed class SettingsForm : ParentWindow
     private readonly AccountService _accounts = new();
     private readonly Dictionary<string, ChildLink> _edits = new();
     private readonly List<RoundButton> _nav = new();
-    private const int NavOpen = 184, NavFolded = 68;
+    private const int NavOpen = 208, NavFolded = 68;
     private RulesEditor? _editor;
     private string? _current;
 
