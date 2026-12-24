@@ -32,7 +32,7 @@ internal sealed class SettingsForm : ParentWindow
                 Text = label, Width = 166, Height = 40, AlignLeft = true, Filled = true, Radius = 10, Font = Ui.Body(10.5f),
                 ForeColor = Ui.Ink, BackColor = Ui.Card, Margin = new Padding(0, 0, 0, 4),
             };
-            b.Click += (_, _) => { Select(b); open(); };
+            b.Click += (_, _) => open();
             _nav.Add(b);
             nav.Controls.Add(b);
         }
@@ -46,8 +46,11 @@ internal sealed class SettingsForm : ParentWindow
             if (answer == DialogResult.Cancel) e.Cancel = true;
             else if (answer == DialogResult.Yes) SaveEdits();
         };
-        Shown += (_, _) => { Select(_nav[0]); ChildrenPage(); };
+        Shown += (_, _) => ChildrenPage();
     }
+
+    // The page shows which item it belongs to, also when opened from code (after saving, in the preview).
+    private void Mark(int i) { if (i < _nav.Count) Select(_nav[i]); }
 
     private void Select(Button chosen)
     {
@@ -96,6 +99,7 @@ internal sealed class SettingsForm : ParentWindow
 
     private void ChildrenPage(string? select)
     {
+        Mark(0);
         KeepEditor();
         var links = _store.Load().Links.Select(l => _edits.TryGetValue(l.Sid, out var e) ? e : l).ToList();
         _current = select ?? (_current != null && links.Any(l => l.Sid == _current) ? _current : links.FirstOrDefault()?.Sid);
@@ -249,6 +253,7 @@ internal sealed class SettingsForm : ParentWindow
 
     private void ActivityPage(string? sid)
     {
+        Mark(1);
         KeepEditor();
         _editor = null;
         var links = _store.Load().Links;
@@ -309,6 +314,7 @@ internal sealed class SettingsForm : ParentWindow
 
     private async void PhonesPage()
     {
+        Mark(2);
         KeepEditor();
         _editor = null;
         var status = Ui.Text("", 10f, Ui.Soft);
@@ -318,20 +324,18 @@ internal sealed class SettingsForm : ParentWindow
         copy.Visible = false;
         string? link = null;
         copy.Click += (_, _) => { if (link != null) { Clipboard.SetText(link); Say(Txt.S("Link copied.", "Link kopiert.")); status.Text = Txt.S("Link copied. It holds the phone's key: send it only to your own phone.", "Link kopiert. Er enthält den Schlüssel des Handys: Schick ihn nur an dein eigenes Handy."); } };
-        var list = new ListView { View = View.Details, FullRowSelect = true, Width = 600, Height = 150, HeaderStyle = ColumnHeaderStyle.Nonclickable };
-        list.Columns.Add(Txt.S("Phone", "Handy"), 230);
-        list.Columns.Add(Txt.S("Paired", "Gekoppelt"), 180);
-        list.Columns.Add(Txt.S("Online", "Online"), 100);
+        // The paired phones as list rows (the design's .list), each with its own Remove button.
+        var list = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
+        var listBox = Ui.Boxed(list);
         var pair = Ui.Button(Txt.S("Pair a phone", "Handy koppeln"), primary: true);
-        var remove = Ui.Button(Txt.S("Remove selected phone", "Ausgewähltes Handy entfernen"));
-        var row = Ui.Row(); row.Controls.AddRange(new Control[] { pair, remove }); row.Margin = new Padding(0, 10, 0, 10);
+        var row = Ui.Row(); row.Controls.Add(pair); row.Margin = new Padding(0, 4, 0, 10);
         var cfg = RelayConfigStore.Load();
 
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
              new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 0, 0, 10) },
-             list, row, qr, code, copy, status, Ui.Boxed(LocalLinkBox()));
+             listBox, status, row, qr, code, copy, Ui.Boxed(LocalLinkBox()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
         Buttons(close);
@@ -339,22 +343,35 @@ internal sealed class SettingsForm : ParentWindow
         List<RelayConfigStore.PhoneInfo> phones = new();
         async Task Reload()
         {
-            list.Items.Clear();
-            if (cfg == null) { remove.Enabled = false; status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn."); return; }
+            foreach (var c in list.Controls.Cast<Control>().ToList()) c.Dispose();
+            list.Controls.Clear();
+            if (cfg == null) { list.Controls.Add(Ui.Text(Txt.S("No phone yet.", "Noch kein Handy."), 10.5f, Ui.Ink)); status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn."); return; }
             try
             {
                 phones = await RelayConfigStore.ListPhonesAsync(cfg);
                 foreach (var p in phones)
                 {
-                    var item = new ListViewItem(p.Name);
-                    item.SubItems.Add(p.AddedAt is long ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : "–");
-                    item.SubItems.Add(p.Online ? Txt.S("yes", "ja") : Txt.S("no", "nein"));
-                    list.Items.Add(item);
+                    var paired = p.AddedAt is long ms ? Txt.S("Paired ", "Gekoppelt ") + DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : null;
+                    var remove = Ui.Button(Txt.S("Remove", "Entfernen"));
+                    remove.ForeColor = Ui.Berry; remove.Margin = new Padding(12, 0, 0, 0);
+                    var phone = p;
+                    remove.Click += async (_, _) => await Remove(phone);
+                    list.Controls.Add(Ui.ListRow(p.Name, paired, Ui.Tag(p.Online ? Txt.S("Online", "Online") : Txt.S("Offline", "Offline"), p.Online ? "ok" : "warn"), remove));
                 }
-                status.Text = phones.Count == 0 ? Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt.") : "";
+                if (phones.Count == 0) list.Controls.Add(Ui.Text(Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt."), 10.5f, Ui.Ink));
+                status.Text = "";
             }
             catch (Exception ex) { status.Text = Txt.S("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + ex.Message; }
-            remove.Enabled = phones.Count > 0;
+        }
+
+        async Task Remove(RelayConfigStore.PhoneInfo phone)
+        {
+            if (cfg == null) return;
+            if (MessageBox.Show(this, Txt.S($"Remove \"{phone.Name}\"? It can no longer see or change anything.", $"\"{phone.Name}\" entfernen? Es kann dann nichts mehr sehen oder ändern."),
+                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try { await RelayConfigStore.RevokePhoneAsync(cfg, phone.Id); } catch (Exception ex) { status.Text = ex.Message; return; }
+            Say(Txt.S($"{phone.Name} removed.", $"{phone.Name} entfernt."));
+            await Reload();
         }
 
         pair.Click += async (_, _) =>
@@ -377,15 +394,7 @@ internal sealed class SettingsForm : ParentWindow
             catch (Exception ex) { status.Text = Txt.S("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + ex.Message; }
             finally { pair.Enabled = true; }
         };
-        remove.Click += async (_, _) =>
-        {
-            if (cfg == null || list.SelectedIndices.Count == 0) return;
-            var phone = phones[list.SelectedIndices[0]];
-            if (MessageBox.Show(this, Txt.S($"Remove \"{phone.Name}\"? It can no longer see or change anything.", $"\"{phone.Name}\" entfernen? Es kann dann nichts mehr sehen oder ändern."),
-                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            try { await RelayConfigStore.RevokePhoneAsync(cfg, phone.Id); } catch (Exception ex) { status.Text = ex.Message; return; }
-            await Reload();
-        };
+
         await Reload();
     }
 
@@ -414,10 +423,10 @@ internal sealed class SettingsForm : ParentWindow
 
     private void ProtectionPage()
     {
+        Mark(3);
         KeepEditor();
         _editor = null;
-        var checks = Ui.Column(640);
-        foreach (var (ok, text) in ProtectionChecks.Run()) checks.Controls.Add(Ui.Text((ok ? "✓  " : "!  ") + text, 10.5f, ok ? Ui.Forest : Ui.Berry));
+        var checks = Ui.List(ProtectionChecks.Run().Select(c => Ui.CheckRow(c.Ok, c.Text)));
         var on = SetupActions.ProtectionOn;
         var toggle = Ui.Button(on ? Txt.S("Turn protection off", "Schutz ausschalten") : Txt.S("Turn protection on", "Schutz einschalten"), primary: !on);
         toggle.Click += (_, _) =>
@@ -483,9 +492,9 @@ internal sealed class SettingsForm : ParentWindow
                 : s.Locked ? Txt.S("lock screen: time stops", "Sperrbildschirm: Zeit läuft nicht")
                 : RuleEngine.CountsAsUse(s) ? Txt.S("using the PC: time counts", "nutzt den PC: Zeit läuft")
                 : Txt.S("in the background: time stops", "im Hintergrund: Zeit läuft nicht");
-            signedIn.Controls.Add(Ui.Text($"{who} · {what}", 10.5f, Ui.Ink));
+            signedIn.Controls.Add(Ui.ListRow(who, what, Ui.Tag(child == null ? Txt.S("Parent", "Eltern") : RuleEngine.CountsAsUse(s) && !s.Locked ? Txt.S("Counting", "Zählt") : Txt.S("Paused", "Pause"), child == null ? "ok" : "warn")));
         }
-        ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), Ui.Boxed(checks),
+        ShowPage(Ui.Heading(Txt.S("Protection", "Schutz"), 20f), checks,
              Ui.Text(Txt.S("Turning protection off or uninstalling needs this administrator account, so your children cannot do it.",
                            "Schutz ausschalten oder deinstallieren geht nur mit diesem Administrator-Konto, deine Kinder können es nicht."), 10.5f),
              actions, Ui.Boxed(dns), Ui.Boxed(signedIn));
@@ -529,16 +538,18 @@ internal sealed class UsageBar : Control
         e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
     }
 }
-
+// Pick the child's Windows account: the accounts as list rows with a round choice on the right.
 internal sealed class AddChildDialog : Form
 {
-    private readonly ListBox _list = new() { Width = 360, Height = 150, Font = Ui.Body(11f) };
-    private readonly CheckBox _standard = new()
+    private readonly FlowLayoutPanel _rows = new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
+    private readonly Toggle _standard = new()
     {
-        AutoSize = true, Checked = true, MaximumSize = new Size(380, 0),
+        Checked = true, TextWidth = 420, Margin = new Padding(0, 10, 0, 0),
         Text = Txt.S("Make it a standard account (recommended)", "In ein Standard-Konto umwandeln (empfohlen)"),
     };
     private readonly List<WinAccount> _accounts;
+    private readonly List<Radio> _picks = new();
+    private int _picked = -1;
     public WinAccount? Account { get; private set; }
     public bool MakeStandard => _standard.Checked;
 
@@ -546,44 +557,64 @@ internal sealed class AddChildDialog : Form
     {
         _accounts = free;
         Text = Txt.S("Add a child", "Kind hinzufügen");
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
-        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(20);
         Fill();
-        _list.SelectedIndexChanged += (_, _) => _standard.Visible = _list.SelectedIndex >= 0 && _accounts[_list.SelectedIndex].IsAdministrator;
         var create = Ui.Button(Txt.S("+ New account", "+ Neues Konto"));
+        create.Margin = new Padding(0, 4, 0, 0);
         create.Click += (_, _) =>
         {
             using var dlg = new NewAccountDialog();
             if (dlg.ShowDialog(this) != DialogResult.OK || dlg.NewAccount == null) return;
             _accounts.Add(dlg.NewAccount);
             Fill();
-            _list.SelectedIndex = _accounts.Count - 1;
+            Pick(_accounts.Count - 1);
         };
         var ok = Ui.Button(Txt.S("Add", "Hinzufügen"), primary: true);
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
-        cancel.DialogResult = DialogResult.Cancel;
         ok.Click += (_, _) =>
         {
-            if (_list.SelectedIndex < 0) return;
-            Account = _accounts[_list.SelectedIndex];
+            if (_picked < 0) return;
+            Account = _accounts[_picked];
             DialogResult = DialogResult.OK;
         };
-        var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel });
-        var col = Ui.Column(400);
+        var col = Ui.Column(560);
         col.Controls.AddRange(new Control[]
         {
-            Ui.Text(Txt.S("Pick your child's Windows account, or create a new one.", "Wähle das Windows-Konto deines Kindes oder lege ein neues an."), 10.5f, Ui.Ink, 380),
-            _list, create, _standard, buttons,
+            Ui.Text(Txt.S("Pick your child's Windows account, or create a new one.", "Wähle das Windows-Konto deines Kindes oder lege ein neues an."), 10.5f, Ui.Soft, 520),
+            Ui.List(new Control[] { _rows }, 500), create, _standard,
         });
         _standard.Visible = false;
-        Controls.Add(col);
-        AcceptButton = ok; CancelButton = cancel;
+        Ui.Dialog(this, Text, col, ok, cancel);
+    }
+
+    private void Pick(int i)
+    {
+        _picked = i;
+        for (var n = 0; n < _picks.Count; n++) _picks[n].Checked = n == i;
+        _standard.Visible = i >= 0 && _accounts[i].IsAdministrator;
     }
 
     private void Fill()
     {
-        _list.Items.Clear();
-        foreach (var a in _accounts)
-            _list.Items.Add($"{a.Name}   ·   {(a.IsAdministrator ? Txt.S("Administrator", "Administrator") : Txt.S("Standard", "Standard"))}");
+        foreach (var c in _rows.Controls.Cast<Control>().ToList()) c.Dispose();
+        _rows.Controls.Clear();
+        _picks.Clear();
+        if (_accounts.Count == 0)
+            _rows.Controls.Add(Ui.Text(Txt.S("There is no other account yet. Create one below.", "Es gibt noch kein anderes Konto. Lege unten eins an."), 10.5f, Ui.Ink));
+        for (var i = 0; i < _accounts.Count; i++)
+        {
+            var a = _accounts[i];
+            var n = i;
+            var radio = new Radio { Text = "", AccessibleName = a.Name, Size = new Size(26, 26), Margin = Padding.Empty };
+            radio.Click += (_, _) => Pick(n);
+            _picks.Add(radio);
+            var row = Ui.ListRow(a.Name, a.IsAdministrator ? Txt.S("Administrator", "Administrator") : Txt.S("Standard account", "Standard-Konto"), radio);
+            row.Cursor = Cursors.Hand;
+            foreach (var c in new[] { row }.Concat(row.Controls.Cast<Control>()).Concat(row.Controls.Cast<Control>().SelectMany(x => x.Controls.Cast<Control>())))
+                if (c != radio) c.Click += (_, _) => Pick(n);
+            row.Width = 500;
+            _rows.Controls.Add(row);
+        }
+        if (_picked >= _accounts.Count) _picked = -1;
+        Pick(_picked);
     }
 }

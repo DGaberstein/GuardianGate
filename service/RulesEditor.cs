@@ -59,7 +59,7 @@ internal static class Ui
     // A light panel with a thin border. A plain panel ignores Padding for its contents, so the content is placed by hand.
     public static Panel Boxed(Control content)
     {
-        var card = new CardPanel { AutoSize = true, Padding = new Padding(0, 18, 0, 18), Margin = new Padding(0, 6, 0, 6), MinimumSize = new Size(CardWidth, 0) };
+        var card = new CardPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 18, 0, 18), Margin = new Padding(0, 6, 0, 6), MinimumSize = new Size(CardWidth, 0) };
         content.Location = new Point(card.Padding.Left, card.Padding.Top);
         if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth, 0);
         card.Controls.Add(content);
@@ -79,6 +79,64 @@ internal static class Ui
         Text = text, AutoSize = true, Font = Body(10f), MaximumSize = new Size(620, 0), Padding = new Padding(10, 8, 10, 8),
         BackColor = warning ? TangSoft : Moss, ForeColor = warning ? Color.FromArgb(120, 60, 20) : Forest, Margin = new Padding(0, 0, 0, 10),
     };
+
+    // The design's .tag: a small pill. ok = green, warn = orange, bad = red.
+    public static Label Tag(string text, string kind = "ok") => new()
+    {
+        Text = text, AutoSize = true, Font = Body(8.5f, FontStyle.Bold), Padding = new Padding(8, 3, 8, 3), Margin = new Padding(8, 0, 0, 0),
+        BackColor = kind switch { "warn" => TangSoft, "bad" => Color.FromArgb(246, 226, 224), _ => Moss },
+        ForeColor = kind switch { "warn" => Color.FromArgb(128, 64, 18), "bad" => Berry, _ => Deep },
+    };
+
+    // One row of the design's .list: title (and a small line under it) on the left, something on the right,
+    // a hairline under the row.
+    public static Control ListRow(string title, string? small = null, params Control[] right)
+    {
+        var row = new ListRowPanel { Width = CardWidth };
+        var left = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
+        left.Controls.Add(new Label { Text = title, AutoSize = true, Font = Body(10.5f, FontStyle.Bold), ForeColor = Ink, Margin = Padding.Empty, MaximumSize = new Size(CardWidth - 200, 0) });
+        if (!string.IsNullOrEmpty(small))
+            left.Controls.Add(new Label { Text = small, AutoSize = true, Font = Body(9.5f), ForeColor = Soft, Margin = new Padding(0, 2, 0, 0), MaximumSize = new Size(CardWidth - 200, 0) });
+        var side = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
+        side.Controls.AddRange(right);
+        row.Controls.Add(left);
+        row.Controls.Add(side);
+        row.Lead = left; row.Side = side;
+        return row;
+    }
+
+    // A check line ("Protection is on") as a list row with an OK or Check tag.
+    public static Control CheckRow(bool ok, string text) =>
+        ListRow(text, null, Tag(ok ? "OK" : Txt.S("Check", "Prüfen"), ok ? "ok" : "bad"));
+
+    // Rows under a firm ink line, like a section in the design.
+    public static Control List(IEnumerable<Control> rows, int width = CardWidth)
+    {
+        var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 6, 0, 12) };
+        col.Controls.AddRange(rows.ToArray());
+        var card = new CardPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 4, 0, 0), Margin = new Padding(0, 6, 0, 10), MinimumSize = new Size(width, 0) };
+        col.Location = new Point(0, 4);
+        card.Controls.Add(col);
+        return card;
+    }
+
+    // Small windows (new account, add a child, other days): the same padding, a heading, and Cancel on the left
+    // of the main button, as in the main windows.
+    public static void Dialog(Form f, string title, Control body, Button main, Button cancel)
+    {
+        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false; f.StartPosition = FormStartPosition.CenterParent;
+        f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Paper; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
+        f.ShowInTaskbar = false;
+        cancel.DialogResult = DialogResult.Cancel;
+        var buttons = Row(); buttons.Margin = new Padding(0, 14, 0, 0);
+        cancel.Margin = new Padding(0, 0, 10, 0); main.Margin = Padding.Empty;
+        buttons.Controls.AddRange(new Control[] { cancel, main });
+        var col = Column(560);
+        col.Controls.AddRange(new Control[] { Heading(title, 15f), body, buttons });
+        col.Location = new Point(28, 22);
+        f.Controls.Add(col);
+        f.AcceptButton = main; f.CancelButton = cancel;
+    }
 
     public static string Day(DayOfWeek d) => German
         ? new[] { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" }[(int)d]
@@ -276,8 +334,9 @@ internal sealed class RulesEditor : FlowLayoutPanel
 
 internal sealed class ExceptionDialog : Form
 {
-    private readonly DateTimePicker _from = new() { Format = DateTimePickerFormat.Short, Width = 140, Font = Ui.Body(10.5f) };
-    private readonly DateTimePicker _to = new() { Format = DateTimePickerFormat.Short, Width = 140, Font = Ui.Body(10.5f) };
+    // Dates as the same rounded choice fields as the rest (today and the next 12 months), not the Windows date picker.
+    private readonly ChoiceBox _from = new(190);
+    private readonly ChoiceBox _to = new(190);
     private readonly ChoiceBox _time = new(160);
     private readonly Toggle _bed = new() { Text = Txt.S("Bedtime", "Schlafenszeit") };
     private readonly ChoiceBox _bedFrom = new(88);
@@ -289,11 +348,13 @@ internal sealed class ExceptionDialog : Form
     public ExceptionDialog(DayRule start)
     {
         Text = Txt.S("Days with other rules", "Tage mit anderen Regeln");
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
-        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(22);
         _note.Box.MaxLength = 60;
 
-        _from.Value = _to.Value = DateTime.Today;
+        var today = DateTime.Today;
+        var dates = Enumerable.Range(0, ScheduleText.MaxExceptionDays).Select(i => (today.AddDays(i).ToString(Ui.German ? "ddd dd.MM.yyyy" : "ddd dd.MM.yyyy"), i)).ToList();
+        _from.SetItems(dates); _from.SelectedIndex = 0;
+        _to.SetItems(dates); _to.SelectedIndex = 0;
+        _from.SelectedIndexChanged += (_, _) => { if (_to.SelectedValue < _from.SelectedValue) _to.SelectValue(_from.SelectedValue); };
         _time.SetItems(RulesEditor.Durations()); _time.SelectValue(WeekModel.Nearest(start.LimitMinutes));
         _bedFrom.SetItems(RulesEditor.Times()); _bedFrom.SelectValue(start.Start.Hour * 60 + start.Start.Minute);
         _bedTo.SetItems(RulesEditor.Times()); _bedTo.SelectValue(start.End.Hour * 60 + start.End.Minute);
@@ -303,7 +364,7 @@ internal sealed class ExceptionDialog : Form
         var table = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent };
         void Add(string label, params Control[] cs)
         {
-            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Soft, Margin = new Padding(0, 10, 14, 0) });
+            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Soft, Font = Ui.Body(9.5f, FontStyle.Bold), Margin = new Padding(0, 12, 16, 0) });
             var row = Ui.Row(); row.Margin = new Padding(0, 3, 0, 3); row.Controls.AddRange(cs); table.Controls.Add(row);
         }
         Add(Txt.S("From", "Von"), _from);
@@ -314,11 +375,10 @@ internal sealed class ExceptionDialog : Form
 
         var ok = Ui.Button(Txt.S("Add", "Hinzufügen"), primary: true);
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
-        cancel.DialogResult = DialogResult.Cancel;
         ok.Click += (_, _) =>
         {
-            var from = DateOnly.FromDateTime(_from.Value);
-            var to = DateOnly.FromDateTime(_to.Value);
+            var from = DateOnly.FromDateTime(today.AddDays(_from.SelectedValue));
+            var to = DateOnly.FromDateTime(today.AddDays(_to.SelectedValue));
             if (to < from) { _error.Text = Txt.S("The last day is before the first.", "Der letzte Tag liegt vor dem ersten."); return; }
             if (to.DayNumber - from.DayNumber >= ScheduleText.MaxExceptionDays) { _error.Text = Txt.S("At most one year.", "Höchstens ein Jahr."); return; }
             if (to < DateOnly.FromDateTime(DateTime.Today)) { _error.Text = Txt.S("These days are already over.", "Diese Tage sind schon vorbei."); return; }
@@ -327,10 +387,12 @@ internal sealed class ExceptionDialog : Form
             Result = new DayException(from, to, rule, note.Length == 0 ? null : note);
             DialogResult = DialogResult.OK;
         };
-        var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel }); buttons.Margin = new Padding(0, 12, 0, 0);
-        var column = Ui.Column(480);
-        column.Controls.AddRange(new Control[] { table, _error, buttons });
-        Controls.Add(column);
-        AcceptButton = ok; CancelButton = cancel;
+        var column = Ui.Column(520);
+        column.Controls.AddRange(new Control[]
+        {
+            Ui.Text(Txt.S("Holidays, a birthday, a school trip: these days use their own time and bedtime.", "Ferien, ein Geburtstag, ein Ausflug: An diesen Tagen gelten eigene Zeit und Schlafenszeit."), 10f, Ui.Soft, 500),
+            table, _error,
+        });
+        Ui.Dialog(this, Text, column, ok, cancel);
     }
 }

@@ -354,6 +354,36 @@ internal sealed class CardPanel : Panel
     }
 }
 
+// A row of the design's .list (see Ui.ListRow): text on the left, a tag or button on the right, a hairline under it.
+internal sealed class ListRowPanel : Panel
+{
+    public Control? Lead, Side;
+
+    public ListRowPanel()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        BackColor = Color.Transparent; Margin = Padding.Empty; Height = 50;
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (Lead == null || Side == null) return;
+        var inner = Math.Max(Lead.PreferredSize.Height, Side.PreferredSize.Height);
+        var h = inner + 26;
+        if (Height != h) Height = h;
+        Lead.Location = new Point(0, (h - 1 - Lead.PreferredSize.Height) / 2);
+        Side.Location = new Point(Width - Side.PreferredSize.Width, (h - 1 - Side.PreferredSize.Height) / 2);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Anim.Behind(this));
+        using var line = new Pen(Ui.Line);
+        e.Graphics.DrawLine(line, 0, Height - 1, Width, Height - 1);
+    }
+}
+
 // A card you click: title, one line of help, and a soft lift on hover.
 internal sealed class ClickCard : Control
 {

@@ -109,35 +109,71 @@ public static class Preview
                 o.GetType().GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, Type.EmptyTypes)!.Invoke(o, null);
 
             using (var l = new PreviewLauncher()) Shot(l, "0-preview");
-            using (var w = new SetupWizard()) { Shot(w, "1-setup-welcome"); Call(w, "Children"); Shot(w, "2-setup-children"); }
-            using (var s = new SettingsForm())
+            // Each screen on its own, so one that fails does not stop the others.
+            void Try(string name, Action a) { try { a(); } catch (Exception ex) { Console.WriteLine($"{name}: {ex.GetType().Name}: {ex.Message}"); } }
+            Try("setup", () =>
             {
+                using var w = new SetupWizard();
+                Shot(w, "1-setup-welcome");
+                Shot(w, "1b-setup-children", () => Call(w, "Children"));
+                Shot(w, "1c-setup-rules", () =>
+                {
+                    var choices = (System.Collections.IList)typeof(SetupWizard).GetField("_choices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+                    foreach (var c in choices) c.GetType().GetField("Selected")!.SetValue(c, true);
+                    Call(w, "Rules");
+                });
+                Shot(w, "1d-setup-done", () => Call(w, "Done"));
+            });
+            Try("new-account", () => { using var d = new NewAccountDialog(); Shot(d, "1e-new-account"); });
+            Try("settings", () =>
+            {
+                using var s = new SettingsForm();
                 Shot(s, "3-settings-children");
                 Shot(s, "4-settings-activity", () => Call(s, "ActivityPage"));
+                Shot(s, "4b-settings-phones", () => Call(s, "PhonesPage"));
                 Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));
-            }
-            var status = new StatusForm(new ServiceLink(), () => { });
-            status.Update(ChildStatus("Allowed"));
-            Shot(status, "6-child-window");
-            status.Dispose();
+            });
+            Try("add-child", () => { using var d = new AddChildDialog(Accounts); Shot(d, "5b-add-child"); });
+            Try("exception", () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
+            Try("uninstall", () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
+            Try("child-window", () =>
+            {
+                var status = new StatusForm(new ServiceLink(), () => { });
+                status.Update(ChildStatus("Allowed"));
+                Shot(status, "6-child-window");
+                Shot(status, "6b-child-ask", () => status.OpenAsk());
+                Shot(status, "6c-child-waiting", () =>
+                {
+                    var s = ChildStatus("Allowed");
+                    s["ask"] = new JsonObject { ["minutes"] = 30, ["status"] = "pending", ["given"] = 0 };
+                    s["asksLeft"] = 2;
+                    status.Update(s);
+                });
+                status.Dispose();
+            });
             using (var note = new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen."))) Shot(note, "8-child-warning");
-            using (var block = new Form { FormBorderStyle = FormBorderStyle.None, Size = new Size(1280, 720), BackColor = Look.Back })
+            void Block(string verdict, string file, string? press)
             {
                 var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
-                bs.Show(ChildStatus("OutOfTime"));
-                // open the parent sign-in, as a parent would
-                ((Button)typeof(BlockScreen).GetField("_parentButton", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bs)!).PerformClick();
+                bs.Show(ChildStatus(verdict));
+                // press a button as the child or a parent would
+                if (press != null)
+                    ((Button)typeof(BlockScreen).GetField(press, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bs)!).PerformClick();
                 for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
                 var main = Application.OpenForms.Cast<Form>().Last(f => f.Text == "GuardianGate" && f.FormBorderStyle == FormBorderStyle.None);
                 main.Location = new Point(-5000, -5000);
-                main.Size = new Size(1280, 720);
+                main.Size = new Size(1280, 800);
                 for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
-                using var bmp = new Bitmap(1280, 720);
-                main.DrawToBitmap(bmp, new Rectangle(0, 0, 1280, 720));
-                bmp.Save(Path.Combine(outDir, "7-child-time-is-up.png"), System.Drawing.Imaging.ImageFormat.Png);
+                using var bmp = new Bitmap(1280, 800);
+                main.DrawToBitmap(bmp, new Rectangle(0, 0, 1280, 800));
+                bmp.Save(Path.Combine(outDir, file + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 done++;
                 bs.Hide();
             }
+            Try("block", () => Block("OutOfTime", "7-child-time-is-up", null));
+            Try("block-ask", () => Block("OutOfTime", "7b-child-time-is-up-ask", "_askButton"));
+            Try("block-parent", () => Block("OutOfTime", "7c-child-time-is-up-parent", "_parentButton"));
+            Try("bedtime", () => Block("Bedtime", "7d-child-bedtime", null));
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
@@ -163,17 +199,39 @@ public static class Preview
         ["bedtimeAt"] = verdict == "Allowed" ? "20:30" : null, ["freeAt"] = verdict == "Bedtime" ? "07:00" : null,
         ["secondsUntilSignOut"] = verdict == "Allowed" ? null : 165,
         ["parents"] = new JsonArray(Txt.S("Parent", "Eltern")),
+        ["ask"] = FakeAsk(), ["asksLeft"] = _fakeAsksLeft, ["web"] = true, ["dailyMinutes"] = 120,
     };
 
-    // Answers for the child's window in place of the service: any password works, nothing is saved.
-    public static JsonObject? FakeService(JsonObject msg) => msg["type"]?.GetValue<string>() switch
+    // In the preview a request for more time is "answered" with yes after 6 seconds, so the whole flow can be seen.
+    private static (int Minutes, DateTime At, bool Seen)? _fakeAsk;
+    private static int _fakeAsksLeft = AskBox.MaxPerDay;
+
+    private static JsonObject? FakeAsk()
     {
-        "status" => ChildStatus("Allowed"),
-        "parent-login" => new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = "preview", ["parent"] = Txt.S("Parent", "Eltern") },
-        "parent-action" => new JsonObject { ["type"] = "action", ["ok"] = true },
-        "ask" or "ask-withdraw" or "ask-dismiss" => new JsonObject { ["type"] = "ok" },
-        _ => null,
-    };
+        if (_fakeAsk is not { } a) return null;
+        var yes = DateTime.Now - a.At > TimeSpan.FromSeconds(6);
+        return new JsonObject { ["minutes"] = a.Minutes, ["reason"] = "homework", ["status"] = yes ? "approved" : "pending", ["given"] = yes ? a.Minutes : 0 };
+    }
+
+    // Answers for the child's window in place of the service: any password works, nothing is saved.
+    public static JsonObject? FakeService(JsonObject msg)
+    {
+        switch (msg["type"]?.GetValue<string>())
+        {
+            case "status": return ChildStatus("Allowed");
+            case "parent-login": return new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = "preview", ["parent"] = Txt.S("Parent", "Eltern") };
+            case "parent-action": return new JsonObject { ["type"] = "action", ["ok"] = true };
+            case "ask":
+                if (_fakeAsksLeft <= 0) return new JsonObject { ["type"] = "error", ["error"] = "limit" };
+                _fakeAsk = (msg["minutes"]?.GetValue<int>() ?? 30, DateTime.Now, false);
+                _fakeAsksLeft--;
+                return new JsonObject { ["type"] = "ok" };
+            case "ask-withdraw" or "ask-dismiss":
+                _fakeAsk = null;
+                return new JsonObject { ["type"] = "ok" };
+            default: return null;
+        }
+    }
 }
 
 internal sealed class PreviewLauncher : ParentWindow
@@ -186,7 +244,7 @@ internal sealed class PreviewLauncher : ParentWindow
         {
             (Txt.S("Setup wizard", "Einrichtungs-Assistent"), Txt.S("What a parent sees when installing.", "Was Eltern beim Installieren sehen."), () => new SetupWizard().Show()),
             (Txt.S("Settings window", "Einstellungen"), Txt.S("Start menu, GuardianGate: children, rules, activity, phones, protection.", "Startmenü, GuardianGate: Kinder, Regeln, Aktivität, Handys, Schutz."), () => new SettingsForm().Show()),
-            (Txt.S("Child: small window", "Kind: kleines Fenster"), Txt.S("From the tray icon: time left, and Parent: more time.", "Über das Symbol in der Taskleiste: Restzeit und Eltern: mehr Zeit."), ShowStatus),
+            (Txt.S("Child: small window", "Kind: kleines Fenster"), Txt.S("From the tray icon: time left, the rules, and Ask for more time.", "Über das Symbol in der Taskleiste: Restzeit, die Regeln und Mehr Zeit anfragen."), ShowStatus),
             (Txt.S("Child: time is up", "Kind: Zeit ist um"), Txt.S("The full-screen notice. In the preview it has a Close button.", "Der Vollbild-Hinweis. In der Vorschau hat er einen Schließen-Knopf."), () => ShowBlock("OutOfTime")),
             (Txt.S("Child: bedtime", "Kind: Schlafenszeit"), Txt.S("The same notice at bedtime.", "Derselbe Hinweis zur Schlafenszeit."), () => ShowBlock("Bedtime")),
             (Txt.S("Child: warning", "Kind: Warnung"), Txt.S("The note 10, 5 and 1 minute before the end.", "Der Hinweis 10, 5 und 1 Minute vor dem Ende."),
@@ -207,8 +265,14 @@ internal sealed class PreviewLauncher : ParentWindow
 
     private static void ShowStatus()
     {
-        var f = new StatusForm(new ServiceLink(), () => { });
-        f.Update(Preview.ChildStatus("Allowed"));
+        StatusForm? f = null;
+        void Refresh() { if (f is { IsDisposed: false }) f.Update(Preview.ChildStatus("Allowed")); }
+        f = new StatusForm(new ServiceLink(), Refresh);
+        Refresh();
+        // ask the "service" again every 2 seconds, like the real window does
+        var poll = new System.Windows.Forms.Timer { Interval = 2000 };
+        poll.Tick += (_, _) => { if (f.IsDisposed || !f.Visible) { poll.Dispose(); return; } Refresh(); };
+        f.Shown += (_, _) => poll.Start();
         f.Show();
     }
 

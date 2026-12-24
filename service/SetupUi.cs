@@ -142,20 +142,19 @@ internal sealed class SetupWizard : ParentWindow
         {
             content.Add(Ui.Text(Txt.S("GuardianGate is open, not hidden: your child sees that it is there and what the rules are. It does not take screenshots, log keys or read chats.",
                                       "GuardianGate ist offen, nicht versteckt: Dein Kind sieht, dass es da ist und welche Regeln gelten. Es macht keine heimlichen Screenshots, zeichnet keine Tasten auf und liest keine Chats."), 11f));
-            var how = Ui.Column(640);
-            foreach (var line in new[]
+            content.Add(Ui.List(new[]
             {
-                Txt.S("You keep this administrator account. Only you can change rules, turn protection off or uninstall.",
-                      "Du behältst dieses Administrator-Konto. Nur du kannst Regeln ändern, den Schutz ausschalten oder deinstallieren."),
-                Txt.S("Each child uses a standard Windows account, so they cannot switch GuardianGate off.",
-                      "Jedes Kind nutzt ein Standard-Konto, so kann es GuardianGate nicht ausschalten."),
-                Txt.S("The rules run on this PC, so they keep working without internet.",
-                      "Die Regeln laufen auf diesem PC und funktionieren auch ohne Internet."),
-                Txt.S("When time is up, your child sees a notice. You can unlock or give more time there with your password.",
-                      "Wenn die Zeit um ist, sieht dein Kind einen Hinweis. Dort kannst du mit deinem Passwort entsperren oder mehr Zeit geben."),
-            })
-                how.Controls.Add(Ui.Text("•  " + line, 10.5f, Ui.Ink, 620));
-            content.Add(Ui.Boxed(how));
+                (Txt.S("Only you change the rules", "Nur du änderst die Regeln"),
+                 Txt.S("You keep this administrator account. Only you can change rules, turn protection off or uninstall.",
+                       "Du behältst dieses Administrator-Konto. Nur du kannst Regeln ändern, den Schutz ausschalten oder deinstallieren.")),
+                (Txt.S("Children use standard accounts", "Kinder nutzen Standard-Konten"),
+                 Txt.S("So they cannot switch GuardianGate off.", "So können sie GuardianGate nicht ausschalten.")),
+                (Txt.S("Works without internet", "Funktioniert ohne Internet"),
+                 Txt.S("The rules run on this PC.", "Die Regeln laufen auf diesem PC.")),
+                (Txt.S("Unlock with your password", "Mit deinem Passwort entsperren"),
+                 Txt.S("When time is up, your child sees a notice. You can unlock or give more time there.",
+                       "Wenn die Zeit um ist, sieht dein Kind einen Hinweis. Dort kannst du entsperren oder mehr Zeit geben.")),
+            }.Select(x => Ui.ListRow(x.Item1, x.Item2))));
         }
 
         var next = Ui.Button(Txt.S("Continue", "Weiter"), primary: true);
@@ -210,29 +209,27 @@ internal sealed class SetupWizard : ParentWindow
             if (_choices.Count == 0)
                 list.Controls.Add(Ui.Text(Txt.S("There is no other account on this PC yet. Create one for your child below.",
                                                 "Auf diesem PC gibt es noch kein anderes Konto. Lege unten eins für dein Kind an."), 10.5f, Ui.Ink));
+            var rows = new List<Control>();
             foreach (var c in _choices)
             {
-                var row = Ui.Column(660);
-                var pick = new Toggle
-                {
-                    AutoSize = true, Checked = c.Selected, Font = Ui.Body(11f, FontStyle.Bold), ForeColor = Ui.Ink,
-                    Text = $"{c.Account.Name}   ·   {(c.Account.IsAdministrator ? Txt.S("Administrator", "Administrator") : Txt.S("Standard account", "Standard-Konto"))}",
-                };
+                // The design's list: name and account type on the left, the switch on the right.
+                var pick = new Toggle { Checked = c.Selected, AccessibleName = c.Account.Name, Size = new Size(46, 26), Margin = Padding.Empty };
                 pick.CheckedChanged += (_, _) => c.Selected = pick.Checked;
-                row.Controls.Add(pick);
+                rows.Add(Ui.ListRow(c.Account.Name,
+                    c.Account.IsAdministrator ? Txt.S("Administrator: could switch GuardianGate off", "Administrator: könnte GuardianGate ausschalten") : Txt.S("Standard account", "Standard-Konto"),
+                    pick));
                 if (c.Account.IsAdministrator)
                 {
                     var std = new Toggle
                     {
-                        AutoSize = true, Checked = c.MakeStandard, Margin = new Padding(24, 2, 0, 4), ForeColor = Ui.Ink,
-                        Text = Txt.S("Make it a standard account (recommended: an administrator can switch GuardianGate off)",
-                                     "In ein Standard-Konto umwandeln (empfohlen: ein Administrator kann GuardianGate ausschalten)"),
+                        Checked = c.MakeStandard, Margin = new Padding(0, 10, 0, 10), ForeColor = Ui.Ink, TextWidth = 520,
+                        Text = Txt.S($"Make {c.Account.Name} a standard account (recommended)", $"{c.Account.Name} in ein Standard-Konto umwandeln (empfohlen)"),
                     };
                     std.CheckedChanged += (_, _) => c.MakeStandard = std.Checked;
-                    row.Controls.Add(std);
+                    rows.Add(std);
                 }
-                list.Controls.Add(Ui.Boxed(row));
             }
+            if (rows.Count > 0) list.Controls.Add(Ui.List(rows));
         }
         Fill();
 
@@ -374,10 +371,8 @@ internal sealed class SetupWizard : ParentWindow
     {
         Step(Steps, Steps, Txt.S("Done", "Fertig"));
         var checks = ProtectionChecks.Run();
-        var list = Ui.Column(680);
-        foreach (var (ok, text) in checks) list.Controls.Add(Ui.Text((ok ? "✓  " : "!  ") + text, 10.5f, ok ? Ui.Forest : Ui.Berry));
         ShowPage(Ui.Heading(checks.All(c => c.Ok) ? Txt.S("This PC is protected", "Dieser PC ist geschützt") : Txt.S("Almost done", "Fast fertig"), 22f),
-             Ui.Boxed(list),
+             Ui.List(checks.Select(c => Ui.CheckRow(c.Ok, c.Text))),
              Ui.Text(Txt.S("Children who are signed in right now should sign out and in once, so every rule applies.",
                            "Kinder, die gerade angemeldet sind, sollten sich einmal ab- und wieder anmelden, damit alle Regeln gelten."), 10.5f, Ui.Ink),
              Ui.Text(Txt.S("To change rules later: Start menu, GuardianGate. Windows asks for your password.",
@@ -446,30 +441,27 @@ internal sealed class NewAccountDialog : Form
     {
         Text = Txt.S("New account for a child", "Neues Konto für ein Kind");
         _name.Box.MaxLength = 20; _p1.Box.UseSystemPasswordChar = true; _p2.Box.UseSystemPasswordChar = true;
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
-        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Paper; Font = Ui.Body(); Padding = new Padding(20);
         var ok = Ui.Button(Txt.S("Create account", "Konto anlegen"), primary: true);
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
-        cancel.DialogResult = DialogResult.Cancel;
         ok.Click += (_, _) =>
         {
             if (_p1.Box.Text != _p2.Box.Text) { _error.Text = Txt.S("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."); return; }
             try { NewAccount = SetupActions.CreateChildAccount(_name.Box.Text, _p1.Box.Text); DialogResult = DialogResult.OK; }
             catch (Exception ex) { _error.Text = ex.Message; }
         };
-        var buttons = Ui.Row(); buttons.Controls.AddRange(new Control[] { ok, cancel });
+        Label Caption(string text) { var l = Ui.Text(text, 9.5f, Ui.Soft); l.Font = Ui.Body(9.5f, FontStyle.Bold); l.Margin = new Padding(0, 6, 0, 4); return l; }
         var col = Ui.Column(380);
         col.Controls.AddRange(new Control[]
         {
-            Ui.Text(Txt.S("Name (what your child sees on the sign-in screen)", "Name (so sieht dein Kind es beim Anmelden)"), 9.5f), _name,
-            Ui.Text(Txt.S("Password (leave empty for none)", "Passwort (leer lassen für keins)"), 9.5f), _p1,
-            Ui.Text(Txt.S("Repeat the password", "Passwort wiederholen"), 9.5f), _p2,
             Ui.Text(Txt.S("A standard account: your child can use the PC but not change Windows settings or install programs for everyone.",
-                          "Ein Standard-Konto: Dein Kind kann den PC nutzen, aber keine Windows-Einstellungen ändern oder Programme für alle installieren."), 9f, null, 360),
-            _error, buttons,
+                          "Ein Standard-Konto: Dein Kind kann den PC nutzen, aber keine Windows-Einstellungen ändern oder Programme für alle installieren."), 10f, null, 360),
+            Caption(Txt.S("Name (what your child sees on the sign-in screen)", "Name (so sieht dein Kind es beim Anmelden)")), _name,
+            Caption(Txt.S("Password (leave empty for none)", "Passwort (leer lassen für keins)")), _p1,
+            Caption(Txt.S("Repeat the password", "Passwort wiederholen")), _p2,
+            _error,
         });
-        Controls.Add(col);
-        AcceptButton = ok; CancelButton = cancel;
+        _name.Width = _p1.Width = _p2.Width = 360;
+        Ui.Dialog(this, Text, col, ok, cancel);
     }
 }
 
