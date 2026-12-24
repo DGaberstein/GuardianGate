@@ -139,8 +139,20 @@ public static class Preview
                     page.AutoScrollPosition = new Point(0, page.DisplayRectangle.Height);
                 });
                 Shot(s, "4-settings-activity", () => Call(s, "ActivityPage"));
+                Shot(s, "4c-settings-menu-folded", () =>
+                {
+                    static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+                    All(s).OfType<RoundButton>().First(b => b.AccessibleName == Txt.S("Fold the menu", "Menü einklappen")).PerformClick();
+                    for (var i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                });
                 Shot(s, "4b-settings-phones", () => Call(s, "PhonesPage"));
                 Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));
+            });
+            Try("question", () =>
+            {
+                using var q = InApp.Card(Txt.S("Save your changes?", "Änderungen speichern?"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
+                    yes: Txt.S("Save", "Speichern"), no: Txt.S("Don't save", "Nicht speichern"), cancel: Txt.S("Keep editing", "Weiter bearbeiten"));
+                Shot(q, "9b-question");
             });
             Try("problem-report", () => { using var d = new CrashDialog(SampleReport()); Shot(d, "9-problem-report"); });
             Try("add-child", () => { using var d = new AddChildDialog(Accounts); Shot(d, "5b-add-child"); });

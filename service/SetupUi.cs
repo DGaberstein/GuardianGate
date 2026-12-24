@@ -48,32 +48,95 @@ internal abstract class ParentWindow : Form
 
     protected ParentWindow(string title)
     {
+        // Our own black title bar (like the child's window) instead of Windows' one: the dotted shield, the name,
+        // and round buttons to minimise, maximise and close. Drag it to move; double-click to maximise.
         Text = title; Font = Ui.Body(); BackColor = Ui.Bg; StartPosition = FormStartPosition.CenterScreen;
-        ForeColor = Ui.Fg; Icon = Logo.Icon;
-        Anim.DarkTitleBar(this);
+        ForeColor = Ui.Fg; Icon = Logo.Icon; FormBorderStyle = FormBorderStyle.None; Padding = new Padding(Edge);
         Anim.DarkScrollBars(Page);
         Page.Paint += PaintPageGlow;
         Page.Scroll += (_, _) => Page.Invalidate(true);
         Page.Resize += (_, _) => Page.Invalidate(true);
         ClientSize = new Size(860, 700); MinimumSize = new Size(760, 560);
-        var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Surface };
+        var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
         {
             using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            Logo.Draw(e.Graphics, new RectangleF(14, 12, 40, 40)); // the dotted shield
-
+            Logo.Draw(e.Graphics, new RectangleF(16, 13, 38, 38)); // the dotted shield
         };
-        top.Controls.Add(new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(14f), ForeColor = Ui.Fg, Location = new Point(60, 10) });
-        top.Controls.Add(Header);
+        var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(13.5f), ForeColor = Ui.Fg, Location = new Point(64, 11), BackColor = Color.Transparent };
+        Header.Location = new Point(65, 36); Header.BackColor = Color.Transparent;
+        var tag = new Label { Text = Txt.S("Protected by your family", "Geschützt von deiner Familie"), AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Muted, BackColor = Color.Transparent };
+        RoundButton Chrome(string what, string label)
+        {
+            var b = new RoundButton { Size = new Size(34, 34), BackColor = Ui.Raised, ForeColor = Ui.Fg, AccessibleName = label, TabStop = false, Text = "", UseVisualStyleBackColor = false };
+            b.Glyph = (g, r, color) =>
+            {
+                var c = new PointF(r.X + r.Width / 2f, r.Y + r.Height / 2f);
+                using var pen = new Pen(color, 1.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+                if (what == "min") g.DrawLine(pen, c.X - 5, c.Y, c.X + 5, c.Y);
+                else if (what == "max") g.DrawRectangle(pen, c.X - 5, c.Y - 5, 10, 10);
+                else { g.DrawLine(pen, c.X - 5, c.Y - 5, c.X + 5, c.Y + 5); g.DrawLine(pen, c.X + 5, c.Y - 5, c.X - 5, c.Y + 5); }
+            };
+            return b;
+        }
+        var min = Chrome("min", Txt.S("Minimise", "Minimieren"));
+        var max = Chrome("max", Txt.S("Maximise", "Maximieren"));
+        var close = Chrome("close", Txt.S("Close", "Schließen"));
+        min.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        max.Click += (_, _) => ToggleMax();
+        close.Click += (_, _) => Close();
+        top.Controls.AddRange(new Control[] { name, Header, tag, min, max, close });
+        void Place()
+        {
+            close.Location = new Point(top.Width - 34 - 16, 15);
+            max.Location = new Point(close.Left - 34 - 8, 15);
+            min.Location = new Point(max.Left - 34 - 8, 15);
+            tag.Location = new Point(min.Left - tag.Width - 16, 24);
+        }
+        top.Layout += (_, _) => Place();
+        foreach (Control c in new Control[] { top, name, Header, tag })
+        {
+            c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Clicks == 1) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
+            c.DoubleClick += (_, _) => ToggleMax();
+        }
         Footer.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, 0, Footer.Width, 0); };
+        Footer.BackColor = Ui.Bg;
         Controls.Add(Page);
         Controls.Add(Footer);
         Controls.Add(top);
         Controls.Add(_toast);
         DoubleBuffered = true;
+        Shown += (_, _) => ActiveControl = null; // no focus ring on the first button until the keyboard is used
+        HandleCreated += (_, _) => { try { var round = 2; DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int)); } catch (Exception) { } }; // round corners (Windows 11)
     }
 
+    private const int Edge = 5; // a thin edge to grab for resizing
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private void ToggleMax()
+    {
+        MaximizedBounds = Screen.FromHandle(Handle).WorkingArea; // keep the taskbar visible
+        WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+    }
+
+    // A soft shadow around the window, and resizing from its edges (it has no Windows frame).
+    protected override CreateParams CreateParams
+    {
+        get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; /* drop shadow */ cp.Style |= 0x00020000 | 0x00040000; /* minimise box, sizing */ return cp; }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int NcHitTest = 0x84, NcCalcSize = 0x83;
+        if (m.Msg == NcCalcSize && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; } // no Windows frame, even with sizing on
+        base.WndProc(ref m);
+        if (m.Msg != NcHitTest || WindowState == FormWindowState.Maximized) return;
+        var p = PointToClient(new Point(unchecked((short)(long)m.LParam), unchecked((short)((long)m.LParam >> 16))));
+        bool l = p.X < Edge, r = p.X >= Width - Edge, t = p.Y < Edge, b = p.Y >= Height - Edge;
+        m.Result = (IntPtr)(t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : (int)m.Result);
+    }
     // A soft, still glow behind the page, like the background of the phone app.
     private void PaintPageGlow(object? sender, PaintEventArgs e)
     {

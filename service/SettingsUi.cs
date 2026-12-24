@@ -10,39 +10,65 @@ internal sealed class SettingsForm : ParentWindow
     private readonly SettingsStore _store = new();
     private readonly AccountService _accounts = new();
     private readonly Dictionary<string, ChildLink> _edits = new();
-    private readonly List<Button> _nav = new();
+    private readonly List<RoundButton> _nav = new();
+    private const int NavOpen = 184, NavFolded = 68;
     private RulesEditor? _editor;
     private string? _current;
 
     public SettingsForm() : base(Txt.S("GuardianGate settings", "GuardianGate-Einstellungen"))
     {
         Header.Text = Txt.S($"Settings · version {SetupActions.Version}", $"Einstellungen · Version {SetupActions.Version}");
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 190, FlowDirection = FlowDirection.TopDown, BackColor = Ui.Surface, Padding = new Padding(12, 18, 12, 12) };
+        // The side menu: icons and names; the button on top folds it to icons only and opens it again.
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = NavOpen, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Bg, Padding = new Padding(12, 14, 12, 12) };
         nav.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, nav.Width - 1, 0, nav.Width - 1, nav.Height); };
-        foreach (var (label, open) in new (string, Action)[]
+        var tips = new ToolTip();
+        var fold = new RoundButton { Size = new Size(42, 42), Quiet = true, ForeColor = Ui.Muted, Glyph = Icons.Fold, Margin = new Padding(0, 0, 0, 10), AccessibleName = Txt.S("Fold the menu", "Menü einklappen") };
+        nav.Controls.Add(fold);
+        foreach (var (label, icon, open) in new (string, Action<Graphics, RectangleF, Color>, Action)[]
         {
-            (Txt.S("Children and rules", "Kinder und Regeln"), ChildrenPage),
-            (Txt.S("Activity", "Aktivität"), ActivityPage),
-            (Txt.S("Phones", "Handys"), PhonesPage),
-            (Txt.S("Protection", "Schutz"), ProtectionPage),
+            (Txt.S("Children and rules", "Kinder und Regeln"), Icons.Children, ChildrenPage),
+            (Txt.S("Activity", "Aktivität"), Icons.Activity, ActivityPage),
+            (Txt.S("Phones", "Handys"), Icons.Phones, PhonesPage),
+            (Txt.S("Protection", "Schutz"), Icons.Protection, ProtectionPage),
         })
         {
             var b = new RoundButton
             {
-                Text = label, Width = 166, Height = 42, AlignLeft = true, Radius = -1, Font = Ui.Body(10.5f),
-                ForeColor = Ui.Fg, BackColor = Ui.Surface, Margin = new Padding(0, 0, 0, 4),
+                Text = label, Width = NavOpen - 24, Height = 44, AlignLeft = true, Radius = -1, Font = Ui.Body(10.5f), Glyph = icon, Tag = label,
+                ForeColor = Ui.Fg, BackColor = Ui.Surface, Margin = new Padding(0, 0, 0, 4), AccessibleName = label,
             };
             b.Click += (_, _) => open();
             _nav.Add(b);
             nav.Controls.Add(b);
         }
-        Controls.Add(nav);
+        var folded = false;
+        void SetFolded(bool on)
+        {
+            folded = on;
+            var from = nav.Width; var to = on ? NavFolded : NavOpen;
+            fold.Glyph = on ? Icons.Menu : Icons.Fold;
+            fold.AccessibleName = on ? Txt.S("Open the menu", "Menü öffnen") : Txt.S("Fold the menu", "Menü einklappen");
+            tips.SetToolTip(fold, fold.AccessibleName);
+            foreach (var b in _nav)
+            {
+                b.Text = on ? "" : (string)b.Tag!;
+                tips.SetToolTip(b, on ? (string)b.Tag! : null);
+            }
+            Anim.Run(nav, 180, k =>
+            {
+                nav.Width = (int)(from + (to - from) * k);
+                foreach (var b in _nav) b.Width = nav.Width - 24;
+            });
+        }
+        fold.Click += (_, _) => SetFolded(!folded);
+        tips.SetToolTip(fold, fold.AccessibleName);        Controls.Add(nav);
         Controls.SetChildIndex(nav, 1); // docked after the header and footer, before the page
         FormClosing += (_, e) =>
         {
             KeepEditor();
             if (!HasUnsaved()) return;
-            var answer = MessageBox.Show(this, Txt.S("Save your changes?", "Änderungen speichern?"), "GuardianGate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            var answer = InApp.Show(this, Txt.S("Save your changes?", "Änderungen speichern?"), "GuardianGate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
+                yes: Txt.S("Save", "Speichern"), no: Txt.S("Don't save", "Nicht speichern"), cancel: Txt.S("Keep editing", "Weiter bearbeiten"));
             if (answer == DialogResult.Cancel) e.Cancel = true;
             else if (answer == DialogResult.Yes) SaveEdits();
         };
@@ -59,7 +85,7 @@ internal sealed class SettingsForm : ParentWindow
             var on = b == chosen;
             b.BackColor = on ? Ui.Raised : Ui.Surface;
             b.ForeColor = on ? Ui.Fg : Ui.Muted;
-            ((RoundButton)b).Quiet = !on;
+            b.Quiet = !on;
             b.Font = Ui.Body(10.5f, on ? FontStyle.Bold : FontStyle.Regular);
         }
     }
@@ -224,7 +250,7 @@ internal sealed class SettingsForm : ParentWindow
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Account == null) return;
         var a = dlg.Account;
         try { if (a.IsAdministrator && dlg.MakeStandard) _accounts.DemoteToStandard(a.Sid); }
-        catch (Exception ex) { MessageBox.Show(this, Err(ex), "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex) { InApp.Show(this, Err(ex), "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         var link = WeekModel.ToLink(new ChildLink(Guid.NewGuid().ToString("N")[..8], a.Name, a.Sid, 120, Web: new WebFilterSettings()), Presets.Week(Presets.All[1]));
         KeepEditor();
         _store.Update(s => s with { Links = s.Links.Where(l => l.Sid != a.Sid).Append(link).ToList() });
@@ -236,7 +262,7 @@ internal sealed class SettingsForm : ParentWindow
         if (_current == null) return;
         var link = _store.Load().Links.FirstOrDefault(l => l.Sid == _current);
         if (link == null) return;
-        var sure = MessageBox.Show(this,
+        var sure = InApp.Show(this,
             Txt.S($"Stop protecting {link.ChildName}? Their Windows account stays; time limits, bedtime and website rules end for them.",
                   $"{link.ChildName} nicht mehr schützen? Das Windows-Konto bleibt; Zeitlimit, Schlafenszeit und Webseiten-Regeln enden."),
             "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
@@ -381,7 +407,7 @@ internal sealed class SettingsForm : ParentWindow
         async Task Remove(RelayConfigStore.PhoneInfo phone)
         {
             if (cfg == null) return;
-            if (MessageBox.Show(this, Txt.S($"Remove \"{phone.Name}\"? It can no longer see or change anything.", $"\"{phone.Name}\" entfernen? Es kann dann nichts mehr sehen oder ändern."),
+            if (InApp.Show(this, Txt.S($"Remove \"{phone.Name}\"? It can no longer see or change anything.", $"\"{phone.Name}\" entfernen? Es kann dann nichts mehr sehen oder ändern."),
                     "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try { await RelayConfigStore.RevokePhoneAsync(cfg, phone.Id); } catch (Exception ex) { status.Text = ex.Message; return; }
             Say(Txt.S($"{phone.Name} removed.", $"{phone.Name} entfernt."));
@@ -445,13 +471,13 @@ internal sealed class SettingsForm : ParentWindow
         var toggle = Ui.Button(on ? Txt.S("Turn protection off", "Schutz ausschalten") : Txt.S("Turn protection on", "Schutz einschalten"), primary: !on);
         toggle.Click += (_, _) =>
         {
-            if (on && MessageBox.Show(this,
+            if (on && InApp.Show(this,
                     Txt.S("Turn protection off? Until you turn it on again, there are no time limits, bedtimes or website rules on this PC.",
                           "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."),
                     "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             Cursor = Cursors.WaitCursor;
             try { SetupActions.SetProtection(!on); }
-            catch (Exception ex) { MessageBox.Show(this, Err(ex), "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex) { InApp.Show(this, Err(ex), "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             finally { Cursor = Cursors.Default; }
             ProtectionPage();
         };

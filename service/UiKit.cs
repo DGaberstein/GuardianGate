@@ -225,6 +225,8 @@ internal sealed class RoundButton : Button
     public int Radius { get; set; } = -1;    // -1: fully round ends
     public bool AlignLeft { get; set; }
     public bool Quiet { get; set; }          // a text link: no fill until hovered
+    // An icon (drawn in the text colour into a 20 by 20 box): centred when there is no text, else left of it.
+    public Action<Graphics, RectangleF, Color>? Glyph { get; set; }
 
     public RoundButton()
     {
@@ -276,8 +278,16 @@ internal sealed class RoundButton : Button
             g.DrawPath(pen, ring);
         }
         var text = Enabled ? ForeColor : Anim.Blend(ForeColor, fill.A == 0 ? Ui.Bg : fill, 0.55f);
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(AlignLeft ? 16 : 0, _pressed ? 1 : 0, AlignLeft ? Width - 16 : Width, Height), text,
-            (AlignLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        var left = AlignLeft ? 16 : 0;
+        if (Glyph != null)
+        {
+            var box = string.IsNullOrEmpty(Text) ? new RectangleF((Width - 20) / 2f, (Height - 20) / 2f + (_pressed ? 1 : 0), 20, 20) : new RectangleF(14, (Height - 20) / 2f + (_pressed ? 1 : 0), 20, 20);
+            Glyph(g, box, text);
+            if (!string.IsNullOrEmpty(Text)) left = 46;
+        }
+        if (!string.IsNullOrEmpty(Text))
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(left, _pressed ? 1 : 0, AlignLeft || Glyph != null ? Width - left : Width, Height), text,
+                (AlignLeft || Glyph != null ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }
 
@@ -838,5 +848,53 @@ internal sealed class Toast : Control
         using var font = Ui.Body(10.5f);
         TextRenderer.DrawText(g, _text, font, new Rectangle(34, 0, Width - 46, Height), Anim.Blend(Ui.Bg, Ui.Fg, _alpha),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+}
+
+// Line icons for the menus, drawn in a 20 by 20 box in the given colour.
+internal static class Icons
+{
+    private static Pen P(Color c) => new(c, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+
+    public static void Children(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        g.DrawEllipse(p, r.X + 3, r.Y + 2, 7, 7);
+        g.DrawArc(p, r.X + 0.5f, r.Y + 11, 12, 12, 200, 140);
+        g.DrawEllipse(p, r.X + 12, r.Y + 4, 5.5f, 5.5f);
+        g.DrawArc(p, r.X + 11, r.Y + 12, 9, 10, 210, 110);
+    }
+    public static void Activity(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        g.DrawLine(p, r.X + 3, r.Bottom - 2, r.X + 3, r.Y + 11);
+        g.DrawLine(p, r.X + 8, r.Bottom - 2, r.X + 8, r.Y + 4);
+        g.DrawLine(p, r.X + 13, r.Bottom - 2, r.X + 13, r.Y + 9);
+        g.DrawLine(p, r.X + 18, r.Bottom - 2, r.X + 18, r.Y + 6);
+    }
+    public static void Phones(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        using var path = Anim.Rounded(new RectangleF(r.X + 5, r.Y + 1, 10, 18), 2.5f);
+        g.DrawPath(p, path);
+        g.DrawLine(p, r.X + 9, r.Y + 16, r.X + 11, r.Y + 16);
+    }
+    public static void Protection(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        g.DrawPolygon(p, new[] { new PointF(r.X + 10, r.Y + 1), new PointF(r.X + 17, r.Y + 4), new PointF(r.X + 17, r.Y + 10), new PointF(r.X + 10, r.Y + 19), new PointF(r.X + 3, r.Y + 10), new PointF(r.X + 3, r.Y + 4) });
+        g.DrawLines(p, new[] { new PointF(r.X + 7, r.Y + 10), new PointF(r.X + 9.5f, r.Y + 12.5f), new PointF(r.X + 13.5f, r.Y + 7.5f) });
+    }
+    // the menu button: three lines (open) or an arrow pointing left (fold in)
+    public static void Menu(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        foreach (var y in new[] { 5f, 10f, 15f }) g.DrawLine(p, r.X + 3, r.Y + y, r.X + 17, r.Y + y);
+    }
+    public static void Fold(Graphics g, RectangleF r, Color c)
+    {
+        using var p = P(c);
+        g.DrawLines(p, new[] { new PointF(r.X + 12, r.Y + 4), new PointF(r.X + 6, r.Y + 10), new PointF(r.X + 12, r.Y + 16) });
+        g.DrawLine(p, r.X + 16, r.Y + 4, r.X + 16, r.Y + 16);
     }
 }
