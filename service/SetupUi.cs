@@ -97,12 +97,12 @@ internal abstract class ParentWindow : Form
         column.Controls.AddRange(content);
         // A scrolling panel ignores Padding for its contents. The page slides up a little as it appears.
         var top = Page.Padding.Top;
-        column.Location = new Point(Page.Padding.Left, top + 18);
+        column.Location = new Point(Page.Padding.Left, top);
         column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
         Page.Controls.Add(column);
         Page.ResumeLayout();
         Page.AutoScrollPosition = new Point(0, 0);
-        Anim.Run(column, 200, t => column.Top = (int)(top + 18 * (1 - t)));
+        column.Top = top; // shown at once: sliding a page full of glass controls made switching pages feel slow
     }
 
     protected void Buttons(params Button[] buttons)

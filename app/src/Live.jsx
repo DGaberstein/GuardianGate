@@ -4,6 +4,8 @@ import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT } from "./liveText.js";
 import { useTheme } from "./theme.js";
 import Dots, { dotTime } from "./Dots.jsx";
+import Hero from "./Hero.jsx";
+import TabIcon from "./TabIcon.jsx";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -189,7 +191,7 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
       </div>
       <nav className="nav">
         {TABS.map((id) => (
-          <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}>{t("tab_" + id)}</button>
+          <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}><TabIcon id={id} /><span>{t("tab_" + id)}</span></button>
         ))}
       </nav>
       {toast && <div className="toast" role="status">{toast}</div>}
@@ -231,12 +233,12 @@ function Today({ t, lang, kid, color, send }) {
         <div className="avatar" style={{ background: color }}>{kid.name[0]}</div>
         <div><h1>{kid.name}</h1><small>{t("st_" + kid.status)}</small></div>
       </div>
-      <div className="time">
-        <p className="cap">{t("timeLeftCap")}</p>
-        <div className="big"><Dots text={dotTime(left)} label={t.fmt(left)} /></div>
-        <div className="bar"><i style={{ width: pct + "%" }} /></div>
-        <p>{t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) })}</p>
-        <p style={{ marginTop: 4 }}>
+      <Hero pill={t("timeLeftCap")} left={left} used={used} limit={unlimited ? 0 : limit} label={t.fmt(left)} low={!unlimited && left <= 10}
+        caption={t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) })}
+        stats={[{ value: t.fmt(used), label: t("statUsed") }, { value: unlimited ? "–" : t.fmt(limit), label: t("statLimit") },
+          { value: today.bedtimeOn && !kid.bedtimeSkipped ? today.bedtimeStart : "–", label: t("statBed") }]} />
+      <div className="hero-note">
+        <p>
           {today.bedtimeOn && !kid.bedtimeSkipped ? t("bedAt", { from: today.bedtimeStart, to: today.bedtimeEnd }) : kid.bedtimeSkipped ? t("skipBedOn") : t("nobed")}
           {" · "}
           {today.source === "exception" ? t("src_exception", { note: today.note || "–" }) : t("src_week", { day: dayName })}

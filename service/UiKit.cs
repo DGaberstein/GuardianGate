@@ -146,7 +146,7 @@ internal static class Anim
     }
 }
 
-// One slow clock for every moving glow: about 25 frames a second, only for glows that can be seen,
+// One slow clock for every moving glow: about 12 frames a second (the motion is slow, so that is enough), only for glows that can be seen,
 // and none at all when Windows animations are turned off (Settings, Accessibility, Visual effects).
 internal static class GlowClock
 {
@@ -161,7 +161,7 @@ internal static class GlowClock
         if (!Moving) return;
         Watchers.Add(new WeakReference<Control>(c));
         if (_timer != null) return;
-        _timer = new System.Windows.Forms.Timer { Interval = 40 };
+        _timer = new System.Windows.Forms.Timer { Interval = 80 };
         _timer.Tick += (_, _) =>
         {
             Watchers.RemoveAll(w => !w.TryGetTarget(out var c) || c.IsDisposed);
@@ -169,8 +169,9 @@ internal static class GlowClock
             {
                 if (!w.TryGetTarget(out var c) || !c.IsHandleCreated || !c.Visible) continue;
                 var f = c.FindForm();
-                if (f == null || !f.Visible || f.WindowState == FormWindowState.Minimized) continue;
-                c.Invalidate(true);
+                // only the window in use moves (a dialog on top, or a window in the back, stays still)
+                if (f == null || !f.Visible || f.WindowState == FormWindowState.Minimized || f != Form.ActiveForm) continue;
+                c.Invalidate(false);
             }
             if (Watchers.Count == 0) { _timer!.Stop(); _timer.Dispose(); _timer = null; }
         };

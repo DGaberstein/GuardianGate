@@ -165,6 +165,7 @@ internal static class Ui
         f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false; f.StartPosition = FormStartPosition.CenterParent;
         f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Bg; f.ForeColor = Fg; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
         f.ShowInTaskbar = false; f.Icon = Logo.Icon;
+        typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(f, true); // no flicker while it opens
         Anim.DarkTitleBar(f);
         cancel.DialogResult = DialogResult.Cancel;
         var buttons = Row(); buttons.Margin = new Padding(0, 14, 0, 0);

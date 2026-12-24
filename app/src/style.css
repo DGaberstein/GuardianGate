@@ -12,7 +12,7 @@
   --tang:var(--warm);--tangsoft:var(--warmsoft);--berry:var(--bad);
   --display:"Inter","SF Pro Display",system-ui,"Segoe UI",sans-serif;--body:"Inter","SF Pro Text",system-ui,"Segoe UI",sans-serif;
   --ease:cubic-bezier(.22,1,.36,1);
-  --glow-violet:radial-gradient(120% 95% at 0% 0%,#8b4cff 0%,transparent 58%),radial-gradient(95% 110% at 100% 100%,#ce74ff 0%,transparent 62%),#1e123a;
+  --glow-violet:radial-gradient(120% 95% at 0% 0%,#8b4cff 0%,transparent 60%),radial-gradient(95% 110% at 100% 100%,#3aa8e8 0%,transparent 62%),linear-gradient(135deg,#5a22d6,#2b3fd0 60%,#2a8fd6);
   --glow-pink:radial-gradient(120% 95% at 0% 0%,#e2489a 0%,transparent 58%),radial-gradient(95% 110% at 100% 100%,#ff96be 0%,transparent 62%),#341426;
   --glow-blue:radial-gradient(120% 95% at 0% 0%,#385cff 0%,transparent 58%),radial-gradient(95% 110% at 100% 100%,#76a4ff 0%,transparent 62%),#0e1640;
   --glow-teal:radial-gradient(120% 95% at 0% 0%,#2cb08c 0%,transparent 58%),radial-gradient(95% 110% at 100% 100%,#78d6c4 0%,transparent 62%),#0e2826;
@@ -24,9 +24,10 @@ body{margin:0;min-height:100vh;font-family:var(--body);color:var(--ink);
   display:grid;grid-template-columns:auto minmax(0,760px);justify-content:center;gap:clamp(24px,4vw,56px);padding:clamp(20px,4vw,48px);align-items:start;
   -webkit-font-smoothing:antialiased}
 /* On very large screens the preview grows, so it does not sit small in a corner. */
-@media(min-width:1700px){body:not(.live){zoom:1.25;min-height:80vh}}
-@media(min-width:2400px){body:not(.live){zoom:1.6;min-height:62.5vh}}
-@media(min-width:3200px){body:not(.live){zoom:2;min-height:50vh}}
+/* the demo and the live app grow the same way on big screens, so both look the same size */
+@media(min-width:1700px) and (min-height:900px){body{zoom:1.25;min-height:80vh}}
+@media(min-width:2400px) and (min-height:1200px){body{zoom:1.6;min-height:62.5vh}}
+@media(min-width:3200px) and (min-height:1600px){body{zoom:2;min-height:50vh}}
 @media(max-width:1100px){body{grid-template-columns:1fr;justify-items:center}}
 .label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0 0 10px 4px}
 button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -291,4 +292,39 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 .list li:hover{background:rgba(255,255,255,.03)}
 .lockpc{animation:breathe 9s ease-in-out infinite alternate;background-size:160% 160%}
 @media(prefers-reduced-motion:reduce){body::before{animation:none}}
+/* ---------- Today: the time left in the middle, a curve, three figures ---------- */
+.hero{position:relative;text-align:center;padding:6px 0 4px;margin:0 -20px 14px;isolation:isolate}
+.hero::before{content:"";position:absolute;left:50%;top:-30px;width:300px;height:260px;transform:translateX(-50%);z-index:-1;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(139,76,255,.55),rgba(139,76,255,.18) 55%,transparent);filter:blur(6px);animation:pulse 6s ease-in-out infinite alternate}
+.hero.low::before{background:radial-gradient(closest-side,rgba(255,166,82,.5),rgba(255,111,181,.16) 55%,transparent)}
+@keyframes pulse{from{opacity:.75;transform:translateX(-50%) scale(.94)}to{opacity:1;transform:translateX(-50%) scale(1.06)}}
+.pill{display:inline-block;padding:6px 14px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line2);font-size:12px;font-weight:600;color:var(--ink);margin-bottom:12px}
+.hero-num{display:flex;justify-content:center;color:#fff;margin:4px 0 8px}
+.hero-num .dots{filter:drop-shadow(0 0 4px rgba(255,255,255,.8)) drop-shadow(0 0 16px rgba(190,160,255,.7))}
+.hero.low .hero-num{color:#ffd2a6}
+.hero-cap{margin:0 24px;color:var(--soft);font-size:13px;line-height:1.4}
+.arc{display:block;width:100%;height:96px;margin:10px 0 2px;overflow:visible}
+.arc-base{stroke:rgba(255,255,255,.12);stroke-width:1;stroke-dasharray:3 5}
+.arc-rest{fill:none;stroke:rgba(255,255,255,.12);stroke-width:2}
+.arc-used,.arc-glow{fill:none;stroke:url(#arcg);stroke-width:3;stroke-linecap:round;transition:stroke-dasharray .9s var(--ease);animation:draw 1.2s var(--ease) both}
+.arc-glow{stroke-width:8;opacity:.6}
+.arc-drop{stroke:rgba(255,255,255,.35);stroke-width:1;stroke-dasharray:2 3}
+.arc-halo{fill:rgba(255,255,255,.14);animation:halo 2.4s ease-in-out infinite}
+.arc-dot{fill:#fff;filter:drop-shadow(0 0 6px #fff)}
+@keyframes draw{from{stroke-dasharray:0 100}}
+@keyframes halo{0%,100%{r:9;opacity:.6}50%{r:14;opacity:.2}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:4px 20px 0;text-align:center}
+.stats div{display:grid;gap:2px;padding:6px 4px}
+.stats div + div{border-left:1px solid var(--line)}
+.stats b{font-size:17px;font-weight:600}
+.stats small{font-size:11.5px;color:var(--soft)}
+.hero-note p{margin:0 0 14px;text-align:center;color:var(--soft);font-size:12.5px}
+
+/* the menu: round icon buttons, the open one lit */
+.nav button{display:grid;justify-items:center;gap:3px;padding:8px 2px 7px}
+.tabicon{width:20px;height:20px}
+.nav button span{font-size:10px;line-height:1}
+.nav button[aria-current=true] .tabicon{filter:drop-shadow(0 0 6px rgba(190,160,255,.9))}
+/* cards: the glowing ones get soft rings, like the reference cards */
+.time::after{background:radial-gradient(circle at 115% 120%,transparent 34%,rgba(255,255,255,.07) 34.5%,transparent 35.5%,transparent 48%,rgba(255,255,255,.06) 48.5%,transparent 49.5%),linear-gradient(transparent 55%,rgba(0,0,0,.22));inset:0;height:auto}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

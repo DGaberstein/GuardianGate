@@ -7,6 +7,8 @@ import { LANGS, detectLang, makeT } from "./i18n.js";
 import { useTheme } from "./theme.js";
 import { APP_BUILD } from "./version.js";
 import Dots, { dotTime } from "./Dots.jsx";
+import Hero from "./Hero.jsx";
+import TabIcon from "./TabIcon.jsx";
 
 const TABS = ["today", "rules", "web", "report", "family"];
 const pcName = (id) => PCS.find((p) => p.id === id)?.name ?? id;
@@ -143,12 +145,9 @@ export default function App() {
                       <div className="avatar" style={{ background: kid.color }}>{kid.name[0]}</div>
                       <div><h1>{kid.name}</h1><small>{used > 0 ? t("online") : t("noActivity")}</small></div>
                     </div>
-                    <div className="time">
-                      <p className="cap">{t("timeLeftCap")}</p>
-                      <div className="big"><Dots text={dotTime(rest)} label={t.fmt(rest)} /></div>
-                      <div className="bar"><i key={grew} className={grew ? "grew" : ""} style={{ width: pct + "%" }} /></div>
-                      <p>{t("usageLine", { used: t.fmt(used), limit: t.fmt(kid.limit), pcs: pcsText(kid.links) })}</p>
-                    </div>
+                    <Hero key={kid.id + grew} pill={t("timeLeftCap")} left={rest} used={used} limit={kid.limit} label={t.fmt(rest)} low={rest <= 10}
+                      caption={t("usageLine", { used: t.fmt(used), limit: t.fmt(kid.limit), pcs: pcsText(kid.links) })}
+                      stats={[{ value: t.fmt(used), label: t("statUsed") }, { value: t.fmt(kid.limit), label: t("statLimit") }, { value: String(kid.links.length), label: t("statPcs") }]} />
                     <div className="actions">
                       <button className={"btn" + (isLocked ? " locked" : "")} onClick={() => { setLocked({ ...locked, [kid.id]: !isLocked }); say(isLocked ? t("toast_unlocked") : t("toast_locked", { name: kid.name })); }}>
                         {isLocked ? t("unlockPcs") : t("lockPcs")}
@@ -228,7 +227,7 @@ export default function App() {
             <nav className="nav">
               {TABS.map((id) => (
                 <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}>
-                  {t("tab_" + id)}{id === "today" && pendingAny && tab !== "today" && <i className="dot" aria-hidden="true" />}
+                  <TabIcon id={id} /><span>{t("tab_" + id)}</span>{id === "today" && pendingAny && tab !== "today" && <i className="dot" aria-hidden="true" />}
                 </button>
               ))}
             </nav>
