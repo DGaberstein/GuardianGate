@@ -12,6 +12,8 @@
     <!-- The child window (time left, warnings, "time is up" screen) is a small Windows Forms UI in the same program. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- The dotted-shield icon, written by GuardianGate.exe with the make-icons option (see Logo.cs). -->
+    <ApplicationIcon>icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
@@ -22,6 +24,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <InternalsVisibleTo Include="GuardianGate.Service.Tests" />
+    <EmbeddedResource Include="icon.ico" LogicalName="GuardianGate.icon.ico" />
   </ItemGroup>
 </Project>
 

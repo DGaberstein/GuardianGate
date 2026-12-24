@@ -88,8 +88,7 @@ function Pair({ t, onPaired }) {
     <div className="screen">
       <div className="view on pair">
         <div className="mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48"><path d="M24 4 7 10v12c0 11 7.3 18.6 17 22 9.7-3.4 17-11 17-22V10L24 4Z" fill="var(--forest)" />
-            <path d="M16.5 24.5 22 30l10-11" fill="none" stroke="var(--paper)" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <img src="icon.svg" width="56" height="56" alt="" />
         </div>
         <h1>{t("pair_title")}</h1>
         <p className="sub">{fromLink ? t("pair_ready") : t("pair_intro")}</p>

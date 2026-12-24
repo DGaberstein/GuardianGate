@@ -5,6 +5,7 @@ import Report from "./Report.jsx";
 import { INITIAL_CHILDREN, PCS } from "./data.js";
 import { LANGS, detectLang, makeT } from "./i18n.js";
 import { useTheme } from "./theme.js";
+import { APP_BUILD } from "./version.js";
 
 const TABS = ["today", "rules", "web", "report", "family"];
 const pcName = (id) => PCS.find((p) => p.id === id)?.name ?? id;
@@ -115,7 +116,7 @@ export default function App() {
   return (
     <>
       <section>
-        <p className="label">{t("phoneLabel")}</p>
+        <p className="label">{t("phoneLabel")} · {APP_BUILD}</p>
         <div className="phone">
           <div className="screen">
             {adding ? (

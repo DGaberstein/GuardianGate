@@ -244,7 +244,7 @@ internal sealed class ChildApp : ApplicationContext
     public ChildApp()
     {
         _block = new BlockScreen(_service, () => Refresh());
-        _tray = new NotifyIcon { Icon = SystemIcons.Shield, Text = "GuardianGate", Visible = true };
+        _tray = new NotifyIcon { Icon = Logo.Icon, Text = "GuardianGate", Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
         _tray.ContextMenuStrip = new ContextMenuStrip();
         _tray.ContextMenuStrip.Items.Add(Txt.S("Time left", "Restzeit"), null, (_, _) => ShowStatus());
@@ -296,7 +296,7 @@ internal sealed class ChildApp : ApplicationContext
                 if (left <= at && _warned > at && left > 0)
                 {
                     _warned = at;
-                    new WarningToast(Txt.S($"{Txt.Minutes(left)} left. Save your work now.", $"Noch {Txt.Minutes(left)}. Speichere jetzt deine Sachen.")).Show();
+                    WarningToast.TimeLeft(left).Show();
                     break;
                 }
             }
@@ -311,9 +311,9 @@ internal sealed class ChildApp : ApplicationContext
         var ask = s["ask"] as JsonObject;
         var now = ask?["status"]?.GetValue<string>();
         if (_askWas == "pending" && now == "approved")
-            new WarningToast(Txt.S($"Yes! {ask!["given"]?.GetValue<int>() ?? 0} more minutes added.", $"Ja! {ask!["given"]?.GetValue<int>() ?? 0} Minuten mehr."), good: true).Show();
+            WarningToast.Answer(true, ask!["given"]?.GetValue<int>() ?? 0).Show();
         else if (_askWas == "pending" && now == "denied")
-            new WarningToast(Txt.S("Not this time. Let's talk about it.", "Diesmal nicht. Lass uns darüber reden.")).Show();
+            WarningToast.Answer(false, 0).Show();
         _askWas = now;
     }
 
@@ -864,7 +864,7 @@ internal sealed class StatusForm : Form
     {
         Text = "GuardianGate"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Bg; ForeColor = Ui.Fg; TopMost = true;
-        Font = Look.Font(10f); ShowInTaskbar = true; DoubleBuffered = true;
+        Font = Look.Font(10f); ShowInTaskbar = true; DoubleBuffered = true; Icon = Logo.Icon;
 
         _ask = new AskArea(service, changed, Inner);
         _parent = new ParentPanel(service, changed, Inner) { Visible = false };
@@ -1049,12 +1049,17 @@ internal static class ForegroundApp
     }
 }
 
-// A small note in the corner that does not take the keyboard away from what the child is doing:
-// a paper card with an orange (or green, for good news) edge and clock. It slides in and goes after 10 seconds.
+// A small note in the corner that does not take the keyboard away from what the child is doing: a dark glass
+// card with the minutes left in glowing dots, a short line, and a thin bar that runs down until it goes away.
+// Violet as usual, amber in the last minute, teal when a parent gave more time. Hover pauses it; click closes it.
 internal sealed class WarningToast : Form
 {
-    private readonly string _message;
-    private readonly GlowTone _tone;
+    private const int Life = 10000;
+    private readonly string _dots, _title, _body;
+    private readonly Color _accent;
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 40 };
+    private int _left = Life;
+    private bool _hover;
     protected override bool ShowWithoutActivation => true;
 
     // Always on top without taking the keyboard (setting TopMost would activate the window).
@@ -1068,31 +1073,57 @@ internal sealed class WarningToast : Form
         }
     }
 
-    public WarningToast(string message, bool good = false)
+    // The note 10, 5 and 1 minute before the end.
+    public static WarningToast TimeLeft(int minutes) => new(
+        minutes.ToString(CultureInfo.InvariantCulture),
+        minutes == 1 ? Txt.S("1 minute left", "Noch 1 Minute") : Txt.S($"{minutes} minutes left", $"Noch {minutes} Minuten"),
+        minutes <= 1 ? Txt.S("Save your work now.", "Speichere jetzt deine Sachen.") : Txt.S("Time to save your work and finish up.", "Zeit, deine Sachen zu speichern und zum Ende zu kommen."),
+        minutes <= 1 ? Ui.Warm : Ui.Accent);
+
+    // A parent's answer to "Ask for more time".
+    public static WarningToast Answer(bool yes, int minutes) => yes
+        ? new("+" + minutes.ToString(CultureInfo.InvariantCulture), Txt.S($"{minutes} more minutes", $"{minutes} Minuten mehr"), Txt.S("Your parent said yes.", "Deine Eltern haben Ja gesagt."), Ui.Good)
+        : new("-", Txt.S("Not this time", "Diesmal nicht"), Txt.S("Your parent said no. Let's talk about it.", "Deine Eltern haben Nein gesagt. Redet darüber."), Ui.Muted);
+
+    public WarningToast(string dots, string title, string body, Color accent)
     {
-        _message = message;
-        _tone = good ? GlowTone.Teal : GlowTone.Gold;
+        _dots = dots; _title = title; _body = body; _accent = accent;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Ui.Bg; Size = new Size(380, 92); DoubleBuffered = true;
-        var close = new System.Windows.Forms.Timer { Interval = 10000 };
-        close.Tick += (_, _) => { close.Stop(); Close(); };
+        BackColor = Ui.Bg; Size = new Size(400, 104); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
+        AccessibleName = $"{title}. {body}";
+        _tick.Tick += (_, _) =>
+        {
+            if (!_hover) _left -= _tick.Interval;
+            if (_left <= 0) { _tick.Stop(); FadeOut(); return; }
+            Invalidate(new Rectangle(0, Height - 8, Width, 8));
+        };
         Shown += (_, _) =>
         {
             var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             var x = area.Right - Width - 18;
             var y = area.Bottom - Height - 18;
             Location = new Point(x + 40, y);
-            Anim.Run(this, 260, t => Location = new Point((int)(x + 40 * (1 - t)), y));
-            close.Start();
+            Anim.Run(this, 300, t => { Location = new Point((int)(x + 40 * (1 - t)), y); Opacity = t; });
+            _tick.Start();
         };
-        Click += (_, _) => Close();
+        MouseEnter += (_, _) => { _hover = true; Invalidate(); };
+        MouseLeave += (_, _) => { if (!ClientRectangle.Contains(PointToClient(MousePosition))) { _hover = false; Invalidate(); } };
+        Click += (_, _) => FadeOut();
+        Disposed += (_, _) => _tick.Dispose();
+    }
+
+    private void FadeOut()
+    {
+        if (IsDisposed) return;
+        _tick.Stop();
+        Anim.Run(this, 220, t => Opacity = 1 - t, Close);
     }
 
     // The rounded outline is set after Windows has scaled the window (on a 125% screen the size changes).
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 14);
+        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 22);
         Region = new Region(path);
     }
 
@@ -1101,22 +1132,40 @@ internal sealed class WarningToast : Form
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Ui.Bg);
-        Anim.Glow(g, new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 20, _tone);
-        // the clock in a round white button, like the phone app's round action button
-        using (var circle = new SolidBrush(Ui.Fg)) g.FillEllipse(circle, 18, (Height - 40) / 2f, 40, 40);
-        using (var ring = new Pen(Ui.Bg, 2f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+        var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+        using (var path = Anim.Rounded(r, 22))
         {
-            var cy = Height / 2f;
-            g.DrawEllipse(ring, 28, cy - 10, 20, 20);
-            g.DrawLines(ring, new[] { new PointF(38, cy - 5), new PointF(38, cy), new PointF(42, cy + 3) });
+            using (var b = new SolidBrush(_hover ? Ui.Raised : Ui.Surface)) g.FillPath(b, path);
+            var state = g.Save();
+            g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Intersect);
+            Anim.Blob(g, new RectangleF(-60, -50, 220, 200), _accent, 0.30f); // the soft light behind the number
+            g.Restore(state);
+            using var edge = new Pen(Anim.Alpha(Color.White, 30));
+            g.DrawPath(edge, path);
         }
-        using var small = Ui.Body(9f, FontStyle.Bold);
-        using var body = Ui.Display(11.5f);
-        TextRenderer.DrawText(g, "GuardianGate", small, new Rectangle(72, 16, Width - 90, 20), Color.FromArgb(220, 214, 236), TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _message, body, new Rectangle(72, 38, Width - 90, 46), Ui.Fg, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        // the minutes in dots, centred in the left part
+        var dot = 5.2f;
+        var size = DotText.Measure(_dots, dot);
+        if (size.Width > 88) { dot *= 88 / size.Width; size = DotText.Measure(_dots, dot); } // "+30" gets smaller dots
+        DotText.Draw(g, _dots, dot, 20 + (92 - size.Width) / 2f, (Height - 6 - size.Height) / 2f, Ui.Fg);
+        using (var line = new Pen(Anim.Alpha(Color.White, 22))) g.DrawLine(line, 124, 22, 124, Height - 26);
+        using var title = Ui.Body(12f, FontStyle.Bold);
+        using var body = Ui.Body(9.5f);
+        TextRenderer.DrawText(g, _title, title, new Rectangle(140, 24, Width - 180, 26), Ui.Fg, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _body, body, new Rectangle(140, 52, Width - 168, 36), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        // × to close, shown on hover
+        if (_hover)
+        {
+            using var x = new Pen(Ui.Muted, 1.6f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            g.DrawLine(x, Width - 28, 18, Width - 20, 26);
+            g.DrawLine(x, Width - 20, 18, Width - 28, 26);
+        }
+        // the bar that runs down until the note goes away
+        var part = Math.Clamp(_left / (float)Life, 0f, 1f);
+        using (var track = new SolidBrush(Anim.Alpha(Color.White, 14))) g.FillRectangle(track, 22, Height - 9, Width - 44, 3);
+        if (part > 0) using (var bar = new SolidBrush(_accent)) g.FillRectangle(bar, 22, Height - 9, (Width - 44) * part, 3);
     }
 }
-
 // The full-screen window: drawn off screen first and shown in one go (no flicker while it changes).
 internal sealed class LockForm : Form
 {

@@ -33,6 +33,7 @@ if (args.Length > 0 && Cli.Commands.Contains(args[0]))
 }
 if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
 if (args.Contains("--preview")) return Preview.Run();
+if (args.Length == 3 && args[0] == "--make-icons") { Logo.WriteFiles(args[1], args[2]); return 0; } // for building: writes the icon files
 if (args.Length == 2 && args[0] == "--preview-shots") { AttachConsole(-1); return Preview.Shots(args[1]); }
 if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
 if (args.Contains("--cleanup")) return ParentApp.Cleanup(args);

@@ -676,28 +676,35 @@ internal sealed class DotText : Control
 
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, Text ?? "", _dot, 2, 2, DotColor);
+
+    // Draws text as dots at (x, y), the top left corner; Measure gives the size it takes.
+    public static void Draw(Graphics g, string text, float dot, float x, float y, Color color)
     {
-        var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var x = 2f;
-        using var lit = new SolidBrush(DotColor);
-        using var halo = new SolidBrush(Anim.Alpha(DotColor, 38));
-        foreach (var s in Shapes)
+        var cell = dot * 1.55f;
+        using var lit = new SolidBrush(color);
+        using var halo = new SolidBrush(Anim.Alpha(color, 38));
+        foreach (var s in text.Select(c => Glyphs.TryGetValue(c, out var shape) ? shape : Glyphs[' ']))
         {
             for (var row = 0; row < 7; row++)
                 for (var col = 0; col < s[row].Length; col++)
                 {
                     if (s[row][col] != '#') continue;
-                    var cx = x + col * Cell + Cell / 2f;
-                    var cy = 2 + row * Cell + Cell / 2f;
-                    g.FillEllipse(halo, cx - _dot * 0.85f, cy - _dot * 0.85f, _dot * 1.7f, _dot * 1.7f);
-                    g.FillEllipse(lit, cx - _dot / 2f, cy - _dot / 2f, _dot, _dot);
+                    var cx = x + col * cell + cell / 2f;
+                    var cy = y + row * cell + cell / 2f;
+                    g.FillEllipse(halo, cx - dot * 0.85f, cy - dot * 0.85f, dot * 1.7f, dot * 1.7f);
+                    g.FillEllipse(lit, cx - dot / 2f, cy - dot / 2f, dot, dot);
                 }
-            x += (s[0].Length + 1) * Cell;
+            x += (s[0].Length + 1) * cell;
         }
     }
 
+    public static SizeF Measure(string text, float dot)
+    {
+        var cols = text.Select(c => Glyphs.TryGetValue(c, out var s) ? s : Glyphs[' ']).Sum(s => s[0].Length + 1) - 1;
+        return new SizeF(Math.Max(1, cols) * dot * 1.55f, 7 * dot * 1.55f);
+    }
     // "1 h 35 min" as dots: "1h35m"; under an hour "25m".
     public static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60}h{minutes % 60:00}m" : $"{minutes}m";
 }

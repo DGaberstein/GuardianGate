@@ -161,7 +161,9 @@ public static class Preview
                 });
                 status.Dispose();
             });
-            using (var note = new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen."))) Shot(note, "8-child-warning");
+            using (var note = WarningToast.TimeLeft(5)) { note.Opacity = 1; Shot(note, "8-child-warning"); }
+            using (var note = WarningToast.TimeLeft(1)) { note.Opacity = 1; Shot(note, "8b-child-last-minute"); }
+            using (var note = WarningToast.Answer(true, 30)) { note.Opacity = 1; Shot(note, "8c-child-more-time"); }
             void Block(string verdict, string file, string? press)
             {
                 var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
@@ -265,7 +267,7 @@ internal sealed class PreviewLauncher : ParentWindow
             (Txt.S("Child: time is up", "Kind: Zeit ist um"), Txt.S("The full-screen notice. In the preview it has a Close button.", "Der Vollbild-Hinweis. In der Vorschau hat er einen Schließen-Knopf."), () => ShowBlock("OutOfTime")),
             (Txt.S("Child: bedtime", "Kind: Schlafenszeit"), Txt.S("The same notice at bedtime.", "Derselbe Hinweis zur Schlafenszeit."), () => ShowBlock("Bedtime")),
             (Txt.S("Child: warning", "Kind: Warnung"), Txt.S("The note 10, 5 and 1 minute before the end.", "Der Hinweis 10, 5 und 1 Minute vor dem Ende."),
-                () => new WarningToast(Txt.S("5 min left. Save your work now.", "Noch 5 min. Speichere jetzt deine Sachen.")).Show()),
+                () => WarningToast.TimeLeft(5).Show()),
             (Txt.S("Problem report", "Problembericht"), Txt.S("What a parent sees if something goes wrong: Copy, and open an issue on GitHub.", "Was Eltern sehen, wenn etwas schiefgeht: Kopieren und ein Issue auf GitHub öffnen."),
                 () => new CrashDialog(Preview.SampleReport()).Show()),
             (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),

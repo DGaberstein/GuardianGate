@@ -49,7 +49,7 @@ internal abstract class ParentWindow : Form
     protected ParentWindow(string title)
     {
         Text = title; Font = Ui.Body(); BackColor = Ui.Bg; StartPosition = FormStartPosition.CenterScreen;
-        ForeColor = Ui.Fg;
+        ForeColor = Ui.Fg; Icon = Logo.Icon;
         Anim.DarkTitleBar(this);
         Anim.DarkScrollBars(Page);
         Page.Paint += PaintPageGlow;
@@ -61,10 +61,8 @@ internal abstract class ParentWindow : Form
         {
             using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            // the app icon: a small glowing violet tile with a white check
-            Anim.Glow(e.Graphics, new RectangleF(14, 12, 38, 38), 12, GlowTone.Violet, 1.2f);
-            using var check = new Pen(Ui.Fg, 3f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            e.Graphics.DrawLines(check, new[] { new Point(25, 31), new Point(30, 36), new Point(41, 25) });
+            Logo.Draw(e.Graphics, new RectangleF(14, 12, 40, 40)); // the dotted shield
+
         };
         top.Controls.Add(new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(14f), ForeColor = Ui.Fg, Location = new Point(60, 10) });
         top.Controls.Add(Header);
