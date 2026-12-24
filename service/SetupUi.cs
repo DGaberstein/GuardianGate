@@ -53,7 +53,13 @@ internal abstract class ParentWindow : Form
         ForeColor = Ui.Fg; Icon = Logo.Icon; FormBorderStyle = FormBorderStyle.None; Padding = new Padding(Edge);
         Anim.DarkScrollBars(Page);
         Page.Paint += PaintPageGlow;
-        _pointer.Tick += (_, _) => FollowPointer();
+        // While the page scrolls it is drawn in one go (off screen), so text and cards arrive together instead of
+        // one by one. Only while scrolling: kept on, a blinking text cursor would redraw the whole page.
+        typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(Page, true);
+        _scrollEnd.Tick += (_, _) => { _scrollEnd.Stop(); SetComposited(Page, false); };
+        Page.Scroll += (_, _) => ScrollStarted();
+        Page.MouseWheel += (_, _) => ScrollStarted();
+        Page.ControlAdded += (_, e) => HookWheel(e.Control!);        _pointer.Tick += (_, _) => FollowPointer();
         Activated += (_, _) => _pointer.Start();
         Deactivate += (_, _) => { _pointer.Stop(); MoveSpot(null); };
         FormClosed += (_, _) => _pointer.Dispose();
@@ -115,6 +121,32 @@ internal abstract class ParentWindow : Form
         DoubleBuffered = true;
         Shown += (_, _) => ActiveControl = null; // no focus ring on the first button until the keyboard is used
         HandleCreated += (_, _) => { try { var round = 2; DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int)); } catch (Exception) { } }; // round corners (Windows 11)
+    }
+
+    private readonly System.Windows.Forms.Timer _scrollEnd = new() { Interval = 220 };
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int i);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int i, int v);
+
+    private void ScrollStarted()
+    {
+        if (!_scrollEnd.Enabled) SetComposited(Page, true);
+        _scrollEnd.Stop(); _scrollEnd.Start();
+    }
+
+    // the wheel over a card or button scrolls the page too
+    private void HookWheel(Control c)
+    {
+        c.MouseWheel += (_, _) => ScrollStarted();
+        c.ControlAdded += (_, e) => HookWheel(e.Control!);
+        foreach (Control child in c.Controls) HookWheel(child);
+    }
+
+    private static void SetComposited(Control c, bool on)
+    {
+        if (!c.IsHandleCreated) return;
+        var ex = GetWindowLong(c.Handle, -20);
+        var next = on ? ex | 0x02000000 : ex & ~0x02000000;
+        if (next != ex) SetWindowLong(c.Handle, -20, next);
     }
 
     private const int Edge = 5; // a thin edge to grab for resizing

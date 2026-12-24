@@ -54,11 +54,12 @@ internal sealed class SettingsForm : ParentWindow
                 b.Text = on ? "" : (string)b.Tag!;
                 tips.SetToolTip(b, on ? (string)b.Tag! : null);
             }
-            Anim.Run(nav, 180, k =>
-            {
-                nav.Width = (int)(from + (to - from) * k);
-                foreach (var b in _nav) b.Width = nav.Width - 24;
-            });
+            // in one step (sliding the width made the whole page lay out again every frame, and left stripes)
+            SuspendLayout();
+            nav.Width = to;
+            foreach (var b in _nav) b.Width = to - 24;
+            ResumeLayout(true);
+            Invalidate(true);
         }
         fold.Click += (_, _) => SetFolded(!folded);
         tips.SetToolTip(fold, fold.AccessibleName);        Controls.Add(nav);

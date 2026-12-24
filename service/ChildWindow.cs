@@ -1101,24 +1101,26 @@ internal sealed class WarningToast : Form
         minutes.ToString(CultureInfo.InvariantCulture),
         minutes == 1 ? Txt.S("1 minute left", "Noch 1 Minute") : Txt.S($"{minutes} minutes left", $"Noch {minutes} Minuten"),
         minutes <= 1 ? Txt.S("Save your work now.", "Speichere jetzt deine Sachen.") : Txt.S("Time to save your work and finish up.", "Zeit, deine Sachen zu speichern und zum Ende zu kommen."),
-        minutes <= 1 ? Ui.Warm : Ui.Accent);
+        minutes <= 1 ? Ui.Danger : Ui.Accent, urgent: minutes <= 1);
 
     // A parent's answer to "Ask for more time".
     public static WarningToast Answer(bool yes, int minutes) => yes
         ? new("+" + minutes.ToString(CultureInfo.InvariantCulture), Txt.S($"{minutes} more minutes", $"{minutes} Minuten mehr"), Txt.S("Your parent said yes.", "Deine Eltern haben Ja gesagt."), Ui.Good)
         : new("-", Txt.S("Not this time", "Diesmal nicht"), Txt.S("Your parent said no. Let's talk about it.", "Deine Eltern haben Nein gesagt. Redet darüber."), Ui.Muted);
 
-    public WarningToast(string dots, string title, string body, Color accent)
+    private readonly bool _urgent;
+
+    public WarningToast(string dots, string title, string body, Color accent, bool urgent = false)
     {
-        _dots = dots; _title = title; _body = body; _accent = accent;
+        _dots = dots; _title = title; _body = body; _accent = accent; _urgent = urgent;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Ui.Bg; Size = new Size(400, 104); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
+        BackColor = Ui.Bg; Size = new Size(420, 112); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
         AccessibleName = $"{title}. {body}";
         _tick.Tick += (_, _) =>
         {
             if (!_hover) _left -= _tick.Interval;
             if (_left <= 0) { _tick.Stop(); FadeOut(); return; }
-            Invalidate(new Rectangle(0, Height - 8, Width, 8));
+            Invalidate(); // small window: the ring of dots and (last minute) the blinking
         };
         Shown += (_, _) =>
         {
@@ -1155,38 +1157,47 @@ internal sealed class WarningToast : Form
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(Ui.Bg);
+        // in the last minute it blinks: twice a second, number, ring and edge flash in the accent
+        var blink = _urgent && GlowClock.Moving && Environment.TickCount64 / 500 % 2 == 0;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
         using (var path = Anim.Rounded(r, 22))
         {
             using (var b = new SolidBrush(_hover ? Ui.Raised : Ui.Surface)) g.FillPath(b, path);
+            // a field of dots on the left, in the accent, fading out to the right
             var state = g.Save();
             g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Intersect);
-            Anim.Blob(g, new RectangleF(-60, -50, 220, 200), _accent, 0.30f); // the soft light behind the number
+            for (var y = 6f; y < Height; y += 9)
+                for (var x = 6f; x < 170; x += 9)
+                {
+                    var k = 1 - x / 170f;
+                    using var d = new SolidBrush(Anim.Alpha(_accent, (int)(k * k * (blink ? 110 : 60))));
+                    g.FillEllipse(d, x - 1.2f, y - 1.2f, 2.4f, 2.4f);
+                }
             g.Restore(state);
-            using var edge = new Pen(Anim.Alpha(Color.White, 30));
+            using var edge = new Pen(blink ? _accent : Anim.Alpha(_urgent ? _accent : Color.White, _urgent ? 120 : 34), blink ? 2f : 1f);
             g.DrawPath(edge, path);
         }
-        // the minutes in dots, centred in the left part
-        var dot = 5.2f;
+        // a ring of dots around the number: it empties until the note goes away
+        float cx = 64, cy = Height / 2f, rad = 40;
+        const int n = 30;
+        var lit = (int)Math.Ceiling(n * Math.Clamp(_left / (float)Life, 0f, 1f));
+        using (var on = new SolidBrush(_accent))
+        using (var off = new SolidBrush(Anim.Alpha(Color.White, 30)))
+            for (var i = 0; i < n; i++)
+            {
+                var a = -Math.PI / 2 + i * 2 * Math.PI / n;
+                var px = cx + rad * (float)Math.Cos(a); var py = cy + rad * (float)Math.Sin(a);
+                g.FillEllipse(i < lit ? on : off, px - 2.2f, py - 2.2f, 4.4f, 4.4f);
+            }
+        var dot = 4.4f;
         var size = DotText.Measure(_dots, dot);
-        if (size.Width > 88) { dot *= 88 / size.Width; size = DotText.Measure(_dots, dot); } // "+30" gets smaller dots
-        DotText.Draw(g, _dots, dot, 20 + (92 - size.Width) / 2f, (Height - 6 - size.Height) / 2f, Ui.Fg);
-        using (var line = new Pen(Anim.Alpha(Color.White, 22))) g.DrawLine(line, 124, 22, 124, Height - 26);
-        using var title = Ui.Body(12f, FontStyle.Bold);
+        if (size.Width > 50) { dot *= 50 / size.Width; size = DotText.Measure(_dots, dot); } // "+30" gets smaller dots
+        DotText.Draw(g, _dots, dot, cx - size.Width / 2f, cy - size.Height / 2f, blink ? _accent : Ui.Fg);
+        using var title = Ui.Mono(10.5f);
         using var body = Ui.Body(9.5f);
-        TextRenderer.DrawText(g, _title, title, new Rectangle(140, 24, Width - 180, 26), Ui.Fg, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _body, body, new Rectangle(140, 52, Width - 168, 36), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-        // × to close, shown on hover
-        if (_hover)
-        {
-            using var x = new Pen(Ui.Muted, 1.6f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            g.DrawLine(x, Width - 28, 18, Width - 20, 26);
-            g.DrawLine(x, Width - 20, 18, Width - 28, 26);
-        }
-        // the bar that runs down until the note goes away
-        var part = Math.Clamp(_left / (float)Life, 0f, 1f);
-        using (var track = new SolidBrush(Anim.Alpha(Color.White, 14))) g.FillRectangle(track, 22, Height - 9, Width - 44, 3);
-        if (part > 0) using (var bar = new SolidBrush(_accent)) g.FillRectangle(bar, 22, Height - 9, (Width - 44) * part, 3);
+        TextRenderer.DrawText(g, _title.ToUpper(CultureInfo.CurrentCulture), title, new Rectangle(128, 28, Width - 170, 24), blink ? _accent : Ui.Fg, TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, _body, body, new Rectangle(128, 54, Width - 150, 40), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        if (_hover) Icons.Close(g, new RectangleF(Width - 34, 14, 16, 16), Ui.Muted); // close, on hover
     }
 }
 // The full-screen window. Double-buffered; not "composited", because that redraws the whole window at every
@@ -1202,10 +1213,41 @@ internal sealed class Backdrop : TableLayoutPanel
 {
     private Bitmap? _glow;
 
+    // Live feedback: the dots around the mouse light up and grow, and a thin line of brighter dots slowly
+    // sweeps down the screen. Only the small parts that change are redrawn, so it does not flicker.
+    private readonly System.Windows.Forms.Timer _live = new() { Interval = 33 };
+    private Point? _spot;
+    private int _sweep = -1, _sweepWas = -1;
+    private const int Spot = 120;
+    private float Step => Math.Max(14f, Height / 64f);
+
     public Backdrop()
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-        Disposed += (_, _) => _glow?.Dispose();
+        Disposed += (_, _) => { _live.Dispose(); _glow?.Dispose(); };
+        HandleCreated += (_, _) => { if (GlowClock.Moving) _live.Start(); };
+        _live.Tick += (_, _) => Live();
+    }
+
+    private void Live()
+    {
+        if (!Visible || FindForm() is not { Visible: true }) return;
+        var p = PointToClient(Cursor.Position);
+        Point? to = ClientRectangle.Contains(p) ? p : null;
+        if (to != _spot && !(to is Point a && _spot is Point b && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 3))
+        {
+            foreach (var s in new[] { _spot, to }) if (s is Point c) Invalidate(new Rectangle(c.X - Spot - 20, c.Y - Spot - 20, Spot * 2 + 40, Spot * 2 + 40), true);
+            _spot = to;
+        }
+        // the sweep: one row of dots, about 9 seconds from top to bottom
+        var rows = (int)(Height / Step);
+        var row = rows <= 0 ? -1 : (int)(Environment.TickCount64 / (9000.0 / rows) % (rows + 12));
+        if (row != _sweep)
+        {
+            _sweepWas = _sweep; _sweep = row;
+            foreach (var r in new[] { _sweepWas, _sweep })
+                if (r >= 0 && r < rows) Invalidate(new Rectangle(0, (int)(r * Step) - 2, Width, (int)Step + 4), true);
+        }
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -1236,5 +1278,28 @@ internal sealed class Backdrop : TableLayoutPanel
             }
         }
         g.DrawImageUnscaledAndClipped(_glow, new Rectangle(0, 0, Width, Height));
+        var gap = Step;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (_sweep >= 0 && _sweep < (int)(Height / gap))
+        {
+            var y = _sweep * gap + gap / 2;
+            using var lit = new SolidBrush(Anim.Alpha(Ui.Accent, 70));
+            for (var x = gap / 2; x < Width; x += gap) g.FillEllipse(lit, x - 1.6f, y - 1.6f, 3.2f, 3.2f);
+        }
+        if (_spot is Point sp)
+        {
+            var x0 = gap / 2 + (float)Math.Floor((sp.X - Spot - gap / 2) / gap) * gap;
+            var y0 = gap / 2 + (float)Math.Floor((sp.Y - Spot - gap / 2) / gap) * gap;
+            for (var y = y0; y <= sp.Y + Spot; y += gap)
+                for (var x = x0; x <= sp.X + Spot; x += gap)
+                {
+                    var d = MathF.Sqrt((x - sp.X) * (x - sp.X) + (y - sp.Y) * (y - sp.Y)) / Spot;
+                    if (d >= 1) continue;
+                    var k = 1 - d;
+                    var size = 2f + 4f * k;
+                    using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(40 + 200 * k * k)));
+                    g.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
+                }
+        }
     }
 }
