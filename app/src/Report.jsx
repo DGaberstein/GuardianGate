@@ -1,3 +1,4 @@
+import Dots, { dotTime } from "./Dots.jsx";
 import { useState, useMemo } from "react";
 import { makeWeek } from "./data.js";
 
@@ -42,7 +43,7 @@ export default function Report({ t, lang, kid, weekly, onWeekly, onTest }) {
 
       <div className="time" style={{ marginTop: 14 }}>
         <p>{t("rep_total")}</p>
-        <div className="big" style={{ fontSize: 44 }}>{t.fmt(total)}</div>
+        <div className="big"><Dots text={dotTime(total)} label={t.fmt(total)} size={6} /></div>
         <p>{t("rep_avg", { time: t.fmt(avg) })}</p>
         {week === 0 && <p className={"delta " + (delta > 0 ? "up" : "down")}>{vs}</p>}
       </div>

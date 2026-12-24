@@ -6,6 +6,7 @@ import { INITIAL_CHILDREN, PCS } from "./data.js";
 import { LANGS, detectLang, makeT } from "./i18n.js";
 import { useTheme } from "./theme.js";
 import { APP_BUILD } from "./version.js";
+import Dots, { dotTime } from "./Dots.jsx";
 
 const TABS = ["today", "rules", "web", "report", "family"];
 const pcName = (id) => PCS.find((p) => p.id === id)?.name ?? id;
@@ -143,7 +144,8 @@ export default function App() {
                       <div><h1>{kid.name}</h1><small>{used > 0 ? t("online") : t("noActivity")}</small></div>
                     </div>
                     <div className="time">
-                      <div className="big">{Math.floor(rest / 60)}<span>{t("hu")}</span>{String(rest % 60).padStart(2, "0")}<span>{t("mLeft")}</span></div>
+                      <p className="cap">{t("timeLeftCap")}</p>
+                      <div className="big"><Dots text={dotTime(rest)} label={t.fmt(rest)} /></div>
                       <div className="bar"><i key={grew} className={grew ? "grew" : ""} style={{ width: pct + "%" }} /></div>
                       <p>{t("usageLine", { used: t.fmt(used), limit: t.fmt(kid.limit), pcs: pcsText(kid.links) })}</p>
                     </div>
@@ -239,8 +241,14 @@ export default function App() {
         <div className="win">
           <div className="winbar"><span>GuardianGate</span><span>{t("pcBar")}</span></div>
           <div className="winbody">
-            <h1>{t("pcHi", { name: kid.name, time: t.fmt(rest) })}</h1>
+            <h1>{t("pcHello", { name: kid.name })}</h1>
             <p style={{ color: "var(--soft)", margin: 0 }}>{t("pcIntro", { pcs: kid.links.map((l) => pcName(l.pc)).join(t("and")) })}</p>
+            <div className="time pctime">
+              <p className="cap">{t("timeLeftCap")}</p>
+              <div className="big"><Dots text={dotTime(rest)} label={t.fmt(rest)} size={8} /></div>
+              <div className="bar"><i style={{ width: Math.max(0, 100 - pct) + "%" }} /></div>
+              <p>{t("usageLine", { used: t.fmt(used), limit: t.fmt(kid.limit), pcs: pcsText(kid.links) })}</p>
+            </div>
             {!isLocked && (
               <ChildAsk
                 t={t}

@@ -62,14 +62,20 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600;letter-spacing:-.01
 .time::after{content:"";position:absolute;inset:auto 0 0 0;height:45%;background:linear-gradient(transparent,rgba(0,0,0,.28));pointer-events:none}
 .time > *{position:relative;z-index:1}
 .time:hover{transform:translateY(-2px);box-shadow:0 26px 60px -24px rgba(139,76,255,.95)}
-/* numbers as dots, like an LED board */
-.time .big{font-size:62px;line-height:1;font-weight:800;letter-spacing:.02em;color:#fff;
-  -webkit-mask:radial-gradient(circle at center,#000 52%,transparent 58%) 0 0/5px 5px;mask:radial-gradient(circle at center,#000 52%,transparent 58%) 0 0/5px 5px;
-  filter:drop-shadow(0 0 6px rgba(255,255,255,.55))}
-.time .big span{font-size:24px;color:#fff;font-weight:800;margin:0 4px 0 2px}
-.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.14);margin:16px 0 8px;overflow:hidden}
-.bar i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#c4a2ff,#ff96c8);border-radius:99px;transition:width .6s var(--ease);box-shadow:0 0 12px rgba(255,160,220,.6)}
-.time p{margin:0;color:rgba(255,255,255,.78);font-size:13.5px}
+/* numbers as dots, like an LED board (real dots, see Dots.jsx); each dot lights up in turn */
+.time .big{display:flex;align-items:center;min-height:62px;margin:2px 0 4px;color:#fff}
+.dots{display:block;width:auto;overflow:visible;filter:drop-shadow(0 0 3px rgba(255,255,255,.75)) drop-shadow(0 0 10px rgba(200,170,255,.55))}
+.dots circle{fill:currentColor;animation:dotin .5s var(--ease) both;animation-delay:calc(var(--i) * 7ms)}
+@keyframes dotin{from{opacity:0;transform:scale(.2);transform-box:fill-box;transform-origin:center}to{opacity:1;transform:none}}
+.cap{margin:0 0 6px!important;font-size:12.5px!important;font-weight:600;letter-spacing:.02em;color:rgba(255,255,255,.88)!important}
+/* the bar: a liquid gradient that keeps flowing */
+.bar{height:9px;border-radius:99px;background:rgba(255,255,255,.14);margin:16px 0 10px;overflow:hidden}
+.bar i{position:relative;display:block;height:100%;width:62%;border-radius:99px;transition:width .6s var(--ease);overflow:hidden;
+  background:linear-gradient(90deg,#4f8bff,#2ee6d6,#8b4cff,#ff6fb5,#4f8bff);background-size:300% 100%;animation:flow 5s linear infinite;
+  box-shadow:0 0 14px rgba(140,160,255,.65)}
+.bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-100%);animation:shine 2.8s ease-in-out infinite}
+@keyframes flow{from{background-position:0% 0}to{background-position:300% 0}}
+@keyframes shine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(220%)}}.time p{margin:0;color:rgba(255,255,255,.88);font-size:13.5px;line-height:1.45}
 
 .actions{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-bottom:22px}
 /* buttons: white pill for the main action, dark glass pill for the rest */
@@ -104,7 +110,8 @@ h2{font-size:17px;margin:22px 0 4px}
 .switch:disabled{opacity:.45}
 
 /* the menu: a floating glass pill with round buttons */
-.nav{position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:6px;border-radius:99px;
+.phone::after{content:"";position:absolute;left:0;right:0;bottom:0;height:120px;pointer-events:none;z-index:1;background:linear-gradient(rgba(10,10,14,0),rgba(10,10,14,.92) 55%,var(--bg))}
+.nav{z-index:2;position:absolute;left:14px;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:6px;border-radius:99px;
   background:rgba(24,24,31,.97);border:1px solid var(--line);box-shadow:0 14px 40px -12px rgba(0,0,0,.9)}
 .nav button{position:relative;border:0;background:none;padding:10px 2px;color:var(--soft);font-size:11px;font-weight:600;border-radius:99px;transition:background .2s,color .2s,transform .15s var(--ease)}
 .nav button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
@@ -118,7 +125,8 @@ h2{font-size:17px;margin:22px 0 4px}
 .winbar{background:var(--bg);color:var(--ink);padding:14px 20px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;border-bottom:1px solid var(--line)}
 .winbar span:last-child{color:var(--soft);font-weight:500}
 .winbody{padding:28px 32px}
-.winbody h1{font-size:30px;line-height:1.15;margin-bottom:6px}
+.winbody h1{font-size:28px;line-height:1.15;margin-bottom:6px}
+.pctime{margin:20px 0 4px}
 .pcgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
 .pcgrid > div{padding:18px 20px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
 .pcgrid h3{font-size:15px;margin-bottom:8px}
@@ -210,7 +218,7 @@ div.card{display:grid;gap:12px;grid-template-columns:1fr}
 /* ---------- report ---------- */
 @keyframes grow{from{transform:scaleX(.85)}to{transform:none}}
 .bar i.grew{animation:grow .7s var(--ease);transform-origin:left}
-.bar i.over{background:var(--warm);box-shadow:0 0 12px rgba(255,166,82,.6)}
+.bar i.over{background:linear-gradient(90deg,#ffb36b,#ff6fb5,#ffb36b);background-size:300% 100%;box-shadow:0 0 12px rgba(255,166,82,.6)}
 .delta{font-weight:600}
 .delta.up{color:var(--warm)}
 .delta.down{color:var(--good)}
@@ -219,14 +227,16 @@ div.card{display:grid;gap:12px;grid-template-columns:1fr}
 .col small{color:var(--soft);font-size:11px;line-height:1.1}
 .col .val{font-weight:600;color:var(--ink)}
 .plot{position:relative;width:100%;height:120px;display:flex;align-items:flex-end;justify-content:center}
-.colbar{display:block;width:62%;background:linear-gradient(180deg,#c4a2ff,#8b4cff);border-radius:99px;min-height:4px;transition:height .6s var(--ease);box-shadow:0 0 14px -2px rgba(160,118,255,.7)}
-.colbar.hit{background:linear-gradient(180deg,#ffc58a,#ff8a5c);box-shadow:0 0 14px -2px rgba(255,166,82,.7)}
+.colbar{display:block;width:62%;border-radius:99px;min-height:4px;transition:height .6s var(--ease);box-shadow:0 0 14px -2px rgba(160,118,255,.7);
+  background:linear-gradient(180deg,#d6c2ff,#8b4cff,#4f8bff,#d6c2ff);background-size:100% 300%;animation:flowv 6s linear infinite}
+@keyframes flowv{from{background-position:0 0%}to{background-position:0 300%}}
+.colbar.hit{background:linear-gradient(180deg,#ffd6a8,#ff8a5c,#ff6fb5,#ffd6a8);background-size:100% 300%;box-shadow:0 0 14px -2px rgba(255,166,82,.7)}
 .capline{position:absolute;left:0;right:0;height:0;border-top:1.5px dashed rgba(255,255,255,.5)}
 .capline.inline{position:static;display:inline-block;width:22px;vertical-align:middle;margin-right:4px}
 .legend{font-size:12px;color:var(--soft);margin:0 0 16px}
 .apps li{gap:12px}
 .appbar{display:block;height:6px;background:rgba(255,255,255,.1);border-radius:99px;margin-top:7px;overflow:hidden}
-.appbar i{display:block;height:100%;background:linear-gradient(90deg,#8b4cff,#e2489a);border-radius:99px}
+.appbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4f8bff,#2ee6d6,#8b4cff,#ff6fb5,#4f8bff);background-size:300% 100%;animation:flow 6s linear infinite}
 .highlights{margin:6px 0 0;padding-left:18px;line-height:1.7}
 .repday .repline{display:flex;justify-content:space-between;align-items:center}
 .repday .bar{margin:8px 0 6px}
@@ -256,10 +266,16 @@ body.live{display:grid;place-items:center;padding:24px}
 /* ---------- motion ---------- */
 /* the page background: two soft lights drifting slowly (their own layer, nothing blurred on top) */
 body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;will-change:transform;
-  background:radial-gradient(35% 30% at 30% 30%,rgba(139,76,255,.22),transparent 70%),radial-gradient(30% 28% at 70% 70%,rgba(56,92,255,.18),transparent 70%),radial-gradient(22% 20% at 75% 25%,rgba(226,72,154,.12),transparent 70%);
-  animation:drift 26s ease-in-out infinite alternate}
-@keyframes drift{0%{transform:translate3d(-4%,-3%,0) rotate(0)}50%{transform:translate3d(3%,2%,0) rotate(8deg)}100%{transform:translate3d(-2%,4%,0) rotate(-6deg)}}
-/* glowing cards breathe: the light inside moves a little */
+  background:radial-gradient(32% 28% at 28% 30%,rgba(139,76,255,.42),transparent 70%),radial-gradient(28% 26% at 72% 70%,rgba(56,92,255,.34),transparent 70%),radial-gradient(22% 20% at 78% 22%,rgba(226,72,154,.26),transparent 70%),radial-gradient(18% 16% at 20% 80%,rgba(44,176,140,.18),transparent 70%);
+  animation:drift 16s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate3d(-8%,-6%,0) rotate(0) scale(1)}50%{transform:translate3d(6%,4%,0) rotate(14deg) scale(1.08)}100%{transform:translate3d(-4%,8%,0) rotate(-10deg) scale(.96)}}
+/* glowing cards: a soft light moves around inside them */
+.time::before,.request::before,.ask.yes::before,.ask.waiting::before{content:"";position:absolute;width:70%;aspect-ratio:1;left:-10%;top:-40%;border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle,rgba(255,255,255,.28),rgba(255,255,255,0) 65%);mix-blend-mode:soft-light;animation:roam 11s ease-in-out infinite alternate}
+.request,.ask{position:relative;overflow:hidden}
+.request > *,.ask > *{position:relative;z-index:1}
+@keyframes roam{0%{transform:translate(0,0)}33%{transform:translate(85%,35%)}66%{transform:translate(30%,75%)}100%{transform:translate(110%,10%)}}
+/* and their colours breathe */
 .time,.request,.ask.waiting,.ask.yes,.ask.no,.card[aria-pressed=true],.pccard.on,.notice{background-size:160% 160%;animation:breathe 9s ease-in-out infinite alternate}
 .request{animation:rise .45s var(--ease),breathe 9s ease-in-out .45s infinite alternate}
 @keyframes breathe{0%{background-position:0% 0%}100%{background-position:100% 100%}}

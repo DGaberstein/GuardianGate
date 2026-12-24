@@ -91,6 +91,18 @@ internal static class Anim
         g.DrawPath(edge, path);
     }
 
+    // The flowing "liquid" gradient of the bars: blue, aqua, violet, pink, moving slowly along. Amber when over.
+    public static Brush Liquid(float width, float height, bool warm = false)
+    {
+        var span = Math.Max(60f, width * 1.6f);
+        var brush = new LinearGradientBrush(new RectangleF(0, 0, span, Math.Max(1, height)), Color.White, Color.White, 0f) { WrapMode = WrapMode.TileFlipX };
+        brush.InterpolationColors = warm
+            ? new ColorBlend { Colors = new[] { Color.FromArgb(255, 179, 107), Color.FromArgb(255, 111, 181), Color.FromArgb(255, 179, 107) }, Positions = new[] { 0f, 0.5f, 1f } }
+            : new ColorBlend { Colors = new[] { Color.FromArgb(79, 139, 255), Color.FromArgb(46, 230, 214), Color.FromArgb(139, 76, 255), Color.FromArgb(255, 111, 181) }, Positions = new[] { 0f, 0.35f, 0.7f, 1f } };
+        brush.TranslateTransform(-(GlowClock.Phase * 70f % (span * 2)), 0);
+        return brush;
+    }
+
     // A plain glass card: dark surface, faint light edge.
     public static void Glass(Graphics g, RectangleF r, float radius, Color? fill = null, float hover = 0)
     {

@@ -577,6 +577,7 @@ internal sealed class UsageBar : Control
         Size = new Size(width, 8); BackColor = Color.Transparent;
         // grows in when the page opens
         HandleCreated += (_, _) => { if (GlowClock.Moving) Anim.Run(this, 650, t => { _shown = t; Invalidate(); }); else _shown = 1; };
+        GlowClock.Watch(this); // the colours flow
     }
 
     private bool Over => _limit > 0 && _limit < 1440 && _used > _limit;
@@ -591,9 +592,7 @@ internal sealed class UsageBar : Control
         var w = (float)((Width - 1) * share * _shown);
         if (w < Height) return;
         using var fill = Anim.Rounded(new RectangleF(0, 0, w, Height - 1), Height / 2f);
-        using var brush = Over
-            ? new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, Width, Height), Color.FromArgb(255, 197, 138), Color.FromArgb(255, 138, 92), 0f)
-            : new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, Width, Height), Color.FromArgb(180, 140, 255), Color.FromArgb(255, 150, 200), 0f);
+        using var brush = Anim.Liquid(Width, Height, Over);
         g.FillPath(brush, fill);
     }
 }

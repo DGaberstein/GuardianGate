@@ -3,6 +3,7 @@ import { Connection, isInstalledApp, disableNotifications, enableNotifications, 
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT } from "./liveText.js";
 import { useTheme } from "./theme.js";
+import Dots, { dotTime } from "./Dots.jsx";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -231,7 +232,8 @@ function Today({ t, lang, kid, color, send }) {
         <div><h1>{kid.name}</h1><small>{t("st_" + kid.status)}</small></div>
       </div>
       <div className="time">
-        <div className="big">{Math.floor(left / 60)}<span>{t("hu")}</span>{String(left % 60).padStart(2, "0")}<span>{t("mLeft")}</span></div>
+        <p className="cap">{t("timeLeftCap")}</p>
+        <div className="big"><Dots text={dotTime(left)} label={t.fmt(left)} /></div>
         <div className="bar"><i style={{ width: pct + "%" }} /></div>
         <p>{t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) })}</p>
         <p style={{ marginTop: 4 }}>

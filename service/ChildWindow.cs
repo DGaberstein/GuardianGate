@@ -160,6 +160,7 @@ internal sealed class TimeBar : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         Size = new Size(width, 8); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
+        GlowClock.Watch(this); // the colours flow
     }
 
     public void Set(int left, int limit)
@@ -182,9 +183,7 @@ internal sealed class TimeBar : Control
         if (w < Height) return;
         var r = new RectangleF(0, 0, w, Height - 1);
         using var fill = Anim.Rounded(r, Height / 2f);
-        using var brush = _low
-            ? (Brush)new SolidBrush(Ui.Warm)
-            : new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, Width, Height), Color.FromArgb(190, 150, 255), Color.FromArgb(255, 150, 200), 0f);
+        using var brush = Anim.Liquid(Width, Height, _low);
         g.FillPath(brush, fill);
     }
 }
