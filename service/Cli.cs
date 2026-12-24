@@ -231,7 +231,7 @@ public static class Cli
                 if (RelayConfigStore.Load() != null && !opt.ContainsKey("force"))
                     return Fail("Already set up. Use relay-invite for a new phone code, or add --force to start over.");
                 var code = RelayConfigStore.CreateFamilyAsync(url).GetAwaiter().GetResult();
-                Console.WriteLine($"Relay set up. Pairing code for the phone (valid 10 minutes): {code}");
+                Console.WriteLine($"Relay set up. On the phone, open {RelayConfigStore.AppUrl(url)} and enter this code (valid 10 minutes): {RelayConfigStore.FormatCode(code)}");
                 return 0;
             }
 
@@ -239,7 +239,7 @@ public static class Cli
             {
                 var cfg = RelayConfigStore.Load();
                 if (cfg == null) return Fail("Run relay-setup first.");
-                Console.WriteLine($"Pairing code (valid 10 minutes): {RelayConfigStore.NewInviteAsync(cfg).GetAwaiter().GetResult()}");
+                Console.WriteLine($"On the phone, open {RelayConfigStore.AppUrl(cfg.RelayUrl)} and enter this code (valid 10 minutes): {RelayConfigStore.FormatCode(RelayConfigStore.NewInviteAsync(cfg).GetAwaiter().GetResult())}");
                 return 0;
             }
 

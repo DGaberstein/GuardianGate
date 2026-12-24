@@ -37,6 +37,12 @@ public static class RelayConfigStore
         return doc.RootElement.GetProperty("pairCode").GetString()!;
     }
 
+    // "K7QF3MZP" is shown as "K7QF-3MZP", which is easier to read out and type.
+    public static string FormatCode(string code) => code.Length == 8 ? $"{code[..4]}-{code[4..]}" : code;
+
+    // Where a parent opens GuardianGate on their phone: the relay serves the app.
+    public static string AppUrl(string relayUrl) => relayUrl.TrimEnd('/') + "/app/";
+
     public static async Task<string> NewInviteAsync(RelayConfig c)
     {
         using var http = new HttpClient();

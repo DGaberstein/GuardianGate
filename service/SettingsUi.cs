@@ -256,8 +256,9 @@ internal sealed class SettingsForm : ParentWindow
         var cfg = RelayConfigStore.Load();
 
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
-             Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. The phone app is not finished yet; the pairing code already works with the test tool (tools/phone-sim.mjs).",
-                           "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Die Handy-App ist noch nicht fertig; der Code funktioniert schon mit dem Testwerkzeug (tools/phone-sim.mjs)."), 10.5f),
+             Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. On the phone, open the address below, enter the code, and add the page to the home screen.",
+                           "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Öffne auf dem Handy die Adresse unten, gib den Code ein und lege die Seite auf den Startbildschirm."), 10.5f),
+             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? DefaultRelay), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Ink, Margin = new Padding(0, 0, 0, 10) },
              list, row, code, status);
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
@@ -278,7 +279,7 @@ internal sealed class SettingsForm : ParentWindow
                     item.SubItems.Add(p.Online ? Txt.S("yes", "ja") : Txt.S("no", "nein"));
                     list.Items.Add(item);
                 }
-                status.Text = phones.Count == 0 ? Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt.") : Txt.S($"Family id for the test tool: {cfg.FamilyId}", $"Familien-ID für das Testwerkzeug: {cfg.FamilyId}");
+                status.Text = phones.Count == 0 ? Txt.S("No phone is paired yet.", "Noch kein Handy gekoppelt.") : "";
             }
             catch (Exception ex) { status.Text = Txt.S("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + ex.Message; }
             remove.Enabled = phones.Count > 0;
@@ -292,7 +293,7 @@ internal sealed class SettingsForm : ParentWindow
                 string c;
                 if (cfg == null) { c = await RelayConfigStore.CreateFamilyAsync(DefaultRelay); cfg = RelayConfigStore.Load(); }
                 else c = await RelayConfigStore.NewInviteAsync(cfg);
-                code.Text = c.Length == 6 ? $"{c[..3]} {c[3..]}" : c;
+                code.Text = RelayConfigStore.FormatCode(c);
                 status.Text = Txt.S("Enter this code on the phone within 10 minutes.", "Gib diesen Code innerhalb von 10 Minuten auf dem Handy ein.");
                 await Reload();
                 status.Text = Txt.S("Enter this code on the phone within 10 minutes.", "Gib diesen Code innerhalb von 10 Minuten auf dem Handy ein.");

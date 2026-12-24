@@ -8,6 +8,9 @@ const post = (path, body, headers = {}) =>
   });
 const check = (name, ok) => console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
 
+const app = await fetch(`${base}/app/`);
+check("parent app is served at /app/", app.status === 200 && (await app.text()).includes("GuardianGate"));
+
 const created = await post("create");
 const c = await created.json();
 check("PC creates family", created.status === 200 && c.pcToken && c.pairCode);

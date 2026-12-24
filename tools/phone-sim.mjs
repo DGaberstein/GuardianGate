@@ -1,21 +1,22 @@
 // Pretends to be the phone. Pairs with a code, then sends one command to the PC and prints the reply.
-//   node tools/phone-sim.mjs pair  <relayUrl> <familyId> <code> [name] -> saves phone.json
-//   node tools/phone-sim.mjs send  type=get-state
-//   node tools/phone-sim.mjs send  type=update-child childId=ab12 limitMinutes=90
-// The family id is printed on the PC: see "gg relay-setup".
+//   node tools/phone-sim.mjs pair <relayUrl> <code> [name]     -> saves phone.json
+//   node tools/phone-sim.mjs send type=get-state
+//   node tools/phone-sim.mjs send type=update-child childId=ab12 limitMinutes=90
+// The code is shown on the PC: GuardianGate settings, Phones, Pair a phone (or "gg relay-invite").
 import fs from "node:fs";
 
 const [, , mode, ...rest] = process.argv;
 const file = new URL("./phone.json", import.meta.url);
 
 if (mode === "pair") {
-  const [relay, family, code, name = "Phone simulator"] = rest;
-  const res = await fetch(`${relay.replace(/\/$/, "")}/family/${family}/join`, {
+  const [relayArg, code, name = "Phone simulator"] = rest;
+  const relay = relayArg.replace(/\/$/, "");
+  const res = await fetch(`${relay}/pair`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pairCode: code, name }),
   });
   const body = await res.json();
   if (!res.ok) { console.error("Pairing failed:", body.error); process.exit(1); }
-  fs.writeFileSync(file, JSON.stringify({ relay: relay.replace(/\/$/, ""), family, phoneToken: body.phoneToken }));
+  fs.writeFileSync(file, JSON.stringify({ relay, family: body.family, phoneToken: body.phoneToken }));
   console.log(`Paired as ${body.phoneId}. Saved phone.json`);
 } else if (mode === "send") {
   const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -33,11 +34,12 @@ if (mode === "pair") {
   ws.onerror = (e) => { console.error("Connection error", e.message ?? ""); process.exit(1); };
   ws.onmessage = (ev) => {
     const data = JSON.parse(ev.data);
+    if (data.type === "relay" && data.pcOnline === false) { console.error("The PC is offline right now."); process.exit(2); }
     if (data.reqId !== msg.reqId) return; // ignore the periodic state push
     clearTimeout(timer);
     console.log(JSON.stringify(data, null, 2));
     ws.close(); process.exit(0);
   };
 } else {
-  console.log("Usage: pair <relayUrl> <familyId> <code> [name] | send '<json>'");
+  console.log("Usage: pair <relayUrl> <code> [name] | send '<json>'");
 }

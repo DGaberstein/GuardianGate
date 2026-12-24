@@ -2,8 +2,16 @@
   "name": "guardiangate-relay",
   "main": "src/index.js",
   "compatibility_date": "2025-01-01",
+  // The parent app (built from ../app) is served from /app/. Every other path runs the Worker.
+  "assets": { "directory": "./public", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
   "durable_objects": {
-    "bindings": [{ "name": "FAMILY", "class_name": "FamilyRoom" }]
+    "bindings": [
+      { "name": "FAMILY", "class_name": "FamilyRoom" },
+      { "name": "INDEX", "class_name": "PairIndex" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FamilyRoom"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FamilyRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["PairIndex"] }
+  ]
 }

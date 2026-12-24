@@ -3,8 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "build:app": "npm --prefix ../app install && npm --prefix ../app run build",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "npm run build:app && wrangler deploy",
     "check": "wrangler deploy --dry-run --outdir dist"
   },
   "devDependencies": {

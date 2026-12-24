@@ -1,6 +1,6 @@
 # GuardianGate
 
-An open parental control for Windows: the child knows it is there and sees the rules. The parent sets it up on the child's PC and will manage it from a phone.
+An open parental control for Windows: the child knows it is there and sees the rules. The parent sets it up on the child's PC and manages it from a phone.
 
 ## What it does
 - **Time a day and bedtime**, with a different plan for each weekday and dates with other rules (holidays, birthdays, an exam day). A bedtime past midnight belongs to the evening it starts on.
@@ -9,12 +9,15 @@ An open parental control for Windows: the child knows it is there and sees the r
 - **Activity for the parent**: time per day and per app, and when a parent stepped in or the child tried to get around the notice. Only app names are kept, and the child is told.
 - **Websites** in Edge and Chrome: a block list or "only these sites", safe search, no private windows.
 - **Hard to get around**: works in Safe Mode, children cannot change the time zone, time behind the lock screen does not count, and closing the notice signs the child out. Turning it off, changing settings or uninstalling needs the administrator's password.
-- **Works offline**: the rules run on the PC. A phone connects through a small relay; nothing has to be opened on the home network.
+- **A phone app for the parent**: time left, lock and unlock, more time, no bedtime tonight, the weekly plan, websites and the 7-day report, from home or away. It is a web app served by the relay: open it on the phone and add it to the home screen.
+- **Works offline**: the rules run on the PC, so protection keeps working without internet; only the phone needs it. The phone connects through a small relay, so nothing has to be opened on the home network.
 
 What it does not do: no hidden screenshots, no keystroke logging, no reading chats.
 
 ## Install
 Download `GuardianGate-Setup.exe` from the latest [Actions run](../../actions) (Artifacts) or a Release, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
+
+To connect a phone: on the PC, open GuardianGate settings, Phones, Pair a phone. On the phone, open https://guardiangate-relay.dgaberstein.workers.dev/app/ and enter the 8-character code.
 
 Step-by-step testing, including what to try as the child: [`installer/TESTING.md`](installer/TESTING.md).
 
@@ -23,9 +26,9 @@ Step-by-step testing, including what to try as the child: [`installer/TESTING.md
 |---|---|---|
 | `service/` | `GuardianGate.exe`, C# .NET 8: the Windows service, the setup and settings windows, the child's screen, and the `gg` command | Working; version 0.4.0 |
 | `service.Tests/` | xUnit tests: rules and weekly plan, parent sign-in, sign-out decisions, activity and reports, settings upgrades, the rules editor, web filter, phone commands | Run by `build-release.ps1` |
-| `relay/` | Cloudflare Worker and Durable Object that pairs phones with the PC, passes messages and tells phones whether the PC is online. Browsers sign in through the WebSocket protocol list | Deployed at https://guardiangate-relay.dgaberstein.workers.dev |
-| `app/` | React + Vite phone app (English/German, light/dark) | Screens done with sample data; not connected yet |
-| `tools/` | `phone-sim.mjs`, a stand-in for the phone until the app is connected | |
+| `relay/` | Cloudflare Worker and Durable Objects: pairs phones with the PC by an 8-character code, passes messages, tells phones whether the PC is online, and serves the phone app at `/app/` | Deployed at https://guardiangate-relay.dgaberstein.workers.dev |
+| `app/` | React + Vite phone app for the parent (English/German, light/dark). `#demo` shows the design preview with sample data | Connected to the PC through the relay |
+| `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing | |
 | `installer/` | `build-release.ps1` and the testing guide | |
 | `design/` | early design sketches | |
 
@@ -38,12 +41,13 @@ Needs the .NET 8 SDK (a newer SDK works too; with only a newer runtime installed
 ```powershell
 ./installer/build-release.ps1        # tests, then dist/GuardianGate-Setup.exe and a zip
 cd app;   npm install; npm run dev   # phone app preview on http://127.0.0.1:5173
-cd relay; npm install; npx wrangler dev
+cd relay; npm install; npm run deploy  # builds the phone app into relay/public/app, then deploys
 ```
 
 ## Roadmap
-1. Phone app connected to the relay (the PC side is ready)
-2. Web filter for Firefox and DNS category lists
-3. Screenshot on request, with a notice on the child's PC
+1. Pairing by QR code, with end-to-end encryption: the key travels in the QR code, so the relay cannot read rules, times or app names
+2. A direct link on the home Wi-Fi, in an installed phone app (the web app cannot reach a PC on the local network)
+3. Notifications on the phone (time is up, a parent was needed, the notice was got around)
 4. One daily time shared across several PCs
-5. A signed setup file, so Windows shows no warning
+5. Web filter for Firefox and DNS category lists
+6. A signed setup file, so Windows shows no warning

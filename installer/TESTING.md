@@ -42,12 +42,15 @@ The child should **not** get more time with any of these:
 
 **Activity**: the last 7 days per child: time used against the limit, the apps used most, and events such as "+30 min from a parent" or "tried to get around the notice". Only app names are kept, never window titles or screens, and the child's tray window says that parents can see this.
 
-**Phones**: **Pair a phone** shows a 6-digit code (valid 10 minutes). The phone app is not finished; test with the simulator on any computer with Node:
+**Phones**: **Pair a phone** shows an 8-character code like `K7QF-3MZP` (valid 10 minutes, works once). On the phone, open https://guardiangate-relay.dgaberstein.workers.dev/app/, enter the code and a name for the phone, then add the page to the home screen. **Remove selected phone** closes its connection at once; the phone then shows "This phone was removed".
+
+In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and **Report**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
+
+Without the phone, the simulator does the same from any computer with Node:
 ```
-node tools/phone-sim.mjs pair https://guardiangate-relay.dgaberstein.workers.dev <family id> <code> "My phone"
+node tools/phone-sim.mjs pair https://guardiangate-relay.dgaberstein.workers.dev K7QF-3MZP "Test phone"
 node tools/phone-sim.mjs send type=get-state
 ```
-The family id is shown on the Phones page. **Remove selected phone** closes its connection at once.
 
 **Protection**: the check list, **Turn protection off/on** and **Uninstall**. While protection is off there are no limits at all.
 
@@ -61,7 +64,7 @@ The family id is shown on the Phones page. **Remove selected phone** closes its 
 ## 6. Updating
 Run the new `GuardianGate-Setup.exe`. It shows **Update GuardianGate** and keeps the children, rules, used time, phones and relay connection. A PC installed with the old `install.ps1` is updated the same way. Before the first save in a new format, the old settings are kept as `settings.v0.json`.
 
-Deploy the relay (`cd relay`, `npx wrangler deploy`) at the same time as you update the PC: the new relay and the new PC version work only with each other.
+Deploy the relay (`cd relay`, `npm run deploy`, which also builds the phone app) at the same time as you update the PC: the new relay and the new PC version work only with each other.
 
 ## 7. Uninstall
 Settings, Apps, GuardianGate, Uninstall (or the button on the Protection page). The children's accounts stay. Safe Mode and time zone settings go back to the Windows defaults, and website rules are removed. Untick **Keep the rules and used time** to remove those too; this also deletes the family on the relay, so no paired phone can reach the PC again.
@@ -85,4 +88,4 @@ Setup also adds the `gg` command (in a new administrator prompt). Everything in 
 
 Logs: Event Viewer, Windows Logs, Application, source `GuardianGate`.
 
-Not in this version: the phone app connected to the relay, and a screenshot on request.
+Not in this version: pairing by QR code with end-to-end encryption, a direct link on the home Wi-Fi, phone notifications, and a screenshot on request.

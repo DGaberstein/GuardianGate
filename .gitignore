@@ -9,3 +9,4 @@ obj/
 .vs/
 package-lock.json
 tools/phone.json
+relay/public/

@@ -12,10 +12,20 @@ function randomHex(bytes) {
   return [...a].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Pairing codes: 8 characters without look-alikes (no 0/O, 1/I/L), shown as "K7QF-3MZP".
+// 31^8 is almost a trillion, so a code cannot be guessed even though a code is looked up across all families.
+const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_LENGTH = 8;
+
 function randomPairCode() {
-  const a = new Uint32Array(1);
+  const a = new Uint8Array(CODE_LENGTH);
   crypto.getRandomValues(a);
-  return String(a[0] % 1000000).padStart(6, "0");
+  return [...a].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+// What the parent typed: any case, with or without the dash or spaces.
+export function normalizeCode(text) {
+  return String(text ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 async function sha256Hex(text) {
@@ -97,7 +107,7 @@ export class FamilyRoom {
     if (await this.state.storage.get("tokens")) return json({ error: "family already exists" }, 409);
     const pcToken = randomHex(32);
     await this.state.storage.put("tokens", { pc: await sha256Hex(pcToken), phones: [] });
-    const pairCode = await this.newPairing();
+    const pairCode = await this.newPairing(request);
     return json({ pcToken, pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
 
@@ -106,7 +116,7 @@ export class FamilyRoom {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     const tokens = await this.loadTokens();
     if (!(await this.isPc(request, tokens))) return json({ error: "unauthorized" }, 401);
-    const pairCode = await this.newPairing();
+    const pairCode = await this.newPairing(request);
     return json({ pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
 
@@ -114,7 +124,7 @@ export class FamilyRoom {
   async join(request) {
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     const body = await request.json().catch(() => null);
-    const code = body && typeof body.pairCode === "string" ? body.pairCode.trim() : "";
+    const code = normalizeCode(body?.pairCode);
     const name = body && typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 40) : "Phone";
     const tokens = await this.loadTokens();
     const pairing = await this.state.storage.get("pairing");
@@ -131,6 +141,7 @@ export class FamilyRoom {
     tokens.phones.push({ id: phoneId, hash: await sha256Hex(phoneToken), name, addedAt: Date.now() });
     await this.state.storage.put("tokens", tokens);
     await this.state.storage.delete("pairing");
+    await this.index("remove", { codeHash: pairing.codeHash });
     return json({ phoneToken, phoneId });
   }
 
@@ -158,14 +169,27 @@ export class FamilyRoom {
     return json({ removed: phoneId });
   }
 
-  async newPairing() {
-    const pairCode = randomPairCode();
-    await this.state.storage.put("pairing", {
-      codeHash: await sha256Hex(pairCode),
-      expiresAt: Date.now() + PAIR_TTL_MS,
-      attempts: 0,
-    });
-    return pairCode;
+  // A new code replaces the previous one. It is also listed in the pairing index, so a phone needs only the code.
+  async newPairing(request) {
+    const family = request.headers.get("x-gg-family");
+    const old = await this.state.storage.get("pairing");
+    if (old) await this.index("remove", { codeHash: old.codeHash });
+    const expiresAt = Date.now() + PAIR_TTL_MS;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const pairCode = randomPairCode();
+      const codeHash = await sha256Hex(pairCode);
+      const listed = await this.index("register", { codeHash, family, expiresAt });
+      if (!listed.ok) continue; // the same code is waiting for another family: pick another
+      await this.state.storage.put("pairing", { codeHash, expiresAt, attempts: 0 });
+      return pairCode;
+    }
+    throw new Error("could not make a pairing code");
+  }
+
+  async index(step, body) {
+    if (!this.env.INDEX) return { ok: true }; // tests without the index
+    const stub = this.env.INDEX.get(this.env.INDEX.idFromName("pairing"));
+    return stub.fetch(new Request("https://index/" + step, { method: "POST", body: JSON.stringify(body) }));
   }
 
   async connect(request, role) {
@@ -250,6 +274,70 @@ export class FamilyRoom {
   }
 }
 
+// One small list for all families: which family a waiting pairing code belongs to. Codes are stored as
+// hashes and vanish after 10 minutes or once used. Only the Worker itself talks to it.
+export class PairIndex {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    const step = new URL(request.url).pathname.slice(1);
+    const body = await request.json().catch(() => ({}));
+    const key = "c:" + String(body.codeHash || "");
+    if (step === "register") {
+      const now = Date.now();
+      const existing = await this.state.storage.get(key);
+      if (existing && existing.expiresAt > now && existing.family !== body.family) return new Response("taken", { status: 409 });
+      await this.state.storage.put(key, { family: body.family, expiresAt: body.expiresAt });
+      // Drop expired codes now and then, so the list stays small.
+      if (Math.random() < 0.2) {
+        const all = await this.state.storage.list({ prefix: "c:", limit: 500 });
+        const gone = [...all].filter(([, v]) => v.expiresAt <= now).map(([k]) => k);
+        if (gone.length) await this.state.storage.delete(gone);
+      }
+      return new Response("ok");
+    }
+    if (step === "lookup") {
+      const entry = await this.state.storage.get(key);
+      if (!entry || entry.expiresAt <= Date.now()) return new Response("unknown", { status: 404 });
+      return Response.json({ family: entry.family });
+    }
+    if (step === "remove") {
+      await this.state.storage.delete(key);
+      return new Response("ok");
+    }
+    return new Response("not found", { status: 404 });
+  }
+}
+
+function withCors(response) {
+  const r = new Response(response.body, response);
+  for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v);
+  return r;
+}
+
+// A phone pairs with only the code: the index says which family it is for.
+async function pairWithCode(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "POST") return withCors(json({ error: "method not allowed" }, 405));
+  const body = await request.json().catch(() => null);
+  const code = normalizeCode(body?.pairCode);
+  if (code.length !== CODE_LENGTH) return withCors(json({ error: "the code has 8 letters and numbers" }, 400));
+  const codeHash = await sha256Hex(code);
+  const found = await env.INDEX.get(env.INDEX.idFromName("pairing")).fetch(
+    new Request("https://index/lookup", { method: "POST", body: JSON.stringify({ codeHash }) }));
+  if (!found.ok) return withCors(json({ error: "unknown or expired code" }, 404));
+  const { family } = await found.json();
+  const stub = env.FAMILY.get(env.FAMILY.idFromName(family));
+  const joined = await stub.fetch(new Request(`https://relay/family/${family}/join`, {
+    method: "POST", headers: { "content-type": "application/json", "x-gg-family": family },
+    body: JSON.stringify({ pairCode: code, name: body?.name }),
+  }));
+  const result = await joined.json();
+  return withCors(json(joined.ok ? { ...result, family } : result, joined.status));
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -259,14 +347,15 @@ export default {
       if (!wantsPage) return json({ service: "GuardianGate relay", status: "running" });
       return new Response(statusPage(pickLanguage(request.headers.get("Accept-Language"))), { headers: STATUS_PAGE_HEADERS });
     }
+    if (path === "/pair") return pairWithCode(request, env);
     const match = path.match(FAMILY_ID);
     if (!match) return json({ error: "not found" }, 404);
     if (match[2] === "join" && request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    // The family room learns its own id from the Worker (a header a caller cannot choose: it is overwritten here).
+    const forwarded = new Request(request);
+    forwarded.headers.set("x-gg-family", match[1]);
     const stub = env.FAMILY.get(env.FAMILY.idFromName(match[1]));
-    const response = await stub.fetch(request);
-    if (match[2] !== "join") return response;
-    const withCors = new Response(response.body, response);
-    for (const [k, v] of Object.entries(CORS)) withCors.headers.set(k, v);
-    return withCors;
+    const response = await stub.fetch(forwarded);
+    return match[2] === "join" ? withCors(response) : response;
   },
 };

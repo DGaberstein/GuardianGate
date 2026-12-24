@@ -12,7 +12,8 @@ const TEXT = {
       ["Passed on, not kept", "Messages between phone and PC are handed over and not stored."],
       ["Little to keep", "The relay keeps only scrambled access keys, the names of paired phones and when the PC was last online."],
     ],
-    footer: "Nothing to do here. Open GuardianGate on your phone.",
+    footer: "Parents: open the GuardianGate app on your phone.",
+    open: "Open the parent app",
     source: "Source code",
   },
   de: {
@@ -25,7 +26,8 @@ const TEXT = {
       ["Weitergegeben, nicht gespeichert", "Nachrichten zwischen Handy und PC werden weitergereicht und nicht gespeichert."],
       ["Wenig gespeichert", "Das Relay speichert nur unlesbar gemachte Zugangsschlüssel, die Namen gekoppelter Handys und wann der PC zuletzt online war."],
     ],
-    footer: "Hier gibt es nichts zu tun. Öffne GuardianGate auf deinem Handy.",
+    footer: "Eltern: Öffne die GuardianGate-App auf deinem Handy.",
+    open: "Eltern-App öffnen",
     source: "Quellcode",
   },
 };
@@ -121,6 +123,10 @@ export function statusPage(language) {
     margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line);
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; color: var(--soft); font-size: 14px;
   }
+  .open {
+    display: block; margin-top: 24px; padding: 14px; border-radius: 14px; text-align: center; text-decoration: none;
+    background: var(--forest); color: var(--card); font-weight: 700;
+  }
   a { color: var(--forest); font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   @media (max-width: 480px) { main { padding: 28px 22px 22px; } h1 { font-size: 24px; } }
 </style>
@@ -138,6 +144,7 @@ export function statusPage(language) {
   <p class="lead">${escape(t.lead)}</p>
   <ul>${facts}
   </ul>
+  <a class="open" href="/app/">${escape(t.open)}</a>
   <footer>
     <span>${escape(t.footer)}</span>
     <a href="https://github.com/DGaberstein/GuardianGate">${escape(t.source)}</a>
