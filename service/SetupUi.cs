@@ -352,7 +352,7 @@ internal sealed class SetupWizard : ParentWindow
     private void Welcome()
     {
         Step(1, Steps, Txt.S("Welcome", "Willkommen"));
-        var me = Environment.UserName;
+        var me = Preview.On ? Preview.ParentName : Environment.UserName; // never the real account name in the preview
         var content = new List<Control>
         {
             Ui.Heading(_update ? Txt.S("Update GuardianGate", "GuardianGate aktualisieren") : Txt.S("Set up GuardianGate on this PC", "GuardianGate auf diesem PC einrichten"), 22f),
@@ -485,7 +485,7 @@ internal sealed class SetupWizard : ParentWindow
 
     private void LoadChoices()
     {
-        var me = SetupActions.CurrentUserSid;
+        var me = Preview.On ? Preview.ParentSid : SetupActions.CurrentUserSid; // the preview shows sample accounts only
         var linked = _store.Load().Links;
         _choices = _accounts.ListAccounts()
             .Where(a => a.Sid != me && !IsBuiltIn(a))

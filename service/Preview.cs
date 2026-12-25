@@ -21,9 +21,12 @@ public static class Preview
 
     public const string KaiSid = "S-1-5-21-0-0-0-1001", MiaSid = "S-1-5-21-0-0-0-1002", ParentSid = "S-1-5-21-0-0-0-1000";
 
+    public static string ParentName => Txt.S("Parent", "Eltern");
+
+    // Sample accounts only: the pictures never show a real account name.
     public static List<WinAccount> Accounts => new()
     {
-        new(Txt.S("Parent", "Eltern"), ParentSid, true), new("Kai", KaiSid, false), new("Mia", MiaSid, false), new("Guest", "S-1-5-21-0-0-0-1003", false),
+        new(ParentName, ParentSid, true), new("Kai", KaiSid, false), new("Mia", MiaSid, false), new("Guest", "S-1-5-21-0-0-0-1003", false),
     };
 
     public static int Run()
@@ -161,7 +164,7 @@ public static class Preview
                 if (!WebUi.Available) { Console.WriteLine("web-settings: WebView2 or the page files are missing"); return; }
                 using var w = new WebWindow("GuardianGate") { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), ShowInTaskbar = false };
                 w.Show();
-                foreach (var (tab, name) in new[] { ((string?)null, "w1-settings-today"), ("Rules", "w2-settings-rules"), ("Report", "w3-settings-report"), ("Phones", "w4-settings-phones"), ("Protection", "w5-settings-protection") })
+                foreach (var (tab, name) in new[] { ((string?)null, "w1-settings-today"), ("Rules", "w2-settings-rules"), (Txt.S("Week", "Woche"), "w3-settings-report"), ("Phones", "w4-settings-phones"), ("Protection", "w5-settings-protection") })
                 {
                     if (w.Shot(Path.Combine(outDir, name + ".png"), tab)) done++; else { Console.WriteLine("web-settings: the page did not load"); break; }
                 }

@@ -83,6 +83,7 @@ public static class CrashLog
     // The newest reports from both places, newest first.
     public static List<(string Path, DateTime At)> Recent()
     {
+        if (Preview.On) return new(); // the preview shows sample data only, never a report stored on this PC
         var all = new List<(string, DateTime)>();
         // the child's window writes into the child's own profile; an administrator may read those
         var dirs = new List<string> { ServiceDir, UserDir };

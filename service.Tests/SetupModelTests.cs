@@ -113,4 +113,13 @@ public class SetupModelTests
         Assert.Contains("gg", intro);
         Assert.Contains("PATH", intro);
     }
+
+    [Fact]
+    public void PreviewAccountsAreSamplesOnly()
+    {
+        // The product pictures are made in the preview; they must never show the real account name.
+        Assert.DoesNotContain(Preview.Accounts, a => a.Name.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase));
+        Assert.NotEqual(Environment.UserName, Preview.ParentName, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(Preview.Accounts, a => a.Sid == Preview.ParentSid && a.IsAdministrator);
+    }
 }
