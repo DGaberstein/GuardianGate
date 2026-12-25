@@ -15,13 +15,41 @@ function randomHex(bytes) {
 
 // Pairing codes: 8 characters without look-alikes (no 0/O, 1/I/L), shown as "K7QF-3MZP".
 // 31^8 is almost a trillion, so a code cannot be guessed even though a code is looked up across all families.
-const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_LENGTH = 8;
+// Bytes from 248 (8 * 31) up are skipped, so every letter is equally likely (no modulo bias).
+const CODE_BYTE_LIMIT = 256 - (256 % CODE_ALPHABET.length);
 
-function randomPairCode() {
-  const a = new Uint8Array(CODE_LENGTH);
-  crypto.getRandomValues(a);
-  return [...a].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+export function randomPairCode(fill = (a) => crypto.getRandomValues(a)) {
+  let code = "";
+  while (code.length < CODE_LENGTH) {
+    for (const b of fill(new Uint8Array(CODE_LENGTH * 2))) {
+      if (b < CODE_BYTE_LIMIT && code.length < CODE_LENGTH) code += CODE_ALPHABET[b % CODE_ALPHABET.length];
+    }
+  }
+  return code;
+}
+
+// Limits per caller address (CF-Connecting-IP), kept in the pairing index.
+const PAIR_FAIL_LIMIT = { max: 10, windowMs: 10 * 60 * 1000 }; // failed /pair tries
+const CREATE_LIMIT = { max: 5, windowMs: 24 * 60 * 60 * 1000 }; // new families
+// A family with no phones whose PC has not been seen for this long is removed.
+export const FAMILY_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Web Push subscriptions are accepted only for the browsers' own push services.
+const PUSH_HOSTS = ["fcm.googleapis.com", "web.push.apple.com"];
+const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", ".notify.windows.com"];
+
+export function isPushEndpoint(endpoint) {
+  let url;
+  try { url = new URL(endpoint); } catch { return false; }
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((s) => host.endsWith(s) && host.length > s.length);
+}
+
+function callerAddress(request) {
+  return request.headers.get("CF-Connecting-IP") || "unknown";
 }
 
 // What the parent typed: any case, with or without the dash or spaces.
@@ -65,6 +93,7 @@ export class FamilyRoom {
   constructor(state, env) {
     this.state = state;
     this.env = env;
+    this.now = () => Date.now(); // tests set the clock
   }
 
   async fetch(request) {
@@ -109,6 +138,8 @@ export class FamilyRoom {
     if (await this.state.storage.get("tokens")) return json({ error: "family already exists" }, 409);
     const pcToken = randomHex(32);
     await this.state.storage.put("tokens", { pc: await sha256Hex(pcToken), phones: [] });
+    await this.state.storage.put("created", this.now());
+    await this.state.storage.setAlarm(this.now() + FAMILY_IDLE_MS);
     const pairCode = await this.newPairing(request);
     return json({ pcToken, pairCode, expiresInSeconds: PAIR_TTL_MS / 1000 });
   }
@@ -213,6 +244,7 @@ export class FamilyRoom {
     this.state.acceptWebSocket(server, role === "pc" ? ["pc"] : ["phone", phone.id]);
     if (role === "pc") {
       await this.state.storage.put("pcSeen", Date.now());
+      await this.state.storage.setAlarm(this.now() + FAMILY_IDLE_MS);
       await this.announce(true);
     } else {
       server.send(JSON.stringify(await this.presence()));
@@ -247,7 +279,7 @@ export class FamilyRoom {
     const subs = (await this.state.storage.get("subs")) ?? {};
     if (sub === null) delete subs[phone.id];
     else {
-      const valid = typeof sub.endpoint === "string" && sub.endpoint.startsWith("https://") && sub.endpoint.length < 1000 &&
+      const valid = typeof sub.endpoint === "string" && isPushEndpoint(sub.endpoint) && sub.endpoint.length < 1000 &&
         typeof sub.keys?.p256dh === "string" && typeof sub.keys?.auth === "string";
       if (!valid) return json({ error: "bad subscription" }, 400);
       subs[phone.id] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
@@ -274,6 +306,25 @@ export class FamilyRoom {
     for (const ws of this.state.getWebSockets()) ws.close(4002, "family removed");
     await this.state.storage.deleteAll();
     return json({ removed: true });
+  }
+
+  // Set at create and on each PC connect. A family with no phones whose PC was not seen for 30 days (for
+  // example a setup that was never finished) is removed; any other family is checked again in 30 days.
+  async alarm() {
+    const now = this.now();
+    const tokens = await this.state.storage.get("tokens");
+    if (!tokens) { await this.state.storage.deleteAll(); return; }
+    const pcOnline = this.state.getWebSockets("pc").length > 0;
+    const lastSeen = (await this.state.storage.get("pcSeen")) ?? (await this.state.storage.get("created")) ?? now;
+    const noPhones = !tokens.phones || tokens.phones.length === 0;
+    if (noPhones && !pcOnline && now - lastSeen >= FAMILY_IDLE_MS) {
+      const pairing = await this.state.storage.get("pairing");
+      if (pairing) await this.index("remove", { codeHash: pairing.codeHash });
+      for (const ws of this.state.getWebSockets()) ws.close(4002, "family removed");
+      await this.state.storage.deleteAll();
+      return;
+    }
+    await this.state.storage.setAlarm(Math.max(now, lastSeen) + FAMILY_IDLE_MS);
   }
 
   // Relay opaque messages: PC to phones, phones to PC. The Worker never reads the content.
@@ -322,11 +373,30 @@ export class FamilyRoom {
 export class PairIndex {
   constructor(state) {
     this.state = state;
+    this.now = () => Date.now(); // tests set the clock
   }
 
   async fetch(request) {
     const step = new URL(request.url).pathname.slice(1);
     const body = await request.json().catch(() => ({}));
+    if (step === "limit") {
+      // {key, max, windowMs, add}: 429 when the key already reached max in its window; add counts one more.
+      const now = this.now();
+      const lkey = "l:" + String(body.key || "");
+      let entry = await this.state.storage.get(lkey);
+      if (!entry || now - entry.start >= body.windowMs) entry = { start: now, count: 0, windowMs: body.windowMs };
+      if (entry.count >= body.max) return new Response("too many", { status: 429 });
+      if (body.add) {
+        entry.count += 1;
+        await this.state.storage.put(lkey, entry);
+      }
+      if (Math.random() < 0.05) {
+        const all = await this.state.storage.list({ prefix: "l:", limit: 500 });
+        const gone = [...all].filter(([, v]) => now - v.start >= (v.windowMs ?? 0)).map(([k]) => k);
+        if (gone.length) await this.state.storage.delete(gone);
+      }
+      return new Response("ok");
+    }
     const key = "c:" + String(body.codeHash || "");
     if (step === "register") {
       const now = Date.now();
@@ -360,17 +430,30 @@ function withCors(response) {
   return r;
 }
 
+// Asks the pairing index whether this caller may go on (add: count this one).
+async function underLimit(env, key, limit, add) {
+  const res = await env.INDEX.get(env.INDEX.idFromName("pairing")).fetch(
+    new Request("https://index/limit", { method: "POST", body: JSON.stringify({ key, ...limit, add }) }));
+  return res.status !== 429;
+}
+
+const TOO_MANY = () => json({ error: "too many tries, wait a few minutes" }, 429);
+
 // A phone pairs with only the code: the index says which family it is for.
+// Failed tries are counted per address: after 10 in 10 minutes that address gets 429 for the rest of the window.
 async function pairWithCode(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "POST") return withCors(json({ error: "method not allowed" }, 405));
+  const limitKey = "pair:" + callerAddress(request);
+  if (!(await underLimit(env, limitKey, PAIR_FAIL_LIMIT, false))) return withCors(TOO_MANY());
+  const failed = async (response) => { await underLimit(env, limitKey, PAIR_FAIL_LIMIT, true); return withCors(response); };
   const body = await request.json().catch(() => null);
   const code = normalizeCode(body?.pairCode);
-  if (code.length !== CODE_LENGTH) return withCors(json({ error: "the code has 8 letters and numbers" }, 400));
+  if (code.length !== CODE_LENGTH) return failed(json({ error: "the code has 8 letters and numbers" }, 400));
   const codeHash = await sha256Hex(code);
   const found = await env.INDEX.get(env.INDEX.idFromName("pairing")).fetch(
     new Request("https://index/lookup", { method: "POST", body: JSON.stringify({ codeHash }) }));
-  if (!found.ok) return withCors(json({ error: "unknown or expired code" }, 404));
+  if (!found.ok) return failed(json({ error: "unknown or expired code" }, 404));
   const { family } = await found.json();
   const stub = env.FAMILY.get(env.FAMILY.idFromName(family));
   const joined = await stub.fetch(new Request(`https://relay/family/${family}/join`, {
@@ -378,7 +461,8 @@ async function pairWithCode(request, env) {
     body: JSON.stringify({ pairCode: code, name: body?.name }),
   }));
   const result = await joined.json();
-  return withCors(json(joined.ok ? { ...result, family } : result, joined.status));
+  if (!joined.ok) return failed(json(result, joined.status));
+  return withCors(json({ ...result, family }, joined.status));
 }
 
 export default {
@@ -401,8 +485,13 @@ export default {
     // The family room learns its own id from the Worker (a header a caller cannot choose: it is overwritten here).
     const forwarded = new Request(request);
     forwarded.headers.set("x-gg-family", match[1]);
+    // New families: at most 5 a day per address (an existing family answers 409 and is not counted).
+    const creating = match[2] === "create" && request.method === "POST";
+    const createKey = "create:" + callerAddress(request);
+    if (creating && !(await underLimit(env, createKey, CREATE_LIMIT, false))) return TOO_MANY();
     const stub = env.FAMILY.get(env.FAMILY.idFromName(match[1]));
     const response = await stub.fetch(forwarded);
+    if (creating && response.ok) await underLimit(env, createKey, CREATE_LIMIT, true);
     return match[2] === "join" ? withCors(response) : response;
   },
 };

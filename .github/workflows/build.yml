@@ -79,6 +79,8 @@ jobs:
         working-directory: app
       - run: npm install
         working-directory: relay
+      - name: Relay logic test (limits, push services, unused families; fake Durable Objects)
+        run: node relay/test/room.test.mjs
       - name: Relay smoke test
         working-directory: relay
         run: |
