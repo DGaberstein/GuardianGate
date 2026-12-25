@@ -25,5 +25,8 @@ packages/
 # local offline package source (points at packages/, which is not pushed)
 /nuget.config
 
+# release signing keys (kept offline, never in the repository)
+*.pem
+
 # local notes (never pushed)
 /audit/

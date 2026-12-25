@@ -5,9 +5,10 @@ public class UpdaterTests
 {
     private const string Rel = "https://github.com/DGaberstein/GuardianGate/releases/download/v0.6.0/";
 
-    private static string Json(string tag, bool pre = false, string host = Rel) =>
-        "{\"tag_name\":\"" + tag + "\",\"draft\":false,\"prerelease\":" + (pre ? "true" : "false") + ",\"assets\":[" +
+    private static string Json(string tag, bool pre = false, string host = Rel, bool sig = true, bool draft = false) =>
+        "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false") + ",\"prerelease\":" + (pre ? "true" : "false") + ",\"assets\":[" +
         "{\"name\":\"GuardianGate-Setup.exe\",\"browser_download_url\":\"" + host + "GuardianGate-Setup.exe\"}," +
+        (sig ? "{\"name\":\"GuardianGate-Setup.exe.sig\",\"browser_download_url\":\"" + host + "GuardianGate-Setup.exe.sig\"}," : "") +
         "{\"name\":\"GuardianGate-Setup.exe.sha256\",\"browser_download_url\":\"" + host + "GuardianGate-Setup.exe.sha256\"}]}";
 
     [Fact]
@@ -16,6 +17,7 @@ public class UpdaterTests
         var r = Updater.ParseRelease(Json("v0.6.0"))!;
         Assert.Equal(new Version(0, 6, 0), r.Version);
         Assert.Equal(Rel + "GuardianGate-Setup.exe", r.ExeUrl);
+        Assert.Equal(Rel + "GuardianGate-Setup.exe.sig", r.SigUrl);
         Assert.True(Updater.IsNewer(r.Version, "0.5.0"));
         Assert.False(Updater.IsNewer(r.Version, "0.6.0"));
         Assert.False(Updater.IsNewer(r.Version, "0.7.1"));
@@ -39,6 +41,30 @@ public class UpdaterTests
         Assert.Null(Updater.ParseRelease(Json("v0.6.0", host: "https://evil.example/")));
         Assert.Null(Updater.ParseRelease(Json("v0.6.0", host: "https://github.com/someone/else/releases/download/v0.6.0/")));
         Assert.False(Updater.TrustedUrl("http://github.com/DGaberstein/GuardianGate/releases/download/v1/x.exe"));
+    }
+
+    [Fact]
+    public void AReleaseWithoutASignatureFileIsNeverUsed()
+    {
+        Assert.Null(Updater.ParseRelease(Json("v0.6.0", sig: false)));
+        Assert.Null(Updater.ParseRelease(Json("v0.6.0", draft: true)));
+    }
+
+    [Fact]
+    public void TheSetupStartsOnlyWithAValidSignature()
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var pub = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        var v = new Version(0, 6, 1);
+        var sha = new string('d', 64);
+        var sig = Convert.ToBase64String(key.SignData(System.Text.Encoding.UTF8.GetBytes(UpdateSignature.Message(v, sha)),
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+
+        Assert.Null(Updater.WhyNotInstall(pub, v, sha, sha, sig + "\r\n"));
+        Assert.NotNull(Updater.WhyNotInstall(pub, v, sha, new string('e', 64), sig)); // download differs from its checksum
+        Assert.NotNull(Updater.WhyNotInstall(pub, new Version(0, 6, 2), sha, sha, sig));
+        Assert.NotNull(Updater.WhyNotInstall("", v, sha, sha, sig)); // the placeholder key refuses every update
+        Assert.NotNull(Updater.WhyNotInstall(pub, v, sha, sha, ""));
     }
 
     [Fact]

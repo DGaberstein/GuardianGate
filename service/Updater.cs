@@ -6,8 +6,9 @@ using System.Text.Json;
 namespace GuardianGate.Service;
 
 // Automatic updates. A few minutes after start and then every 6 hours the service asks GitHub for the newest
-// release of this project. When it is newer, it downloads GuardianGate-Setup.exe and the .sha256 file next to
-// it, checks that they match, saves a copy of all settings, and runs the new setup file with --self-update.
+// release of this project. When it is newer, it downloads GuardianGate-Setup.exe with its .sha256 and .sig files,
+// checks that the file matches its checksum and that the owner's signing key signed it (UpdateSignature), saves
+// a copy of all settings, and runs the new setup file with --self-update. An unsigned setup file is never started.
 // That installs the new program over the old one; the settings folder (children, rules, used time, phones) is
 // never touched by an install, and the copy in "backup" is there in case anything ever goes wrong.
 // Only https downloads from this project's own GitHub releases are accepted, and only newer versions.
@@ -39,9 +40,9 @@ public sealed class Updater : BackgroundService
         }
     }
 
-    public record Release(Version Version, string ExeUrl, string ShaUrl);
+    public record Release(Version Version, string ExeUrl, string ShaUrl, string SigUrl);
 
-    // The newest release on GitHub, or null when there is none with both files.
+    // The newest release on GitHub, or null when there is none with all three files.
     public static Release? ParseRelease(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -50,7 +51,7 @@ public sealed class Updater : BackgroundService
         if (root.TryGetProperty("prerelease", out var p) && p.GetBoolean()) return null;
         var tag = root.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) return null;
-        string? exe = null, sha = null;
+        string? exe = null, sha = null, sig = null;
         foreach (var a in root.GetProperty("assets").EnumerateArray())
         {
             var name = a.GetProperty("name").GetString();
@@ -58,8 +59,17 @@ public sealed class Updater : BackgroundService
             if (url == null || !TrustedUrl(url)) continue;
             if (name == Asset) exe = url;
             if (name == Asset + ".sha256") sha = url;
+            if (name == Asset + ".sig") sig = url;
         }
-        return exe != null && sha != null ? new Release(version, exe, sha) : null;
+        return exe != null && sha != null && sig != null ? new Release(version, exe, sha, sig) : null;
+    }
+
+    // Null when the downloaded file may be started, otherwise the reason it may not.
+    public static string? WhyNotInstall(string publicKey, Version version, string expectedSha, string actualSha, string signature)
+    {
+        if (!string.Equals(expectedSha, actualSha, StringComparison.OrdinalIgnoreCase)) return "the download does not match its checksum";
+        if (!UpdateSignature.Verify(publicKey, version, actualSha, signature)) return "the update is not signed with the GuardianGate key";
+        return null;
     }
 
     // Only files from this project's releases on github.com, over https.
@@ -88,6 +98,7 @@ public sealed class Updater : BackgroundService
 
         _log.LogInformation("Version {New} is available (this is {Old}); downloading it", release.Version, SetupActions.Version);
         var expected = ParseSha(await http.GetStringAsync(release.ShaUrl, stop)) ?? throw new InvalidDataException("the checksum file is not readable");
+        var signature = await http.GetStringAsync(release.SigUrl, stop);
         Directory.CreateDirectory(UpdateDir);
         foreach (var old in Directory.GetFiles(UpdateDir)) try { File.Delete(old); } catch (IOException) { }
         var file = Path.Combine(UpdateDir, $"GuardianGate-Setup-{release.Version}.exe");
@@ -95,7 +106,8 @@ public sealed class Updater : BackgroundService
         await using (var dst = File.Create(file)) await src.CopyToAsync(dst, stop);
         string actual;
         await using (var check = File.OpenRead(file)) actual = Convert.ToHexString(await SHA256.HashDataAsync(check, stop)).ToLowerInvariant();
-        if (actual != expected) { File.Delete(file); throw new InvalidDataException("the download does not match its checksum"); }
+        if (WhyNotInstall(UpdateKey.PublicKey, release.Version, expected, actual, signature) is string why)
+        { File.Delete(file); throw new InvalidDataException(why); }
 
         BackUpSettings();
         _log.LogInformation("Installing version {New}", release.Version);

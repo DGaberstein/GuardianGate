@@ -38,7 +38,7 @@ Everything can be done in the screens: setup, the settings window on the PC and 
 Step-by-step testing, including what to try as the child: [`installer/TESTING.md`](installer/TESTING.md).
 
 ## Updates
-Updates arrive by themselves, also while the child is signed in and without anyone typing a password. A few minutes after the PC starts and then every 6 hours, the GuardianGate service asks GitHub for the newest release of this project. When it is newer, the service downloads `GuardianGate-Setup.exe` and its checksum file, checks that they match, saves a copy of the settings and installs the new version. The children, rules, used time and paired phones stay as they are, and protection starts again with the same settings. To switch this off: Settings, Protection, **Install updates automatically**.
+Updates arrive by themselves, also while the child is signed in and without anyone typing a password. A few minutes after the PC starts and then every 6 hours, the GuardianGate service asks GitHub for the newest release of this project. When it is newer, the service downloads `GuardianGate-Setup.exe` with its checksum and signature files, checks that the file matches its checksum and is signed with the GuardianGate release key, saves a copy of the settings and installs the new version. A setup file without a valid signature is never started. The children, rules, used time and paired phones stay as they are, and protection starts again with the same settings. To switch this off: Settings, Protection, **Install updates automatically**.
 
 ## How it fits together
 | Folder | What it is | State |
@@ -63,6 +63,16 @@ cd app;   npm install; npm run dev   # phone app preview on http://127.0.0.1:517
 cd relay; npm install; npm run deploy  # builds the phone app into relay/public/app, then deploys
 # once, for notifications: node scripts/make-vapid.mjs, then npx wrangler secret put VAPID_PRIVATE_JWK
 ```
+
+## Releasing a signed update
+Every update must be signed with the release key, which never goes to GitHub. The program has only its public half (`service/UpdateKey.cs`); while that is empty, PCs refuse every update.
+
+1. Once: `installer\new-signing-key.ps1` makes the key. The private key is saved password-protected in `%USERPROFILE%\GuardianGate-signing` (never inside the repository) and the public key is written into `service/UpdateKey.cs`. Back up the key file and its password offline, then commit `service/UpdateKey.cs`.
+2. Per release: push the tag `v<version>` (it must match `<Version>` in `service/GuardianGate.Service.csproj`). The build makes a **draft** release with `GuardianGate-Setup.exe` and its `.sha256`; PCs never install drafts.
+3. Download the draft's setup file (or build it with `installer/build-release.ps1`), check that its sha256 matches the `.sha256` file, and run `installer\sign-release.ps1 -Exe <path to GuardianGate-Setup.exe>`. It writes `GuardianGate-Setup.exe.sig` and checks it against the key in `service/UpdateKey.cs`.
+4. Upload `GuardianGate-Setup.exe.sig` to the draft and publish it.
+
+PCs on a version before 0.6.0 take 0.6.0 with their older updater, which checks only the checksum. From 0.6.0 on, every update must be signed.
 
 ## Roadmap
 1. Notifications in the installed phone app (Firebase / Apple push), and opening it from the QR code
