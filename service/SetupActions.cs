@@ -77,6 +77,11 @@ public static class SetupActions
         Run("sc.exe", "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
         Run("sc.exe", "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
         ProtectedFolder.Ensure();
+        // The service unpacks its native files into the data folder (SYSTEM and administrators only), not into the
+        // system temp folder where a normal user could put files first. The folder inherits the protected rights.
+        Directory.CreateDirectory(BundleDir(ProtectedFolder.Dir));
+        using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName, writable: true))
+            key?.SetValue("Environment", ServiceEnvironment(ProtectedFolder.Dir), RegistryValueKind.MultiString);
 
         step.Report(Txt.S("Adding GuardianGate to the Start menu and Apps", "GuardianGate wird ins Startmenü und zu den Apps hinzugefügt"));
         WriteCommandShortcut();
@@ -88,6 +93,11 @@ public static class SetupActions
         StartService();
         try { if (Environment.UserInteractive && !Environment.UserName.EndsWith('$')) Process.Start(new ProcessStartInfo(InstalledExe, TrayArgument) { UseShellExecute = false }); } catch (Exception) { } // the icon now, not only after the next sign-in
     }
+
+    internal static string BundleDir(string dataDir) => Path.Combine(dataDir, "bundle");
+
+    // The service's environment (REG_MULTI_SZ "Environment" under its service key).
+    internal static string[] ServiceEnvironment(string dataDir) => new[] { "DOTNET_BUNDLE_EXTRACT_BASE_DIR=" + BundleDir(dataDir) };
 
     public static List<Leftover> Uninstall(bool removeData, IProgress<string> step)
     {
