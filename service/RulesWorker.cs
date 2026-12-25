@@ -236,12 +236,15 @@ public class RulesWorker : BackgroundService
     private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed, int signOutAfter)
     {
         var used = _usage.Get(link.Sid, day);
+        var app = _children.CurrentApp(session.Id, link.Sid, now);
         // Time only counts while the PC is allowed: the minutes on the "time is up" screen are not use.
         if (RuleEngine.CountsAsUse(session) && RuleEngine.Evaluate(link, used, now) == Verdict.Allowed)
         {
             used = _usage.Add(link.Sid, day, elapsed);
-            _activity.AddApp(link.Sid, day, _children.CurrentApp(session.Id, link.Sid, now) ?? "Unknown", elapsed);
+            _activity.AddApp(link.Sid, day, app ?? "Unknown", elapsed);
         }
+        // The website rules only work in Edge and Chrome: the parent hears once a day when another browser is used.
+        if (link.Web?.On == true && WebFilterPolicy.IsOtherBrowser(app)) _alerts.Raise(AlertKinds.OtherBrowser, link.Sid, app);
 
         if (!session.Active)
         {

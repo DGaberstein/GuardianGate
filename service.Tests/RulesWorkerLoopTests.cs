@@ -279,6 +279,29 @@ public class RulesWorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public void AnotherBrowserIsReportedOncePerChildAndDayWhileWebRulesAreOn()
+    {
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Web = new WebFilterSettings() }).ToList() });
+        for (var i = 0; i < 3; i++)
+        {
+            _children.Report(Session, Kai, overlayShown: false, overlayInFront: false, _host.Now, app: "Firefox");
+            TickAt(TimeSpan.FromSeconds(i * 5));
+        }
+        var sent = AlertsSent().Where(a => a.Kind == AlertKinds.OtherBrowser).ToList();
+        Assert.Single(sent);
+        Assert.Equal((Kai, "Firefox"), (sent[0].ChildSid, sent[0].Detail));
+    }
+
+    [Fact]
+    public void WithoutWebRulesAnotherBrowserIsNotReported()
+    {
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Web = new WebFilterSettings(On: false) }).ToList() });
+        _children.Report(Session, Kai, overlayShown: false, overlayInFront: false, _host.Now, app: "Firefox");
+        TickAt(TimeSpan.Zero);
+        Assert.DoesNotContain(AlertsSent(), a => a.Kind == AlertKinds.OtherBrowser);
+    }
+
+    [Fact]
     public void SystemProtectionIsPutBackEveryTenMinutes()
     {
         TickAt(TimeSpan.Zero);

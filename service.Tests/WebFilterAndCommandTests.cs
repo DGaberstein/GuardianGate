@@ -36,6 +36,14 @@ public class WebFilterTests
     [Fact]
     public void OffMeansNoPlan() => Assert.Null(WebFilterPolicy.Build(new WebFilterSettings(On: false)));
 
+    [Theory]
+    [InlineData("Firefox", true)] [InlineData("Mozilla Firefox", true)] [InlineData("firefox", true)]
+    [InlineData("Brave Browser", true)] [InlineData("Opera Internet Browser", true)] [InlineData("Opera GX Internet Browser", true)]
+    [InlineData("Vivaldi", true)] [InlineData("Tor Browser", true)] [InlineData("Chromium", true)]
+    [InlineData("Microsoft Edge", false)] [InlineData("Google Chrome", false)] [InlineData("Minecraft", false)]
+    [InlineData("Operation Tango", false)] [InlineData("Notepad", false)] [InlineData("", false)]
+    public void OtherBrowsersAreRecognised(string app, bool other) => Assert.Equal(other, WebFilterPolicy.IsOtherBrowser(app));
+
     [Fact]
     public void TheRegistryIsOnlyRewrittenWhenItDiffers()
     {

@@ -15,10 +15,11 @@ public static class AlertKinds
     public const string ParentUsed = "parent-used";  // a parent password was used on the child's screen
 
     public const string Ask = "ask";                 // the child asked for more time (detail: "minutes|reason|note")
+    public const string OtherBrowser = "other-browser"; // a browser the website rules do not cover was used (detail: its name)
     public const string Problem = "problem";         // something stops the rules; always sent, so not in All
 
     // The kinds a phone can choose.
-    public static readonly string[] All = { Ask, TimeUp, Bedtime, GotAround, WrongPassword, ParentUsed };
+    public static readonly string[] All = { Ask, TimeUp, Bedtime, GotAround, WrongPassword, ParentUsed, OtherBrowser };
 }
 
 // The detail of a Problem alert says what is wrong (app texts ntf_problem_<detail>, sw.js problem).

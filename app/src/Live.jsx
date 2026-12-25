@@ -611,7 +611,7 @@ function Report({ t, lang, kid, send }) {
   );
 }
 
-const ALERT_KINDS = ["ask", "time-up", "bedtime", "got-around", "wrong-password", "parent-used"];
+const ALERT_KINDS = ["ask", "time-up", "bedtime", "got-around", "wrong-password", "parent-used", "other-browser"];
 
 function Notifications({ t, lang, pairing, send }) {
   const supported = notificationsSupported();

@@ -32,6 +32,12 @@ public static class WebFilterPolicy
         return Host.IsMatch(s) ? s : null;
     }
 
+    // Browsers that do not read the Edge and Chrome policies, so the website rules do not apply in them.
+    // Matched on whole words of the app name the child's window reports (file description or process name).
+    private static readonly Regex OtherBrowser = new(@"\b(firefox|brave|opera|vivaldi|tor browser|chromium)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static bool IsOtherBrowser(string? appName) => !string.IsNullOrWhiteSpace(appName) && OtherBrowser.IsMatch(appName);
+
     public static List<string> CleanList(IEnumerable<string>? raw) =>
         (raw ?? Enumerable.Empty<string>()).Select(NormalizeDomain).Where(d => d != null).Select(d => d!).Distinct().Order().ToList();
 

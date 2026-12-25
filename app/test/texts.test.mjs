@@ -49,6 +49,14 @@ test("a problem alert about an administrator child has its own texts", () => {
   assert.match(alerts, /AdminChild = "admin"/);
 });
 
+test("the other-browser alert names the browser", () => {
+  assert.ok(kinds.includes("other-browser"));
+  assert.equal(swText.en["other-browser"]("Kai", "Firefox")[0], "Kai used Firefox");
+  assert.ok(LIVE.de["ntf_other-browser"].includes("{detail}"));
+  const live = fs.readFileSync(new URL("../src/Live.jsx", import.meta.url), "utf8");
+  assert.match(live, /ALERT_KINDS = \[[^\]]*"other-browser"/); // a switch in Notifications
+});
+
 test("the ask push names the minutes", () => {
   assert.equal(swText.en.ask("Kai", "30|homework|")[0], "Kai asks for 30 more minutes");
   assert.equal(swText.de.ask("Kai", "")[0], "Kai bittet um mehr Zeit");

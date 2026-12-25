@@ -310,9 +310,10 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var only = _modeOnly.Checked;
         _blocked.Visible = !only; _only.Visible = only;
         _listHint.Text = only
-            ? Txt.S("Allowed sites, one per line. Everything else is blocked. Good for young children or school time.",
-                    "Erlaubte Seiten, eine pro Zeile. Alles andere ist gesperrt. Gut für kleine Kinder oder die Schulzeit.")
-            : Txt.S("Blocked sites, one per line (subdomains are included).", "Gesperrte Seiten, eine pro Zeile (Unterseiten zählen mit).");
+            ? Txt.S("Allowed sites, one per line. Everything else is blocked. Only Edge and Chrome follow these rules. Other browsers are not limited.",
+                    "Erlaubte Seiten, eine pro Zeile. Alles andere ist gesperrt. Nur Edge und Chrome halten sich an diese Regeln. Andere Browser sind nicht begrenzt.")
+            : Txt.S("Blocked sites, one per line (subdomains are included). Only Edge and Chrome follow these rules. Other browsers are not limited.",
+                    "Gesperrte Seiten, eine pro Zeile (Unterseiten zählen mit). Nur Edge und Chrome halten sich an diese Regeln. Andere Browser sind nicht begrenzt.");
     }
 
     private static readonly char[] SiteSeparators = { ',', ';', '\n', '\r', ' ' };
