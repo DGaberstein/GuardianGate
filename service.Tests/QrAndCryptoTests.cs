@@ -193,6 +193,45 @@ public class PhoneChannelTests : IDisposable
         Assert.Equal("no time or id", why5);
     }
 
+    private JsonObject? Answer(PhoneChannel ch, string from, string raw)
+    {
+        var handler = new CommandHandler(new SettingsStore(), () => new(), (_, _) => 0);
+        var sealedReply = PhoneCommands.Answer(ch, handler, from, raw, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, new(), "test");
+        return sealedReply == null ? null : JsonNode.Parse(sealedReply)!.AsObject();
+    }
+
+    [Fact]
+    public void APairedPhoneWithAWrongClockIsToldSo()
+    {
+        var key = PhoneCrypto.NewKey();
+        _file = _file with { Bound = new() { ["p1"] = PhoneCrypto.ToBase64Url(key) } };
+        var envelope = Answer(Make(), "p1", FromPhone(key, new { type = "extra-time", childId = "kai", minutes = 30, reqId = 9, ts = Ms(_now.AddMinutes(-20)), id = "late" }));
+        Assert.Equal("p1", envelope!["to"]!.GetValue<string>());
+        var inner = JsonNode.Parse(PhoneCrypto.Open(key, Family, PhoneCrypto.ToPhone, envelope["e"]!.GetValue<string>())!)!;
+        Assert.Equal("error", inner["type"]!.GetValue<string>());
+        Assert.Equal("clock", inner["error"]!.GetValue<string>());
+        Assert.Equal(9, inner["reqId"]!.GetValue<int>());
+        Assert.False(string.IsNullOrEmpty(inner["id"]?.GetValue<string>())); // every PC message has an id for the phone's repeat check
+    }
+
+    [Fact]
+    public void AStrangerWithAWrongClockGetsNothing()
+    {
+        var late = FromPhone(PhoneCrypto.NewKey(), new { type = "get-state", reqId = 1, ts = Ms(_now.AddMinutes(-20)), id = "x" });
+        Assert.Null(Answer(Make(), "p9", late));
+    }
+
+    [Fact]
+    public void AnAlertWhoseSendFailedComesBack()
+    {
+        var alerts = new Alerts();
+        alerts.Raise(AlertKinds.TimeUp, "S-1");
+        Assert.True(alerts.Reader.TryRead(out var a));
+        alerts.Requeue(a!);
+        Assert.True(alerts.Reader.TryRead(out var again));
+        Assert.Equal(a, again);
+    }
+
     [Fact]
     public void ExpiredPendingKeyIsNotAccepted()
     {

@@ -8,6 +8,7 @@
 // The relay answers on both addresses (same families). The app talks to the one it was opened from;
 // opened anywhere else (the website, a local test), it uses the own address.
 import { commandIds } from "./commands.js";
+import { accept } from "./pcMessages.js";
 
 const DEFAULT_RELAY = "https://api.guardiangate.gaberstein.dev";
 const RELAY_HOSTS = ["api.guardiangate.gaberstein.dev", "guardiangate-relay.dgaberstein.workers.dev"];
@@ -169,7 +170,9 @@ export class Connection {
     this.onState = onState;
     this.onNotify = onNotify;
     this.pending = new Map();
-    this.nextId = 1;
+    // Request numbers start anywhere, so two page loads do not reuse the same ones.
+    this.nextId = 1 + Math.floor(Math.random() * 1e9);
+    this.seen = new Map(); // ids of PC messages already used
     this.ids = commandIds(); // one id per parent action, kept for a retry
     this.delay = 1000;
     this.closed = false;
@@ -219,6 +222,8 @@ export class Connection {
       if (plain == null) return;
       try { msg = JSON.parse(plain); } catch { return; }
       if (msg.type === "relay") return; // the PC never sends these; only the relay does, in the clear
+      // A repeat or an old message is not believed. The clock answer gets through: this phone's clock is the problem.
+      if (!(msg.type === "error" && msg.error === "clock") && !accept(msg, this.seen)) return;
     } else if (msg.type !== "relay") {
       return; // not encrypted and not from the relay: ignore
     }

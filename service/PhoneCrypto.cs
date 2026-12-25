@@ -121,9 +121,13 @@ public class PhoneChannel
 
     // The command inside a phone's message, or null when it cannot be trusted (unknown phone, wrong key,
     // too old, seen before, not encrypted).
-    public JsonObject? Open(string? from, string raw, out string? reason)
+    public JsonObject? Open(string? from, string raw, out string? reason) => Open(from, raw, out reason, out _);
+
+    // tooOld: the message of a known phone that opened with its key but was refused as "too old" (its clock is
+    // off), so the phone can be told why instead of waiting in vain. Never acted on.
+    public JsonObject? Open(string? from, string raw, out string? reason, out JsonObject? tooOld)
     {
-        reason = null;
+        reason = null; tooOld = null;
         if (from == null) { reason = "no sender"; return null; }
         if (JsonNode.Parse(raw) is not JsonObject outer || outer["e"]?.GetValue<string>() is not string sealedText) { reason = "not encrypted"; return null; }
 
@@ -157,7 +161,7 @@ public class PhoneChannel
         var id = msg["id"]?.GetValue<string>();
         if (ts == null || id == null || id.Length > 64) { reason = "no time or id"; return null; }
         var sent = DateTimeOffset.FromUnixTimeMilliseconds(ts.Value).UtcDateTime;
-        if ((now - sent).Duration() > MaxAge) { reason = "too old"; return null; }
+        if ((now - sent).Duration() > MaxAge) { reason = "too old"; tooOld = msg; return null; }
         if (!(_seen ?? SeenStore.Shared).TryAdd(from + "|" + id, now)) { reason = "replayed"; return null; }
         return msg;
     }
@@ -167,6 +171,7 @@ public class PhoneChannel
     {
         if (!_load().Bound.TryGetValue(phoneId, out var key)) return null;
         message["ts"] = new DateTimeOffset(_utcNow()).ToUnixTimeMilliseconds();
+        message["id"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)); // the phone refuses a repeat (app/src/pcMessages.js)
         var sealedText = PhoneCrypto.Seal(PhoneCrypto.FromBase64Url(key), _family, PhoneCrypto.ToPhone, message.ToJsonString());
         var envelope = new JsonObject { ["to"] = phoneId, ["e"] = sealedText };
         if (notify) envelope["notify"] = true; // the relay also sends it as a push

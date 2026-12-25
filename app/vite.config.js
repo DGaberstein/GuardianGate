@@ -9,7 +9,7 @@ const relayPublic = resolve(__dirname, "../relay/public");
 // Security headers for the app, read by Cloudflare from relay/public/_headers.
 // No outside scripts; styles and fonts only from Google Fonts; the app talks only to its own relay.
 const headers = `/app/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' wss://api.guardiangate.gaberstein.dev wss://guardiangate-relay.dgaberstein.workers.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()

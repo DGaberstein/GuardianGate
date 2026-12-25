@@ -172,7 +172,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
       return reply;
     } catch (e) {
       say(e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off")
-        : e.message === "extra-cap" ? t("err_extra_cap") : t("err_other", { e: e.message }));
+        : e.message === "extra-cap" ? t("err_extra_cap") : e.message === "clock" ? t("err_clock") : t("err_other", { e: e.message }));
       return null;
     }
   };

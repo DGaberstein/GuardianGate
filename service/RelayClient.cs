@@ -291,12 +291,21 @@ public class RelayClient : BackgroundService
                 {
                     if (DateTime.UtcNow - alert.AtUtc > Alerts.MaxAge) continue;
                     var child = _settings.Load().Links.FirstOrDefault(l => l.Sid == alert.ChildSid)?.ChildName ?? "";
-                    foreach (var phone in phones.Phones.Where(p => AlertChoices.For(p).Contains(alert.Kind)).ToList())
-                        await SendTo(phone, new JsonObject
-                        {
-                            ["type"] = "notify", ["kind"] = alert.Kind, ["child"] = child, ["detail"] = alert.Detail,
-                            ["at"] = new DateTimeOffset(alert.AtUtc).ToUnixTimeMilliseconds(),
-                        }, linked.Token, notify: true);
+                    try
+                    {
+                        foreach (var phone in phones.Phones.Where(p => AlertChoices.For(p).Contains(alert.Kind)).ToList())
+                            await SendTo(phone, new JsonObject
+                            {
+                                ["type"] = "notify", ["kind"] = alert.Kind, ["child"] = child, ["detail"] = alert.Detail,
+                                ["at"] = new DateTimeOffset(alert.AtUtc).ToUnixTimeMilliseconds(),
+                            }, linked.Token, notify: true);
+                    }
+                    catch (Exception)
+                    {
+                        // The connection dropped while sending: keep the alert for the next connection.
+                        _alerts.Requeue(alert);
+                        throw;
+                    }
                 }
         }, linked.Token);
 

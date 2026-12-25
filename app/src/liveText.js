@@ -77,6 +77,7 @@ export const LIVE = {
     err_pcoff: "The PC is offline. Try again when it is on.",
     err_off: "No connection to the relay.",
     err_other: "That did not work: {e}",
+    err_clock: "The PC did not take it: this phone's clock is off. Set the date and time to automatic and try again.",
 
     rules_title: "Rules for {name}",
     week: "Weekly plan",
@@ -220,6 +221,7 @@ export const LIVE = {
     err_pcoff: "Der PC ist offline. Versuche es, wenn er an ist.",
     err_off: "Keine Verbindung zum Relay.",
     err_other: "Das hat nicht geklappt: {e}",
+    err_clock: "Der PC hat es nicht angenommen: Die Uhr dieses Handys geht falsch. Stelle Datum und Uhrzeit auf automatisch und versuche es nochmal.",
 
     rules_title: "Regeln für {name}",
     week: "Wochenplan",

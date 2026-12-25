@@ -14,13 +14,21 @@ public static class PhoneCommands
         CommandLog? done = null)
     {
         JsonObject? command;
+        JsonObject? tooOld = null;
         string? why;
-        try { command = phones.Open(from, raw, out why); }
+        try { command = phones.Open(from, raw, out why, out tooOld); }
         catch (JsonException) { command = null; why = "bad message"; }
         if (command == null)
         {
             if (refused.Add($"{from}|{why}")) log.LogWarning("Ignored a message from phone {Phone} ({Via}): {Why}", from ?? "(unknown)", via, why);
             if (from != null) PhoneLastSeen.Note(from, "?", false, why);
+            // A paired phone whose clock is off: tell it (sealed with its own key, nothing done).
+            if (tooOld != null && from != null)
+            {
+                var clock = new JsonObject { ["type"] = "error", ["error"] = "clock" };
+                if (tooOld["reqId"] is JsonNode r) clock["reqId"] = r.DeepClone();
+                return phones.Seal(from, clock);
+            }
             return null;
         }
         var type = command["type"]?.GetValue<string>() ?? "?";

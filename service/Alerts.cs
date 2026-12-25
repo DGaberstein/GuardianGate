@@ -38,6 +38,9 @@ public class Alerts
         if (oncePerDay && !_sentToday.TryAdd($"{kind}|{childSid}", 0)) return;
         _queue.Writer.TryWrite(new Alert(kind, childSid, detail, DateTime.UtcNow));
     }
+
+    // An alert whose sending failed goes back in the queue (it still runs out after MaxAge).
+    public void Requeue(Alert alert) => _queue.Writer.TryWrite(alert);
 }
 
 // Which alerts each phone wants. A phone that never said gets all of them.
