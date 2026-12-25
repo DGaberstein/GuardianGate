@@ -185,6 +185,57 @@ export function PcPhones({ say }) {
   );
 }
 
+// ---------- parent PIN for the child's screen (only here on the PC, never from a phone) ----------
+
+function ParentPinSection({ pinSet, reload, say }) {
+  const [open, setOpen] = useState(false);
+  const [p1, setP1] = useState("");
+  const [p2, setP2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const digits = (v) => v.replace(/\D/g, "").slice(0, 12);
+  const close = () => { setOpen(false); setP1(""); setP2(""); setError(""); };
+
+  const save = async () => {
+    if (p1.length < 6) { setError(L("The PIN needs 6 to 12 digits.", "Die PIN braucht 6 bis 12 Ziffern.")); return; }
+    if (p1 !== p2) { setError(L("The two PINs are not the same.", "Die beiden PINs sind nicht gleich.")); return; }
+    setBusy(true); setError("");
+    try { await call("set-pin", { pin: p1 }); close(); say(L("PIN saved.", "PIN gespeichert.")); reload(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!confirm(L("Remove the PIN? The child's screen then asks for a Windows administrator password again.", "PIN entfernen? Der Bildschirm des Kindes fragt dann wieder nach einem Windows-Administratorpasswort."))) return;
+    try { await call("clear-pin"); say(L("PIN removed.", "PIN entfernt.")); reload(); } catch (e) { say(e.message); }
+  };
+
+  return (
+    <>
+      <h2>{L("Parent PIN for the child's screen", "Eltern-PIN für den Bildschirm des Kindes")}</h2>
+      <p className="sub">{L("Use it on the child's PC instead of your Windows password. It can only unlock or give more time.", "Nutze sie auf dem PC des Kindes statt deines Windows-Passworts. Sie kann nur entsperren oder mehr Zeit geben.")}</p>
+      <ul className="list">
+        <Row title={pinSet ? L("A PIN is set", "Eine PIN ist gesetzt") : L("No PIN yet", "Noch keine PIN")}
+          hint={pinSet ? L("The child's screen asks for the PIN, not for a Windows password.", "Der Bildschirm des Kindes fragt nach der PIN, nicht nach einem Windows-Passwort.")
+            : L("Until you set one, the child's screen asks for a Windows administrator password.", "Bis du eine setzt, fragt der Bildschirm des Kindes nach einem Windows-Administratorpasswort.")}>
+          {!open && <button className="btn alt small" onClick={() => setOpen(true)}>{pinSet ? L("Change", "Ändern") : L("Set a PIN", "PIN setzen")}</button>}
+          {pinSet && !open && <button className="btn alt danger small" onClick={remove}>{L("Remove", "Entfernen")}</button>}
+        </Row>
+      </ul>
+      {open && (
+        <div className="ask form" style={{ marginTop: 14 }}>
+          <label className="field"><span>{L("New PIN (6 to 12 digits)", "Neue PIN (6 bis 12 Ziffern)")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(digits(e.target.value))} /></label>
+          <label className="field"><span>{L("Repeat the PIN", "PIN wiederholen")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(digits(e.target.value))} /></label>
+          {error && <p className="err" role="alert">{error}</p>}
+          <div className="ask-actions" style={{ justifyContent: "space-between" }}>
+            <button className="btn alt" onClick={close}>{L("Cancel", "Abbrechen")}</button>
+            <button className="btn" disabled={busy || !p1 || !p2} onClick={save}>{busy ? "…" : L("Save PIN", "PIN speichern")}</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // ---------- protection: the checks, on or off, updates, problem reports, uninstall ----------
 
 export function PcProtection({ say }) {
@@ -212,6 +263,7 @@ export function PcProtection({ say }) {
           <Switch label="updates" on={info.autoUpdate} onChange={async (v) => { await call("set-auto-update", { on: v }); reload(); }} />
         </Row>
       </ul>
+      <ParentPinSection pinSet={info.pinSet} reload={reload} say={say} />
       <h2>{L("Problem reports", "Problemberichte")}</h2>
       <p className="sub">{L("If something goes wrong, GuardianGate writes a short report (no passwords, rules or names).", "Wenn etwas schiefgeht, schreibt GuardianGate einen kurzen Bericht (ohne Passwörter, Regeln oder Namen).")}</p>
       <ul className="list">

@@ -12,6 +12,8 @@ public class CommandHandler
     private readonly Func<string, DateOnly, int> _usedSeconds;
     private readonly Func<DateTime> _now;
     private readonly Func<string, DateOnly, DayActivity?> _activity;
+    // Wrong parent tries on the child's screen. A parent answering from the phone clears them.
+    private readonly ParentTries _tries = new();
 
     public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null,
         Func<string, DateOnly, DayActivity?>? activity = null)
@@ -155,6 +157,7 @@ public class CommandHandler
                         if (given == 0) return CapError(link);
                     }
                     if (!AskBox.Answer(link.Sid, given)) return Error("no request waiting");
+                    _tries.Clear(link.Sid);
                     return Reply(State());
                 }
 
@@ -217,6 +220,8 @@ public class CommandHandler
                     });
                     if (found == null) return Error("unknown child");
                     if (capped) return CapError(found);
+                    if (type == "extra-time" || msg["locked"]?.GetValue<bool>() == false || msg["skipBedtimeTonight"]?.GetValue<bool>() == true)
+                        _tries.Clear(found.Sid);
                     return Reply(State());
                 }
             }

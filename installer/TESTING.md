@@ -23,10 +23,11 @@ Afterwards:
 For a quick test, give the child a short day: in settings, set today to 0:15 h, save, and sign in as the child.
 
 ## 3. The parent on the child's screen
-On the full-screen notice, click **Parent: unlock or more time**, pick the admin account and type its Windows password. Then choose **+15 / +30 / +60 min**, **Unlock** or **No bedtime tonight**. From the tray window a parent can give more time before it runs out.
+On the full-screen notice, click **Parent: unlock or more time**, type the parent PIN (or, while no PIN is set, pick the admin account and type its Windows password). Then choose **+15 / +30 / +60 min**, **Unlock** or **No bedtime tonight**. From the tray window a parent can give more time before it runs out.
 
-- The GuardianGate service checks the password with Windows and does not store it. Only administrator accounts work.
-- After 5 wrong tries there is a 1-minute wait, which doubles with every further wrong try (up to 30 minutes).
+- With a parent PIN (Settings, Protection, **Parent PIN for the child's screen**) the notice asks for the PIN only and shows no account names; a Windows password is refused there. Set a PIN, then check that the PIN works and the admin password does not. The PIN can only unlock, give more time or skip bedtime.
+- Without a PIN, the GuardianGate service checks the password with Windows and does not store it. Only administrator accounts work.
+- After 5 wrong tries there is a 1-minute wait, which doubles with every further wrong try (up to 30 minutes). Signing out and in again does not reset it; giving more time, unlocking or answering a request from the phone does.
 - Every parent sign-in and change is written to the log, with the parent's name.
 - A parent who only signs in with Windows Hello (PIN or face) still needs the account's real password here. For a Microsoft account, that is the Microsoft account password.
 

@@ -38,6 +38,8 @@ public record FamilySettings(List<ChildLink> Links, int Version = 0)
     public bool LocalLink { get; init; }
     // Install new versions by themselves. Missing (older files) means on.
     public bool? AutoUpdate { get; init; }
+    // Parent PIN for the child's screen (ParentPin.cs). Missing (older files) means no PIN: the Windows password works there.
+    public PinHash? ParentPin { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 

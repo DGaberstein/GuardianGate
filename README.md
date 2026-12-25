@@ -5,7 +5,7 @@ An open parental control for Windows: the child knows it is there and sees the r
 ## What it does
 - **Time a day and bedtime**, with a different plan for each weekday and dates with other rules (holidays, birthdays, an exam day). A bedtime past midnight belongs to the evening it starts on.
 - **The child's PC shows it openly**: time left in the tray, a note 10, 5 and 1 minute before the end, and a full-screen notice when time is up.
-- **The parent can step in on the child's PC**: on that notice, the parent's Windows password unlocks the PC, adds 15, 30 or 60 minutes, or skips bedtime for one night.
+- **The parent can step in on the child's PC**: on that notice, the parent PIN (set in Settings, Protection) unlocks the PC, adds 15, 30 or 60 minutes, or skips bedtime for one night. The PIN can do nothing else. While no PIN is set, the parent's Windows password works there instead. The phone can always answer too.
 - **Activity for the parent**: time per day and per app, and when a parent stepped in or the child tried to get around the notice. Only app names are kept, and the child is told.
 - **Websites** in Edge and Chrome per child: a block list or "only these sites", safe search, no private windows.
 - **A web filter for the whole PC** (optional): dangerous sites, or also adult content, for the whole PC through Cloudflare's family DNS; Edge, Chrome and Firefox cannot use their own secure DNS. Other browsers, VPNs and apps with their own secure DNS can go around it.

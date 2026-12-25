@@ -89,16 +89,16 @@ public class ChildRequests
     private readonly Action<string, string, int> _record; // sid, event, count
     private readonly Action<string, string, string?> _alert; // sid, alert kind, detail
 
-    private record Failures(int Count, DateTime BlockedUntil);
     private record ParentToken(int SessionId, string ParentName, DateTime Expires);
-    private readonly ConcurrentDictionary<string, Failures> _failures = new();
+    private readonly ParentTries _tries;
     private readonly ConcurrentDictionary<string, ParentToken> _tokens = new();
 
     public ChildRequests(SettingsStore store, Func<string, DateOnly, int> usedSeconds, Func<List<WinAccount>> accounts,
         IPasswordCheck passwords, ChildSessions sessions, Func<DateTime>? now = null, Action<string>? audit = null,
-        Action<string, string, int>? record = null, Action<string, string, string?>? alert = null)
+        Action<string, string, int>? record = null, Action<string, string, string?>? alert = null, ParentTries? tries = null)
     {
         _alert = alert ?? ((_, _, _) => { });
+        _tries = tries ?? new ParentTries();
         _store = store; _usedSeconds = usedSeconds; _accounts = accounts; _passwords = passwords; _sessions = sessions;
         _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { }); _record = record ?? ((_, _, _) => { });
     }
@@ -146,8 +146,10 @@ public class ChildRequests
         var now = _now();
         _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now,
             msg["app"]?.GetValue<string>() is string app ? ActivityStore.Clean(app) : null);
-        var link = LinkOf(sid);
+        var settings = _store.Load();
+        var link = settings.Links.FirstOrDefault(l => l.Sid == sid);
         if (link == null) return new JsonObject { ["type"] = "status", ["linked"] = false };
+        var pinSet = settings.ParentPin != null;
 
         var day = DateOnly.FromDateTime(now);
         var used = _usedSeconds(sid, day);
@@ -163,7 +165,9 @@ public class ChildRequests
             ["bedtimeAt"] = rule.BedtimeOn && later != null ? rule.Start.ToString("HH:mm") : null,
             ["freeAt"] = night is DateOnly n ? RuleEngine.RuleFor(link, n).End.ToString("HH:mm") : null,
             ["secondsUntilSignOut"] = verdict == Verdict.Allowed ? null : _sessions.SecondsUntilSignOut(sessionId, now),
-            ["parents"] = new JsonArray(_accounts().Where(a => a.IsAdministrator).Select(a => (JsonNode)a.Name).ToArray()),
+            // With a parent PIN the child's screen asks for the PIN only and shows no account names.
+            ["auth"] = pinSet ? "pin" : "password",
+            ["parents"] = pinSet ? new JsonArray() : new JsonArray(_accounts().Where(a => a.IsAdministrator).Select(a => (JsonNode)a.Name).ToArray()),
             ["ask"] = AskBox.Json(sid),
             ["asksLeft"] = AskBox.Left(sid, day),
             ["web"] = link.Web is { On: true },
@@ -174,38 +178,52 @@ public class ChildRequests
     private JsonObject Login(string callerSid, int sessionId, JsonObject msg)
     {
         var now = _now();
-        if (_failures.TryGetValue(callerSid, out var f) && f.BlockedUntil > now)
+        if (_tries.Get(callerSid, now) is { } f && f.BlockedUntil > now)
             return new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wait", ["waitSeconds"] = (int)Math.Ceiling((f.BlockedUntil - now).TotalSeconds) };
+
+        // With a parent PIN set, the Windows password is not taken on the child's screen.
+        if (_store.Load().ParentPin is { } pinHash)
+        {
+            if (msg["pin"] == null) return new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "pin" };
+            var pin = msg["pin"]!.GetValue<string>();
+            if (!ParentPin.IsValid(pin) || !ParentPin.Verify(pinHash, pin)) return Fail(callerSid, now, "PIN");
+            return SignedIn(callerSid, sessionId, now, ParentPin.Who);
+        }
 
         var user = (msg["user"]?.GetValue<string>() ?? "").Trim();
         var password = msg["password"]?.GetValue<string>() ?? "";
-        if (user.Length is 0 or > 256 || password.Length is 0 or > 256) return Fail(callerSid, now);
+        if (user.Length is 0 or > 256 || password.Length is 0 or > 256) return Fail(callerSid, now, "password");
 
         var sid = _passwords.Check(user, password);
         var parent = sid == null ? null : _accounts().FirstOrDefault(a => a.Sid == sid && a.IsAdministrator);
-        if (parent == null) return Fail(callerSid, now);
-
-        _failures.TryRemove(callerSid, out _);
-        foreach (var old in _tokens.Where(t => t.Value.Expires < now).Select(t => t.Key).ToList()) _tokens.TryRemove(old, out _);
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        _tokens[token] = new ParentToken(sessionId, parent.Name, now + TokenLife);
-        _audit($"Parent {parent.Name} signed in on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid}");
-        _alert(callerSid, AlertKinds.ParentUsed, parent.Name);
-        return new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = token, ["parent"] = parent.Name };
+        if (parent == null) return Fail(callerSid, now, "password");
+        return SignedIn(callerSid, sessionId, now, parent.Name);
     }
 
-    // 5 wrong tries: wait 1 minute. Every further wrong try doubles the wait, up to 30 minutes.
-    private JsonObject Fail(string callerSid, DateTime now)
+    // parentName is the Windows account, or ParentPin.Who for a PIN sign-in. Either way the token can only do
+    // what Action allows: unlock, extra time and skip bedtime.
+    private JsonObject SignedIn(string callerSid, int sessionId, DateTime now, string parentName)
     {
-        var count = (_failures.TryGetValue(callerSid, out var f) ? f.Count : 0) + 1;
-        var until = count >= MaxFailures ? now + TimeSpan.FromMinutes(Math.Min(30, Math.Pow(2, count - MaxFailures))) : DateTime.MinValue;
-        _failures[callerSid] = new Failures(count, until);
+        _tries.Clear(callerSid);
+        foreach (var old in _tokens.Where(t => t.Value.Expires < now).Select(t => t.Key).ToList()) _tokens.TryRemove(old, out _);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        _tokens[token] = new ParentToken(sessionId, parentName, now + TokenLife);
+        var child = LinkOf(callerSid)?.ChildName ?? callerSid;
+        _audit(parentName == ParentPin.Who ? $"Parent PIN used on the child screen of {child}" : $"Parent {parentName} signed in on the child screen of {child}");
+        _alert(callerSid, AlertKinds.ParentUsed, parentName);
+        return new JsonObject { ["type"] = "login", ["ok"] = true, ["token"] = token, ["parent"] = parentName };
+    }
+
+    // The wrong tries are kept on disk (ParentTries): 5 wrong tries, then a wait that doubles up to 30 minutes.
+    private JsonObject Fail(string callerSid, DateTime now, string what)
+    {
+        var f = _tries.Fail(callerSid, now);
         _record(callerSid, ActivityEvents.WrongPassword, 1);
-        // The typed account name is never sent or logged: it can be a password typed into the wrong field.
-        if (count == MaxFailures) _alert(callerSid, AlertKinds.WrongPassword, null);
-        _audit($"Wrong parent password on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid} (try {count})");
+        // What was typed is never sent or logged: it can be a password typed into the wrong field.
+        if (f.Count == MaxFailures) _alert(callerSid, AlertKinds.WrongPassword, null);
+        _audit($"Wrong parent {what} on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid} (try {f.Count})");
         var reply = new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wrong" };
-        if (until > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds); }
+        if (f.BlockedUntil > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((f.BlockedUntil - now).TotalSeconds); }
         return reply;
     }
 

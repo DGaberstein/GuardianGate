@@ -97,6 +97,17 @@ internal sealed class PcBridge
             case "set-local-link": _store.Update(s => s with { LocalLink = B("on") }); return true;
             case "set-auto-update": _store.Update(s => s with { AutoUpdate = B("on") }); return true;
 
+            // The parent PIN for the child's screen. Only here, never in CommandHandler: a phone cannot set or remove it.
+            case "set-pin":
+            {
+                var pin = S("pin") ?? "";
+                if (!ParentPin.IsValid(pin)) throw new InvalidOperationException(Txt.S("The PIN needs 6 to 12 digits.", "Die PIN braucht 6 bis 12 Ziffern."));
+                var hash = await Task.Run(() => ParentPin.Hash(pin));
+                _store.Update(s => s with { ParentPin = hash });
+                return true;
+            }
+            case "clear-pin": _store.Update(s => s with { ParentPin = null }); return true;
+
             case "protection":
             {
                 var checks = await Task.Run(ProtectionChecks.Run);
@@ -114,6 +125,7 @@ internal sealed class PcBridge
                 return new JsonObject
                 {
                     ["on"] = on, ["version"] = SetupActions.Version, ["autoUpdate"] = _store.Load().AutoUpdate != false,
+                    ["pinSet"] = _store.Load().ParentPin != null,
                     ["checks"] = new JsonArray(checks.Select(c => (JsonNode)new JsonObject { ["ok"] = c.Ok, ["text"] = c.Text }).ToArray()),
                     ["reports"] = reports,
                 };

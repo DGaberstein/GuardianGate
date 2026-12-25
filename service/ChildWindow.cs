@@ -485,6 +485,12 @@ internal sealed class ParentPanel : Section
     private readonly ChoiceBox _who = new(340) { Height = 38, Margin = new Padding(0, 0, 0, 12) };
     private readonly Field _password = new(340) { Margin = new Padding(0, 0, 0, 6) };
     private List<string> _parents = new();
+    // PIN mode: the parent PIN set in GuardianGate, no account list. Otherwise a Windows administrator account.
+    private bool _pinMode;
+    private readonly Label _intro = Look.Label("", 10f, Look.Muted);
+    private readonly Label _whoLabel = Look.Label(Txt.S("Parent account", "Eltern-Konto"), 9.5f, Look.Muted, FontStyle.Bold);
+    private readonly Label _passwordLabel = Look.Label("", 9.5f, Look.Muted, FontStyle.Bold);
+    private readonly Label _phoneHint = Look.Label(Txt.S("Or answer from your phone: GuardianGate app, Today.", "Oder vom Handy aus antworten: GuardianGate-App, Heute."), 9.5f, Look.Muted);
     private readonly Label _message = Look.Label("", 10, Look.Error);
     private readonly Label _choiceNote = Look.Label("", 10, Look.Muted, width: 540);
     private readonly FlowLayoutPanel _login = Column();
@@ -503,6 +509,7 @@ internal sealed class ParentPanel : Section
     {
         _service = service; _changed = changed;
         _password.Box.UseSystemPasswordChar = true;
+        _password.Box.KeyPress += (_, e) => { if (_pinMode && !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar)) e.Handled = true; };
         _password.Height = 38;
         _who.Width = _password.Width = Math.Min(400, width - 16);
         _who.Margin = new Padding(0, 0, 0, 12);
@@ -521,11 +528,11 @@ internal sealed class ParentPanel : Section
         _login.Controls.AddRange(new Control[]
         {
             Look.Heading(Txt.S("A parent is here", "Ein Elternteil ist da"), 14f),
-            Look.Label(Txt.S("Sign in with a parent account to unlock or give more time.", "Mit einem Eltern-Konto anmelden, um zu entsperren oder mehr Zeit zu geben."), 10f, Look.Muted),
-            Look.Label(Txt.S("Parent account", "Eltern-Konto"), 9.5f, Look.Muted, FontStyle.Bold), _who,
-            Look.Label(Txt.S("Password", "Passwort"), 9.5f, Look.Muted, FontStyle.Bold), _password, _message, buttons,
+            _intro, _whoLabel, _who, _passwordLabel, _password, _message, buttons, _phoneHint,
         });
         foreach (Control c in _login.Controls) if (c is Label l && l.Font.Bold) l.Margin = new Padding(0, 0, 0, 4);
+        _phoneHint.Margin = new Padding(0, 10, 0, 0);
+        SetMode(false);
 
         var done = Look.Button(Txt.S("Close", "Schließen"));
         done.Margin = new Padding(0, 6, 0, 0);
@@ -537,8 +544,23 @@ internal sealed class ParentPanel : Section
 
     public bool SignedIn => _token != null && DateTime.Now < _tokenUntil;
 
+    // PIN mode: one masked digits field and the phone hint, no account list.
+    private void SetMode(bool pin)
+    {
+        _pinMode = pin;
+        _intro.Text = pin
+            ? Txt.S("Type the parent PIN to unlock or give more time.", "Die Eltern-PIN eingeben, um zu entsperren oder mehr Zeit zu geben.")
+            : Txt.S("Sign in with a parent account to unlock or give more time.", "Mit einem Eltern-Konto anmelden, um zu entsperren oder mehr Zeit zu geben.");
+        _passwordLabel.Text = pin ? Txt.S("Parent PIN", "Eltern-PIN") : Txt.S("Password", "Passwort");
+        _whoLabel.Visible = _who.Visible = !pin;
+        _phoneHint.Visible = pin;
+        _password.Box.MaxLength = pin ? 12 : 256;
+    }
+
     public void Prepare(JsonObject status)
     {
+        var pin = status["auth"]?.GetValue<string>() == "pin";
+        if (pin != _pinMode) { SetMode(pin); _password.Box.Text = ""; }
         var parents = (status["parents"] as JsonArray)?.Select(p => p?.GetValue<string>() ?? "").Where(p => p != "").ToList() ?? new();
         if (!parents.SequenceEqual(_parents))
         {
@@ -563,7 +585,7 @@ internal sealed class ParentPanel : Section
     private async Task SignIn()
     {
         var user = _who.SelectedText;
-        if (user.Length == 0 || _password.Box.Text.Length == 0) return;
+        if ((!_pinMode && user.Length == 0) || _password.Box.Text.Length == 0) return;
         if (!_signingIn.TryBegin()) return; // a double Enter must not send the password twice
         _message.Text = "";
         _ok.Enabled = false;
@@ -571,7 +593,9 @@ internal sealed class ParentPanel : Section
         JsonObject? reply;
         try
         {
-            reply = await _service.Send(new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Box.Text });
+            reply = await _service.Send(_pinMode
+                ? new JsonObject { ["type"] = "parent-login", ["pin"] = _password.Box.Text }
+                : new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Box.Text });
         }
         finally
         {
@@ -588,9 +612,13 @@ internal sealed class ParentPanel : Section
             _changed(); // the next status shows the choices
             return;
         }
-        _message.Text = reply["error"]?.GetValue<string>() == "wait"
+        var error = reply["error"]?.GetValue<string>();
+        if (error == "pin") SetMode(true); // a PIN was set in the meantime
+        _message.Text = error == "wait"
             ? Txt.S($"Too many wrong tries. Try again in {Txt.Clock(reply["waitSeconds"]?.GetValue<int>() ?? 60)}.",
                     $"Zu viele falsche Versuche. Nochmal in {Txt.Clock(reply["waitSeconds"]?.GetValue<int>() ?? 60)}.")
+            : error == "pin" ? Txt.S("Please type the parent PIN.", "Bitte die Eltern-PIN eingeben.")
+            : _pinMode ? Txt.S("Wrong PIN.", "Falsche PIN.")
             : Txt.S("Wrong password, or not a parent account.", "Falsches Passwort oder kein Eltern-Konto.");
         FocusPassword();
     }
