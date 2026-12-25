@@ -162,9 +162,12 @@ public static class RelayConfigStore
             p.TryGetProperty("online", out var o) && o.GetBoolean())).ToList();
     }
 
-    // Removes a phone from the family. Its token stops working at once and any open connection is closed.
+    // Removes a phone from the family. Its message key on this PC goes first, so even when the relay cannot be
+    // reached the phone can no longer change anything. Then its relay token stops working and any open
+    // connection is closed. False when the relay did not know the phone (its key here is gone all the same).
     public static async Task<bool> RevokePhoneAsync(RelayConfig c, string phoneId)
     {
+        PhoneKeys.Remove(phoneId);
         using var http = new HttpClient();
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{c.RelayUrl}/family/{c.FamilyId}/revoke")
         {
@@ -174,7 +177,6 @@ public static class RelayConfigStore
         var res = await http.SendAsync(req);
         if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
         res.EnsureSuccessStatusCode();
-        PhoneKeys.Remove(phoneId); // its message key is gone too
         return true;
     }
 }

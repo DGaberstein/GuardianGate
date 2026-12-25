@@ -140,7 +140,13 @@ export function PcPhones({ say }) {
   };
   const remove = async (p) => {
     if (!confirm(L(`Remove "${p.name}"? It can no longer see or change anything.`, `"${p.name}" entfernen? Es kann dann nichts mehr sehen oder ändern.`))) return;
-    try { await call("remove-phone", { id: p.id }); say(L(`${p.name} removed.`, `${p.name} entfernt.`)); reload(); }
+    try {
+      const r = await call("remove-phone", { id: p.id });
+      say(r?.relay === "failed"
+        ? L(`${p.name} can no longer change anything on this PC. The relay could not be reached, so it may still show as paired there: ${r.error ?? ""}`, `${p.name} kann auf diesem PC nichts mehr ändern. Das Relay war nicht erreichbar, dort kann es noch als gekoppelt erscheinen: ${r.error ?? ""}`)
+        : L(`${p.name} removed.`, `${p.name} entfernt.`));
+      reload();
+    }
     catch (e) { say(e.message); }
   };
   const copy = async () => { await call("copy", { text: pairing.link }); say(L("Link copied. Send it only to your own phone.", "Link kopiert. Schick ihn nur an dein eigenes Handy.")); };
@@ -153,7 +159,7 @@ export function PcPhones({ say }) {
       <ul className="list">
         {info?.phones?.map((p) => (
           <Row key={p.id} title={p.name} hint={p.last ?? p.paired}>
-            <span className={"tag" + (p.online ? "" : " warn")}>{p.online ? "Online" : "Offline"}</span>
+            {p.onRelay !== false && <span className={"tag" + (p.online ? "" : " warn")}>{p.online ? "Online" : "Offline"}</span>}
             <button className="btn alt danger small" onClick={() => remove(p)}>{L("Remove", "Entfernen")}</button>
           </Row>
         ))}

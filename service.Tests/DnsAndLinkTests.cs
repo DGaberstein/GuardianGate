@@ -82,3 +82,71 @@ public class DnsSettingTests : IDisposable
         Assert.Equal("malware", again.DnsFilter);
     }
 }
+
+public class HomeLinkAdmitTests
+{
+    [Fact]
+    public void OnlyPairedPhonesAreLetIn()
+    {
+        var bound = new[] { "p1", "p2" };
+        Assert.True(LocalLink.Admit("p1", bound));
+        Assert.False(LocalLink.Admit("p3", bound)); // a stranger, even one holding a pairing key from a QR code
+        Assert.False(LocalLink.Admit(null, bound));
+        Assert.False(LocalLink.Admit("p1", Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void TenRefusedMessagesBlockThatAddressForTenMinutes()
+    {
+        var at = new DateTime(2026, 11, 9, 15, 0, 0);
+        var limit = new LocalLink.Limiter();
+        for (var i = 0; i < 9; i++) limit.Refused("192.168.1.50", at.AddSeconds(i));
+        Assert.False(limit.Blocked("192.168.1.50", at.AddSeconds(10)));
+        limit.Refused("192.168.1.50", at.AddSeconds(10));
+        Assert.True(limit.Blocked("192.168.1.50", at.AddSeconds(11)));
+        Assert.False(limit.Blocked("192.168.1.51", at.AddSeconds(11))); // only that address
+        Assert.True(limit.Blocked("192.168.1.50", at.AddMinutes(10)));
+        Assert.False(limit.Blocked("192.168.1.50", at.AddMinutes(10).AddSeconds(11)));
+    }
+
+    [Fact]
+    public void RefusalsSpreadOverMoreThanTenMinutesDoNotBlock()
+    {
+        var at = new DateTime(2026, 11, 9, 15, 0, 0);
+        var limit = new LocalLink.Limiter();
+        for (var i = 0; i < 20; i++) limit.Refused("10.0.0.9", at.AddMinutes(i * 2));
+        Assert.False(limit.Blocked("10.0.0.9", at.AddMinutes(40)));
+    }
+}
+
+[Collection("data-dir")]
+public class PhoneLastSeenTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-last-" + Guid.NewGuid().ToString("N"));
+    public PhoneLastSeenTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void OnlyPairedPhonesAreNotedAndRemovedOnesAreDropped()
+    {
+        PhoneLastSeen.Note("p1", "lock", true, null, new[] { "p1", "p2" });
+        PhoneLastSeen.Note("p2", "lock", true, null, new[] { "p1", "p2" });
+        PhoneLastSeen.Note("stranger", "?", false, "wrong key", new[] { "p1", "p2" });
+        Assert.Null(PhoneLastSeen.For("stranger"));
+        Assert.NotNull(PhoneLastSeen.For("p1"));
+        PhoneLastSeen.Note("p2", "unlock", true, null, new[] { "p2" }); // p1 was removed
+        Assert.Null(PhoneLastSeen.For("p1"));
+        Assert.Equal("unlock", PhoneLastSeen.For("p2")!.Type);
+    }
+
+    [Fact]
+    public void ThePhoneListShowsPhonesKnownOnlyOnThisPc()
+    {
+        var relay = new List<RelayConfigStore.PhoneInfo> { new("p1", "Mum", 1, true), new("p9", "Old", 2, false) };
+        var list = PhoneList.Merge(relay, new[] { "p1", "p2" });
+        Assert.Equal(new[] { "p1", "p9", "p2" }, list.Select(p => p.Info.Id));
+        Assert.True(list.Single(p => p.Info.Id == "p1").OnRelay);
+        Assert.False(list.Single(p => p.Info.Id == "p2").OnRelay);
+        Assert.True(list.Single(p => p.Info.Id == "p9").OnRelay);
+    }
+}

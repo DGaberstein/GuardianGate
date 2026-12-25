@@ -61,9 +61,15 @@ internal sealed class PcBridge
                 var cfg = RelayConfigStore.Load();
                 var result = new JsonObject { ["localLink"] = _store.Load().LocalLink, ["port"] = LocalLink.Port, ["phones"] = new JsonArray() };
                 if (cfg == null) { result["note"] = Txt.S("This PC is not connected to the relay yet. Pair a phone to connect it.", "Dieser PC ist noch nicht mit dem Relay verbunden. Koppel ein Handy, um ihn zu verbinden."); return result; }
-                var phones = await RelayConfigStore.ListPhonesAsync(cfg);
+                List<RelayConfigStore.PhoneInfo> relayPhones;
+                try { relayPhones = await RelayConfigStore.ListPhonesAsync(cfg); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    relayPhones = new();
+                    result["note"] = Txt.S("The relay could not be reached; only the phones known on this PC are shown.", "Das Relay ist nicht erreichbar; nur die auf diesem PC bekannten Handys werden gezeigt.");
+                }
                 var arr = (JsonArray)result["phones"]!;
-                foreach (var p in phones)
+                foreach (var (p, onRelay) in PhoneList.Merge(relayPhones, PhoneKeys.Load().Bound.Keys))
                 {
                     var paired = p.AddedAt is long ms ? Txt.S("Paired ", "Gekoppelt ") + DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("g") : null;
                     string? last = PhoneLastSeen.For(p.Id) is { } l
@@ -71,7 +77,8 @@ internal sealed class PcBridge
                           : l.Why == "too old" ? Txt.S($"Refused at {l.At:t}: the phone's clock is off by more than 5 minutes", $"Abgelehnt um {l.At:t}: Die Uhr des Handys geht mehr als 5 Minuten falsch")
                           : Txt.S($"Did not work at {l.At:t}: {l.Why}", $"Hat um {l.At:t} nicht geklappt: {l.Why}")
                         : null;
-                    arr.Add(new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["online"] = p.Online, ["paired"] = paired, ["last"] = last is null ? paired : $"{paired} · {last}" });
+                    if (!onRelay) paired = Txt.S("Paired, not on the relay", "Gekoppelt, nicht auf dem Relay");
+                    arr.Add(new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["online"] = p.Online, ["onRelay"] = onRelay, ["paired"] = paired, ["last"] = last is null ? paired : $"{paired} · {last}" });
                 }
                 return result;
             }
@@ -89,9 +96,16 @@ internal sealed class PcBridge
 
             case "remove-phone":
             {
-                var cfg = RelayConfigStore.Load() ?? throw new InvalidOperationException("not connected");
-                await RelayConfigStore.RevokePhoneAsync(cfg, S("id") ?? "");
-                return true;
+                var id = S("id") ?? "";
+                var cfg = RelayConfigStore.Load();
+                if (cfg == null) { PhoneKeys.Remove(id); return new JsonObject { ["relay"] = "not-found" }; }
+                // The key on this PC is removed first (inside RevokePhoneAsync); the relay may fail or not know it.
+                try { return new JsonObject { ["relay"] = await RelayConfigStore.RevokePhoneAsync(cfg, id) ? "done" : "not-found" }; }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    PhoneKeys.Remove(id);
+                    return new JsonObject { ["relay"] = "failed", ["error"] = ex.Message };
+                }
             }
 
             case "set-local-link": _store.Update(s => s with { LocalLink = B("on") }); return true;

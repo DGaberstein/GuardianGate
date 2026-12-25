@@ -77,13 +77,17 @@ public static class PhoneLastSeen
     private static readonly object Gate = new();
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "phone-last.json");
 
-    public static void Note(string phoneId, string type, bool ok, string? why)
+    // Only paired phones are noted (a stranger cannot fill the file), and removed phones are dropped.
+    public static void Note(string phoneId, string type, bool ok, string? why, IReadOnlyCollection<string>? bound = null)
     {
         try
         {
+            bound ??= PhoneKeys.Load().Bound.Keys;
+            if (!bound.Contains(phoneId)) return;
             lock (Gate)
             {
-                var all = AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath) ?? new();
+                var all = (AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath) ?? new())
+                    .Where(kv => bound.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
                 all[phoneId] = new Entry(DateTime.Now, type, ok, why);
                 ProtectedFolder.Ensure();
                 AtomicFile.Write(FilePath, JsonSerializer.Serialize(all));
@@ -96,5 +100,20 @@ public static class PhoneLastSeen
     {
         try { lock (Gate) return AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath)?.GetValueOrDefault(phoneId); }
         catch (Exception) { return null; }
+    }
+}
+
+// The Phones page: the phones the relay knows, plus phones that have a key on this PC but are not on the relay
+// (so a phone that still has a key here can always be seen and removed).
+public static class PhoneList
+{
+    public record Item(RelayConfigStore.PhoneInfo Info, bool OnRelay);
+
+    public static List<Item> Merge(IEnumerable<RelayConfigStore.PhoneInfo> relay, IEnumerable<string> bound)
+    {
+        var list = relay.Select(p => new Item(p, true)).ToList();
+        foreach (var id in bound.Where(id => list.All(p => p.Info.Id != id)))
+            list.Add(new Item(new RelayConfigStore.PhoneInfo(id, Txt.S("Phone ", "Handy ") + id[..Math.Min(6, id.Length)], null, false), false));
+        return list;
     }
 }
