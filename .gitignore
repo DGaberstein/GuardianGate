@@ -24,3 +24,6 @@ packages/
 
 # local offline package source (points at packages/, which is not pushed)
 /nuget.config
+
+# local notes (never pushed)
+/audit/
