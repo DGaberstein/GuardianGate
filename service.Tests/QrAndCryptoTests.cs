@@ -195,4 +195,15 @@ public class PhoneChannelTests
         _file = _file with { Pending = new() { new PendingKey(PhoneCrypto.ToBase64Url(key), Ms(_now.AddHours(-25))) } };
         Assert.Null(Make().Open("p1", FromPhone(key, new { type = "get-state", ts = Ms(_now), id = "a" }), out _));
     }
+
+    [Theory]
+    [InlineData(9, true)]   // the pairing code shown on the PC is valid 10 minutes, as the relay and TESTING.md say
+    [InlineData(11, false)]
+    public void PendingKeyLivesTenMinutes(int minutesOld, bool accepted)
+    {
+        var key = PhoneCrypto.NewKey();
+        _file = _file with { Pending = new() { new PendingKey(PhoneCrypto.ToBase64Url(key), Ms(_now.AddMinutes(-minutesOld))) } };
+        var cmd = Make().Open("p1", FromPhone(key, new { type = "get-state", ts = Ms(_now), id = "a" }), out _);
+        Assert.Equal(accepted, cmd != null);
+    }
 }

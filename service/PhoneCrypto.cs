@@ -60,7 +60,7 @@ public record PhoneKeyFile(Dictionary<string, string> Bound, List<PendingKey> Pe
 
 public static class PhoneKeys
 {
-    public static readonly TimeSpan PendingLife = TimeSpan.FromHours(24);
+    public static readonly TimeSpan PendingLife = TimeSpan.FromMinutes(10); // as long as the relay keeps the pairing code
     private const int MaxPending = 5;
     private static readonly object Gate = new();
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "phonekeys.json");
