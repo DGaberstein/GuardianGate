@@ -8,9 +8,9 @@ An open parental control for Windows: the child knows it is there and sees the r
 - **The parent can step in on the child's PC**: on that notice, the parent's Windows password unlocks the PC, adds 15, 30 or 60 minutes, or skips bedtime for one night.
 - **Activity for the parent**: time per day and per app, and when a parent stepped in or the child tried to get around the notice. Only app names are kept, and the child is told.
 - **Websites** in Edge and Chrome per child: a block list or "only these sites", safe search, no private windows.
-- **A web filter for the whole PC** (optional): dangerous sites, or also adult content, in every browser and app, through Cloudflare's free family DNS. Browsers' own "secure DNS" is turned off so it cannot be skipped.
+- **A web filter for the whole PC** (optional): dangerous sites, or also adult content, for the whole PC through Cloudflare's family DNS; Edge, Chrome and Firefox cannot use their own secure DNS. Other browsers, VPNs and apps with their own secure DNS can go around it.
 - **A direct link on the home Wi-Fi** (optional) for the installed phone app: at home it talks to the PC directly, also without internet. Every message is still end-to-end encrypted; see [`app/NATIVE.md`](app/NATIVE.md).
-- **Hard to get around**: works in Safe Mode, children cannot change the time zone, time behind the lock screen does not count, and closing the notice signs the child out. Turning it off, changing settings or uninstalling needs the administrator's password.
+- **Hard to get around**: works in Safe Mode, children cannot change the time zone, time behind the lock screen does not count, and closing the notice sends the child to the sign-in screen. Turning it off, changing settings or uninstalling needs the administrator's password.
 - **A phone app for the parent**: time left, lock and unlock, more time, no bedtime tonight, the weekly plan, websites and the 7-day report, from home or away. It is a web app served by the relay: open it on the phone and add it to the home screen.
 - **Notifications on the phone**, also while the app is closed: time is up, bedtime, the notice was got around, wrong parent passwords, a parent password was used. Each phone picks which ones it wants; they are end-to-end encrypted like everything else.
 - **Works offline**: the rules run on the PC, so protection keeps working without internet; only the phone needs it. The phone connects through a small relay, so nothing has to be opened on the home network.
@@ -29,13 +29,16 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://api.guardiangate.gaberstein.dev/app/#demo.
 
 ## Install
-Download `GuardianGate-Setup.exe` from the latest [Actions run](../../actions) (Artifacts) or a Release, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
+Download `GuardianGate-Setup.exe` from the [latest release](https://github.com/DGaberstein/GuardianGate/releases/latest) or from https://guardiangate.gaberstein.dev/, and run it on the child's PC while signed in as the administrator. Setup asks which accounts belong to children and what their rules are. Afterwards, **Start menu, GuardianGate** opens the settings, and **Settings, Apps** can uninstall it. Both need the administrator's password.
 
 To connect a phone: on the PC, open GuardianGate settings, Phones, Pair a phone, and scan the QR code with the phone's camera. Messages between phone and PC are end-to-end encrypted: each phone's key travels in its QR code and the relay never sees it.
 
 Everything can be done in the screens: setup, the settings window on the PC and the phone app. The `gg` command does the same from a terminal, for advanced use.
 
 Step-by-step testing, including what to try as the child: [`installer/TESTING.md`](installer/TESTING.md).
+
+## Updates
+Updates arrive by themselves, also while the child is signed in and without anyone typing a password. A few minutes after the PC starts and then every 6 hours, the GuardianGate service asks GitHub for the newest release of this project. When it is newer, the service downloads `GuardianGate-Setup.exe` and its checksum file, checks that they match, saves a copy of the settings and installs the new version. The children, rules, used time and paired phones stay as they are, and protection starts again with the same settings. To switch this off: Settings, Protection, **Install updates automatically**.
 
 ## How it fits together
 | Folder | What it is | State |

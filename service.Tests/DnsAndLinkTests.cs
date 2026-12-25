@@ -29,6 +29,14 @@ public class DnsFilterTests
         Assert.Equal(matches, DnsFilter.Matches(registryValue, DnsFilter.ServersFor(DnsFilter.Family)!.V4));
 
     [Theory]
+    [InlineData("1.1.1.3,1.0.0.3", "", true, false)]  // IPv6 adapter with only IPv4 filtered: names still resolve around it
+    [InlineData("1.1.1.3,1.0.0.3", "2606:4700:4700::1113,2606:4700:4700::1003", true, true)]
+    [InlineData("1.1.1.3,1.0.0.3", "", false, true)]  // adapter without IPv6
+    [InlineData("", "2606:4700:4700::1113,2606:4700:4700::1003", true, false)]
+    public void TheFilterCheckLooksAtIPv6Too(string v4, string v6, bool hasV6, bool inPlace) =>
+        Assert.Equal(inPlace, DnsFilter.InPlaceFor(v4, v6, hasV6, DnsFilter.ServersFor(DnsFilter.Family)!));
+
+    [Theory]
     [InlineData("192.168.1.20", true)] [InlineData("10.0.0.5", true)] [InlineData("172.16.0.1", true)] [InlineData("172.31.255.1", true)]
     [InlineData("172.32.0.1", false)] [InlineData("8.8.8.8", false)] [InlineData("100.64.0.1", false)] [InlineData("127.0.0.1", false)]
     public void PrivateAddresses(string ip, bool isPrivate) => Assert.Equal(isPrivate, DnsFilter.IsPrivateAddress(IPAddress.Parse(ip)));

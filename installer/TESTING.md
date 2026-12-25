@@ -70,9 +70,11 @@ node tools/phone-sim.mjs send type=get-state
 - **Websites.** Rules apply to Edge and Chrome while the child is signed in (restart the browser to be sure). Check at `edge://policy` or `chrome://policy`. Firefox and other browsers are not covered yet.
 
 ## 6. Updating
-Run the new `GuardianGate-Setup.exe`. It shows **Update GuardianGate** and keeps the children, rules, used time, phones and relay connection. A PC installed with the old `install.ps1` is updated the same way. Before the first save in a new format, the old settings are kept as `settings.v0.json`.
+Updates arrive by themselves: a few minutes after start and then every 6 hours the service checks GitHub for a newer release, downloads `GuardianGate-Setup.exe` with its checksum file, saves a copy of the settings in `C:\ProgramData\GuardianGate\backup` and installs it. Nobody has to sign in or type a password. Switch: Protection, **Install updates automatically**. To check: after an update, the Protection page shows the new version and the children, rules, used time and phones are unchanged.
 
-Deploy the relay (`cd relay`, `npm run deploy`, which also builds the phone app) at the same time as you update the PC: the new relay and the new PC version work only with each other.
+To update by hand, run the new `GuardianGate-Setup.exe`. It shows **Update GuardianGate** and keeps the children, rules, used time, phones and relay connection. A PC installed with the old `install.ps1` is updated the same way. Before the first save in a new format, the old settings are kept as `settings.v0.json`.
+
+The relay passes the messages between phone and PC without reading them, and it still reads families and phones stored by older relay versions, so the PC and the relay do not have to be updated at the same time. Deploy the relay (`cd relay`, `npm run deploy`, which also builds the phone app) when a release changes it.
 
 ## 7. Uninstall
 Settings, Apps, GuardianGate, Uninstall (or the button on the Protection page). The children's accounts stay. Safe Mode and time zone settings go back to the Windows defaults, and website rules are removed. Untick **Keep the rules and used time** to remove those too; this also deletes the family on the relay, so no paired phone can reach the PC again.

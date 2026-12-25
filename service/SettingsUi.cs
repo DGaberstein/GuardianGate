@@ -547,8 +547,8 @@ internal sealed class SettingsForm : ParentWindow
         // Web filter for the whole PC (DNS).
         var dns = Ui.Column(640);
         dns.Controls.Add(Ui.Heading(Txt.S("Web filter for the whole PC", "Webfilter für den ganzen PC"), 13f));
-        dns.Controls.Add(Ui.Text(Txt.S("Works in every browser and app, for every account on this PC, including yours. Uses Cloudflare's free family DNS; browsers' own secure DNS is turned off so it cannot be skipped.",
-                                       "Wirkt in jedem Browser und jeder App, für jedes Konto auf diesem PC, auch für deins. Nutzt das kostenlose Familien-DNS von Cloudflare; das eigene sichere DNS der Browser wird ausgeschaltet, damit es nicht umgangen werden kann."), 10f));
+        dns.Controls.Add(Ui.Text(Txt.S("For the whole PC, every account including yours, through Cloudflare's free family DNS. Edge, Chrome and Firefox cannot use their own secure DNS. Other browsers, VPNs and apps with their own secure DNS can go around it.",
+                                       "Für den ganzen PC, jedes Konto, auch deins, über das kostenlose Familien-DNS von Cloudflare. Edge, Chrome und Firefox können ihr eigenes sicheres DNS nicht nutzen. Andere Browser, VPNs und Apps mit eigenem sicherem DNS können ihn umgehen."), 10f));
         var current = DnsFilter.Normalize(_store.Load().DnsFilter);
         var dnsStatus = Ui.Text("", 9.5f, Ui.Accent);
         foreach (var (level, label) in new[]

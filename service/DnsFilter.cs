@@ -68,7 +68,7 @@ public static class DnsFilter
 
             if (servers != null)
             {
-                if (Matches(v4, servers.V4) && (!nic.Supports(NetworkInterfaceComponent.IPv6) || Matches(v6, servers.V6))) continue;
+                if (InPlaceFor(v4, v6, nic.Supports(NetworkInterfaceComponent.IPv6), servers)) continue;
                 if (!backup.ContainsKey(id)) { backup[id] = new Saved(v4, v6); backupChanged = true; }
                 SetServers("ipv4", index, servers.V4);
                 if (nic.Supports(NetworkInterfaceComponent.IPv6)) SetServers("ipv6", index, servers.V6);
@@ -162,8 +162,11 @@ public static class DnsFilter
     {
         var servers = ServersFor(Normalize(level));
         if (servers == null) return true;
-        return Adapters().All(n => Matches(ReadNameServer(V4Key, n.Id), servers.V4));
+        return Adapters().All(n => InPlaceFor(ReadNameServer(V4Key, n.Id), ReadNameServer(V6Key, n.Id), n.Supports(NetworkInterfaceComponent.IPv6), servers));
     }
+
+    // One adapter is filtered when its IPv4 servers are the filter's and, if it has IPv6, its IPv6 servers too.
+    internal static bool InPlaceFor(string? v4, string? v6, bool hasV6, Servers s) => Matches(v4, s.V4) && (!hasV6 || Matches(v6, s.V6));
 
     // 10.x, 172.16-31.x and 192.168.x: addresses only used inside a home or office network.
     public static bool IsPrivateAddress(System.Net.IPAddress a)
