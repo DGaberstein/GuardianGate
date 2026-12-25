@@ -77,8 +77,8 @@ public static class SetupActions
 
         step.Report(Txt.S("Setting up the GuardianGate service", "GuardianGate-Dienst wird eingerichtet"));
         Scm.CreateOrUpdate(ServiceName, "GuardianGate", $"\"{InstalledExe}\"");
-        Run("sc.exe", "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
-        Run("sc.exe", "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
+        Run(SystemTool("sc.exe"), "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
+        Run(SystemTool("sc.exe"), "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
         ProtectedFolder.Ensure();
         // The service unpacks its native files into the data folder (SYSTEM and administrators only), not into the
         // system temp folder where a normal user could put files first. The folder inherits the protected rights.
@@ -144,7 +144,7 @@ public static class SetupActions
     public static void RemoveProgramFolderLater()
     {
         if (Preview.On || !Directory.Exists(InstallDir)) return;
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 6 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
+        Process.Start(new ProcessStartInfo(SystemTool("cmd.exe"), $"/c \"\"{SystemTool("PING.EXE")}\" -n 6 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"\"")
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
     }
 
@@ -180,7 +180,7 @@ public static class SetupActions
             () => new[] { "Minimal", "Network" }.Any(m => Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\SafeBoot\{m}\{ServiceName}") is { } k && Dispose(k)),
             SystemHardening.Undo);
         Check(Txt.S("Time zone right for standard accounts", "Zeitzonen-Recht für Standard-Konten"),
-            () => !SystemHardening.Check().UsersCanChangeTimeZone,
+            SystemHardening.TimeZoneRightToGiveBack,
             SystemHardening.Undo);
         Check(Txt.S("DNS settings of the network adapters", "DNS-Einstellungen der Netzwerkadapter"),
             DnsLeft,
@@ -322,20 +322,42 @@ public static class SetupActions
 
     // ---------- pieces ----------
 
+    // Windows tools from System32 by their full path, never a program of the same name found first on the PATH.
+    internal static string SystemTool(string exe) => Path.Combine(Environment.SystemDirectory, exe);
+
     private static void WriteCommandShortcut()
     {
         File.WriteAllText(Path.Combine(InstallDir, "gg.cmd"), $"@echo off\r\n\"{InstalledExe}\" %*\r\n");
-        var path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
-        if (!path.Split(';').Any(p => p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase)))
-            Environment.SetEnvironmentVariable("Path", path.TrimEnd(';') + ";" + InstallDir, EnvironmentVariableTarget.Machine);
+        ChangeMachinePath(raw => PathWith(raw, InstallDir));
     }
 
-    private static void RemoveFromPath()
+    private static void RemoveFromPath() => ChangeMachinePath(raw => PathWithout(raw, InstallDir));
+
+    private static bool SameDir(string entry, string dir) => entry.Trim().TrimEnd('\\').Equals(dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    // The system PATH as typed (with %SystemRoot% and the like), plus our folder at the end when it is missing.
+    internal static string PathWith(string raw, string dir) =>
+        raw.Split(';').Any(p => SameDir(p, dir)) ? raw : (raw.TrimEnd(';').Length == 0 ? dir : raw.TrimEnd(';') + ";" + dir);
+
+    // The system PATH without our folder; every other entry stays exactly as it was.
+    internal static string PathWithout(string raw, string dir) => string.Join(';', raw.Split(';').Where(p => !SameDir(p, dir)));
+
+    // Reads the raw value (not expanded) and writes it back with the same kind (REG_EXPAND_SZ stays REG_EXPAND_SZ),
+    // then tells running programs that the environment changed.
+    private static void ChangeMachinePath(Func<string, string> change)
     {
-        var path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
-        var kept = path.Split(';').Where(p => p != "" && !p.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase));
-        Environment.SetEnvironmentVariable("Path", string.Join(';', kept), EnvironmentVariableTarget.Machine);
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", writable: true);
+        if (key == null) return;
+        var raw = key.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
+        var kind = key.GetValueNames().Contains("Path", StringComparer.OrdinalIgnoreCase) ? key.GetValueKind("Path") : RegistryValueKind.ExpandString;
+        var updated = change(raw);
+        if (updated == raw) return;
+        key.SetValue("Path", updated, kind == RegistryValueKind.String ? RegistryValueKind.String : RegistryValueKind.ExpandString);
+        SendMessageTimeout(new IntPtr(0xffff), 0x001A, IntPtr.Zero, "Environment", 0x0002, 5000, out _);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
 
     private static void CreateStartMenuLink()
     {
@@ -400,7 +422,7 @@ public static class SetupActions
             var file = Path.Combine(Environment.ExpandEnvironmentVariables(dir), "NTUSER.DAT");
             if (!File.Exists(file)) return;
             const string temp = "GuardianGate_Cleanup";
-            if (Run("reg.exe", "load", $@"HKU\{temp}", file) != 0) return;
+            if (Run(SystemTool("reg.exe"), "load", $@"HKU\{temp}", file) != 0) return;
             try
             {
                 using var hive = Registry.Users.OpenSubKey(temp, writable: true);
@@ -409,7 +431,7 @@ public static class SetupActions
             finally
             {
                 GC.Collect(); GC.WaitForPendingFinalizers(); // registry handles must be closed before unloading
-                Run("reg.exe", "unload", $@"HKU\{temp}");
+                Run(SystemTool("reg.exe"), "unload", $@"HKU\{temp}");
             }
         }
         catch (Exception ex) { step?.Report("  " + ex.Message); }

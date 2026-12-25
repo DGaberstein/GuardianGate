@@ -10,7 +10,9 @@ namespace GuardianGate.Service;
 //  2. Time zone: by default every standard user may change the time zone, which moves the clock the
 //     rules see (skips bedtime, starts a new day). Removing that right from the Users group stops it.
 //     The change applies from the child's next sign-in.
-// The service applies both on every start, so they are restored if someone undoes them.
+// The service applies both on start and every 10 minutes, so they are restored if someone undoes them.
+// Whether the Users group had the time-zone right before is noted once (hardening-before.json), so uninstalling
+// gives it back only if it was there.
 public static class SystemHardening
 {
     private const string ServiceName = "GuardianGate";
@@ -22,8 +24,21 @@ public static class SystemHardening
 
     public static Status Check() => new(SafeModeRegistered(), Lsa.HasRight(Users, TimeZoneRight));
 
+    public record Before(bool UsersHadTimeZoneRight);
+    private static string BeforePath => Path.Combine(ProtectedFolder.Dir, "hardening-before.json");
+    private static bool? _beforeAtUndo; // read before the data folder may be removed
+
+    // No note (an older version hardened this PC first): given back, as before.
+    public static bool ShouldGiveBack(bool? usersHadRight) => usersHadRight != false;
+
     public static void Apply()
     {
+        // The first time on this PC (nothing hardened yet): note what Users had.
+        if (!File.Exists(BeforePath) && !SafeModeRegistered())
+        {
+            ProtectedFolder.Ensure();
+            AtomicFile.Write(BeforePath, System.Text.Json.JsonSerializer.Serialize(new Before(Lsa.HasRight(Users, TimeZoneRight))));
+        }
         foreach (var mode in SafeBootModes)
         {
             using var key = Registry.LocalMachine.CreateSubKey($@"SYSTEM\CurrentControlSet\Control\SafeBoot\{mode}\{ServiceName}");
@@ -37,8 +52,18 @@ public static class SystemHardening
     {
         foreach (var mode in SafeBootModes)
             Registry.LocalMachine.DeleteSubKeyTree($@"SYSTEM\CurrentControlSet\Control\SafeBoot\{mode}\{ServiceName}", throwOnMissingSubKey: false);
-        Lsa.AddRight(Users, TimeZoneRight);
+        _beforeAtUndo ??= ReadBefore();
+        if (ShouldGiveBack(_beforeAtUndo)) Lsa.AddRight(Users, TimeZoneRight);
     }
+
+    private static bool? ReadBefore()
+    {
+        try { return AtomicFile.ReadJson<Before>(BeforePath)?.UsersHadTimeZoneRight; }
+        catch (Exception) { return null; }
+    }
+
+    // For the leftover check: the right is missing although Users had it before.
+    public static bool TimeZoneRightToGiveBack() => ShouldGiveBack(_beforeAtUndo ?? ReadBefore()) && !Lsa.HasRight(Users, TimeZoneRight);
 
     private static bool SafeModeRegistered() => SafeBootModes.All(mode =>
     {

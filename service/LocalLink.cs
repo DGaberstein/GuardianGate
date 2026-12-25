@@ -205,7 +205,7 @@ public class LocalLink : BackgroundService
 
     public static bool FirewallRuleExists()
     {
-        var psi = new ProcessStartInfo("netsh.exe") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var psi = new ProcessStartInfo(DnsFilter.NetshExe) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in new[] { "advfirewall", "firewall", "show", "rule", $"name={RuleName}" }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
@@ -215,7 +215,7 @@ public class LocalLink : BackgroundService
 
     private static void Netsh(params string[] args)
     {
-        var psi = new ProcessStartInfo("netsh.exe") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var psi = new ProcessStartInfo(DnsFilter.NetshExe) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();

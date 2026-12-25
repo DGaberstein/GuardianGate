@@ -9,6 +9,16 @@ namespace GuardianGate.Service.Tests;
 [CollectionDefinition("data-dir", DisableParallelization = true)]
 public class DataDirCollection { }
 
+public class TimeZoneRightTests
+{
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)] // the parent had taken it away before GuardianGate: it stays away
+    [InlineData(null, true)]   // no note (installed by an older version): given back, as before
+    public void TheTimeZoneRightIsOnlyGivenBackIfItWasThere(bool? usersHadIt, bool giveBack) =>
+        Assert.Equal(giveBack, SystemHardening.ShouldGiveBack(usersHadIt));
+}
+
 public class AtomicFileTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("gg-atomic-").FullName;
