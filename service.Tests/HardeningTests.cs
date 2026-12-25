@@ -90,6 +90,19 @@ public class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void AfterARestartTheLastGoodCopyIsUsedWhenMainAndBackupAreDamaged()
+    {
+        new SettingsStore().Save(One("Window"));
+        Assert.False(File.Exists(Path.Combine(_dir, "settings.good.json"))); // only the service keeps the good copy
+        var service = new SettingsStore(keepGoodCopy: true);
+        service.Save(One("Mia"));
+        Assert.Equal("Mia", service.Load().Links[0].ChildName);
+        File.WriteAllText(Settings, "garbage");
+        File.WriteAllText(Settings + ".bak", "garbage");
+        Assert.Equal("Mia", new SettingsStore().Load().Links[0].ChildName); // a fresh start still has the rules
+    }
+
+    [Fact]
     public void NoFileMeansNoChildren() => Assert.Empty(new SettingsStore().Load().Links);
 
     [Fact]

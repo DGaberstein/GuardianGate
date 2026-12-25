@@ -15,6 +15,8 @@ public interface IPcHost
     // The changes made, for the log.
     List<string> ApplyDns(string? level);
     void Harden();
+    // Writes a problem report (CrashLog) the parent finds under Protection.
+    void ProblemReport(Exception ex, string where);
 }
 
 public class WindowsPcHost : IPcHost
@@ -38,4 +40,5 @@ public class WindowsPcHost : IPcHost
     public bool ApplyWeb(string sid, WebFilterSettings? settings) => WebFilterApplier.Apply(sid, settings);
     public List<string> ApplyDns(string? level) => DnsFilter.Apply(level);
     public void Harden() => SystemHardening.Apply();
+    public void ProblemReport(Exception ex, string where) => CrashLog.Write(ex, where);
 }

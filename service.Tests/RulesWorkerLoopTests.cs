@@ -23,6 +23,8 @@ public sealed class FakePcHost : IPcHost
     public bool ApplyWeb(string sid, WebFilterSettings? settings) => true;
     public List<string> ApplyDns(string? level) => new();
     public void Harden() { }
+    public List<string> Reports { get; } = new();
+    public void ProblemReport(Exception ex, string where) => Reports.Add(where);
 }
 
 [Collection("data-dir")]
@@ -37,6 +39,7 @@ public class RulesWorkerLoopTests : IDisposable
     private readonly UsageStore _usage;
     private readonly ActivityStore _activity;
     private readonly ChildSessions _children = new();
+    private readonly Alerts _alerts = new();
     private readonly RulesWorker _worker;
 
     public RulesWorkerLoopTests()
@@ -47,7 +50,14 @@ public class RulesWorkerLoopTests : IDisposable
         _activity = new ActivityStore();
         _host.AccountList.Add(new WinAccount("Kai", Kai, false));
         _host.SessionList.Add(new UserSession(Session, "Kai", "PC", Kai, Active: true));
-        _worker = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, _store, _usage, _children, _activity, new Alerts());
+        _worker = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, _store, _usage, _children, _activity, _alerts);
+    }
+
+    private List<Alert> AlertsSent()
+    {
+        var list = new List<Alert>();
+        while (_alerts.Reader.TryRead(out var a)) list.Add(a);
+        return list;
     }
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
 
@@ -154,6 +164,21 @@ public class RulesWorkerLoopTests : IDisposable
         Assert.Empty(_host.LoggedOff);
         TickAt(TimeSpan.FromMinutes(16));
         Assert.Equal(new[] { Session }, _host.LoggedOff);
+    }
+
+    [Fact]
+    public void UnreadableSettingsAfterARestartTellTheParentOnceAnHour()
+    {
+        foreach (var f in new[] { "settings.json", "settings.json.bak" }) File.WriteAllText(Path.Combine(_dir, f), "garbage");
+        var restarted = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, new SettingsStore(), _usage, _children, _activity, _alerts);
+        for (var s = 0; s < 30 * 60; s += 5) { _host.Now = T0.AddSeconds(s); restarted.RunTick(5); } // no crash
+        var sent = AlertsSent();
+        Assert.Equal(new[] { AlertKinds.Problem }, sent.Select(a => a.Kind));
+        Assert.Single(_host.Reports);
+        _host.Now = T0.AddMinutes(61);
+        restarted.RunTick(5);
+        Assert.Single(AlertsSent());
+        Assert.DoesNotContain(AlertKinds.Problem, AlertKinds.All); // always sent, not a phone choice
     }
 
     [Theory]

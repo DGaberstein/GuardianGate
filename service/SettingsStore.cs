@@ -101,7 +101,8 @@ public static class AtomicFile
     public static T? ReadJson<T>(string path) where T : class =>
         TryRead<T>(path) ?? TryRead<T>(path + ".bak");
 
-    private static T? TryRead<T>(string path) where T : class
+    // One file only, no fallback. Null when it is missing or damaged.
+    public static T? TryRead<T>(string path) where T : class
     {
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -122,24 +123,55 @@ public static class AtomicFile
 public class SettingsStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "settings.json");
+    // A third copy that a save never touches: the service refreshes it from settings that loaded fine, so a
+    // restart with settings.json and its .bak both damaged still has the rules.
+    private static string GoodPath => Path.Combine(ProtectedFolder.Dir, "settings.good.json");
+    private static readonly TimeSpan GoodCopyEvery = TimeSpan.FromHours(1);
     private readonly object _gate = new();
+    private readonly bool _keepGoodCopy;
     private FamilySettings? _lastGood;
+    private DateTime _goodChecked = DateTime.MinValue;
 
-    // Fails closed: if the file and its backup are both unreadable, the last settings that loaded keep applying.
+    // keepGoodCopy: set only by the service (Program.cs), so one process keeps settings.good.json.
+    public SettingsStore(bool keepGoodCopy = false) { _keepGoodCopy = keepGoodCopy; }
+
+    // Fails closed: settings.json, then its .bak, then the settings that loaded last in this process, then
+    // settings.good.json. Throws only when none of them can be read.
     public FamilySettings Load()
     {
         lock (_gate)
         {
-            if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak"))
+            if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak") && !File.Exists(GoodPath))
                 return _lastGood = new FamilySettings(new List<ChildLink>());
-            var loaded = AtomicFile.ReadJson<FamilySettings>(FilePath);
-            if (loaded?.Links != null)
+            var main = Usable(AtomicFile.TryRead<FamilySettings>(FilePath));
+            if (main != null) RefreshGoodCopy(main, force: false);
+            var loaded = main ?? Usable(AtomicFile.TryRead<FamilySettings>(FilePath + ".bak"));
+            if (loaded != null)
             {
                 KeepCopyOfOlderVersion(loaded.Version);
                 return _lastGood = loaded;
             }
-            return _lastGood ?? throw new InvalidDataException("settings.json and settings.json.bak are both unreadable");
+            if (_lastGood != null) return _lastGood;
+            return _lastGood = Usable(AtomicFile.TryRead<FamilySettings>(GoodPath))
+                ?? throw new InvalidDataException("settings.json, settings.json.bak and settings.good.json are all unreadable");
         }
+    }
+
+    private static FamilySettings? Usable(FamilySettings? s) => s?.Links != null ? s : null;
+
+    // At most once an hour (and after each save by the service), and only written when the content changed.
+    private void RefreshGoodCopy(FamilySettings settings, bool force)
+    {
+        if (!_keepGoodCopy || (!force && DateTime.UtcNow - _goodChecked < GoodCopyEvery)) return;
+        _goodChecked = DateTime.UtcNow;
+        try
+        {
+            var text = JsonSerializer.Serialize(settings, Json);
+            if (File.Exists(GoodPath) && File.ReadAllText(GoodPath) == text) return;
+            AtomicFile.Write(GoodPath, text);
+        }
+        catch (IOException) { } // a missing copy must never stop the rules
+        catch (UnauthorizedAccessException) { }
     }
 
     // Settings from an older version load as they are: every new field has a default that means "behave as before".
@@ -166,6 +198,7 @@ public class SettingsStore
             };
             AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings, Json));
             _lastGood = settings;
+            RefreshGoodCopy(settings, force: true);
         }
     }
 

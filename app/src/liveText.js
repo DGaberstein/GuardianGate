@@ -149,6 +149,8 @@ export const LIVE = {
     "ntf_got-around": "{child} got around the notice and was signed out.",
     "ntf_wrong-password": "5 wrong parent passwords on {child}'s PC.",
     "ntf_parent-used": "Parent password used on {child}'s PC ({detail}).",
+    ntfk_problem: "GuardianGate has a problem on the PC",
+    ntf_problem: "GuardianGate on the PC cannot read its settings, so the rules may not apply. Check the rules on the PC.",
   },
   de: {
     pair_title: "Mit dem PC deines Kindes verbinden",
@@ -297,6 +299,8 @@ export const LIVE = {
     "ntf_got-around": "{child} hat den Hinweis umgangen und wurde abgemeldet.",
     "ntf_wrong-password": "5 falsche Eltern-Passwörter am PC von {child}.",
     "ntf_parent-used": "Eltern-Passwort am PC von {child} benutzt ({detail}).",
+    ntfk_problem: "GuardianGate hat ein Problem am PC",
+    ntf_problem: "GuardianGate am PC kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Prüfe die Regeln am PC.",
   },
 };
 

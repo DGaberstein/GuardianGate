@@ -47,7 +47,7 @@ if (!args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService()) return
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = "GuardianGate");
 builder.Services.AddSingleton<AccountService>();
-builder.Services.AddSingleton<SettingsStore>();
+builder.Services.AddSingleton(_ => new SettingsStore(keepGoodCopy: true)); // only the service keeps settings.good.json
 builder.Services.AddSingleton<UsageStore>();
 builder.Services.AddSingleton<ActivityStore>();
 builder.Services.AddSingleton<Alerts>();

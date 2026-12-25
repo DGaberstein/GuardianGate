@@ -28,6 +28,8 @@ public class RulesWorker : BackgroundService
     private string? _timeZone;
     private DateTime _dnsChecked = DateTime.MinValue;
     private DateTime _heartbeat = DateTime.MinValue;
+    private static readonly TimeSpan ProblemEvery = TimeSpan.FromHours(1);
+    private DateTime _problemTold = DateTime.MinValue;
     private readonly Stopwatch _sinceLastTick = new();
 
     public RulesWorker(ILogger<RulesWorker> log, IPcHost host, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
@@ -80,7 +82,20 @@ public class RulesWorker : BackgroundService
         _timeZone = zone;
         var now = _host.Now;
 
-        var settings = _settings.Load();
+        FamilySettings settings;
+        try { settings = _settings.Load(); }
+        catch (InvalidDataException ex)
+        {
+            // Nothing readable and nothing from before (SettingsStore.Load): tell the parent, at most once an hour.
+            if (now - _problemTold >= ProblemEvery)
+            {
+                _problemTold = now;
+                _log.LogError(ex, "The settings cannot be read, no rules apply");
+                _host.ProblemReport(ex, "rules: settings unreadable");
+                _alerts.Raise(AlertKinds.Problem, "", "settings", oncePerDay: false);
+            }
+            return;
+        }
         var day = DateOnly.FromDateTime(now);
         if (DateTime.UtcNow - _accountsLoaded > AccountRefresh || settings.Links.Any(l => _accountCache.All(a => a.Sid != l.Sid)))
         {

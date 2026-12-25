@@ -290,10 +290,13 @@ public class RelayClient : BackgroundService
                 while (_alerts.Reader.TryRead(out var alert))
                 {
                     if (DateTime.UtcNow - alert.AtUtc > Alerts.MaxAge) continue;
-                    var child = _settings.Load().Links.FirstOrDefault(l => l.Sid == alert.ChildSid)?.ChildName ?? "";
+                    string child;
+                    try { child = _settings.Load().Links.FirstOrDefault(l => l.Sid == alert.ChildSid)?.ChildName ?? ""; }
+                    catch (InvalidDataException) { child = ""; } // the "problem" alert: the settings cannot be read
                     try
                     {
-                        foreach (var phone in phones.Phones.Where(p => AlertChoices.For(p).Contains(alert.Kind)).ToList())
+                        // A problem alert goes to every phone; it is not one of the kinds a phone can turn off.
+                        foreach (var phone in phones.Phones.Where(p => alert.Kind == AlertKinds.Problem || AlertChoices.For(p).Contains(alert.Kind)).ToList())
                             await SendTo(phone, new JsonObject
                             {
                                 ["type"] = "notify", ["kind"] = alert.Kind, ["child"] = child, ["detail"] = alert.Detail,
