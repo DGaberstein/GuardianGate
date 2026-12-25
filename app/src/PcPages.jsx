@@ -263,6 +263,17 @@ export function PcProtection({ say }) {
           <Switch label="updates" on={info.autoUpdate} onChange={async (v) => { await call("set-auto-update", { on: v }); reload(); }} />
         </Row>
       </ul>
+      <h2>{L("After time is up", "Wenn die Zeit um ist")}</h2>
+      <p className="sub">{L("The PC first goes to the sign-in screen; the child's programs stay open there. Saving is not possible while the notice is up.", "Der PC wechselt zuerst zum Anmeldebildschirm; die Programme des Kindes bleiben dort offen. Speichern geht nicht, solange der Hinweis zu sehen ist.")}</p>
+      <ul className="list">
+        <Row title={L("Close the child's programs (minutes)", "Programme des Kindes schließen (Minuten)")}
+          hint={info.signOutAfterMinutes > 0
+            ? L(`${info.signOutAfterMinutes} minutes after the PC signs out, GuardianGate signs the child out for real. Unsaved work is lost.`, `${info.signOutAfterMinutes} Minuten nach dem Abmelden meldet GuardianGate das Kind wirklich ab. Nicht Gespeichertes geht verloren.`)
+            : L("Never: downloads, games and music keep running behind the sign-in screen.", "Nie: Downloads, Spiele und Musik laufen hinter dem Anmeldebildschirm weiter.")}>
+          <Choice value={info.signOutAfterMinutes} options={[[0, L("Never", "Nie")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
+            onChange={async (v) => { try { await call("phone", { type: "set-options", signOutAfterMinutes: v }); reload(); } catch (e) { say(e.message); } }} />
+        </Row>
+      </ul>
       <ParentPinSection pinSet={info.pinSet} reload={reload} say={say} />
       <h2>{L("Problem reports", "Problemberichte")}</h2>
       <p className="sub">{L("If something goes wrong, GuardianGate writes a short report (no passwords, rules or names).", "Wenn etwas schiefgeht, schreibt GuardianGate einen kurzen Bericht (ohne Passwörter, Regeln oder Namen).")}</p>

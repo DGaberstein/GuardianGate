@@ -688,6 +688,13 @@ internal sealed class ParentPanel : Section
     }
 }
 
+// Which closes the child's windows refuse: the child's own (Alt+F4, the X) and Task Manager. Windows shutting down
+// or signing out may close them, so they never hold up a shutdown.
+internal static class ChildForms
+{
+    public static bool RefuseClose(CloseReason reason) => reason is CloseReason.UserClosing or CloseReason.TaskManagerClosing;
+}
+
 // Full screen on every monitor while the PC is blocked: near black with a soft violet glow, the sign-out countdown
 // in big dots, "Ask for more time" (when the day's time ran out) and the parent sign-in on a glass card.
 internal sealed class BlockScreen
@@ -790,7 +797,10 @@ internal sealed class BlockScreen
         _clock.Tick += (_, _) => Tick();
         _keepFront.Tick += (_, _) =>
         {
-            if (!Visible || InFront()) return;
+            if (!Visible) return;
+            // A notice window closed by Windows (for example a shutdown that was then cancelled): make it again.
+            if (_forms.Any(f => f.IsDisposed) && _shown != null) { var again = _shown; TearDown(); Show(again); return; }
+            if (InFront()) return;
             // Put back what was minimised, hidden or moved to another screen, then take the front again.
             for (var i = _forms.Count - 1; i >= 0; i--)
             {
@@ -852,7 +862,7 @@ internal sealed class BlockScreen
                           s["freeAt"]?.GetValue<string>() is string f ? Txt.S($"Good night, {name}. The PC is free again at {f}.", $"Gute Nacht, {name}. Der PC ist ab {f} wieder frei.") : Txt.S($"Good night, {name}.", $"Gute Nacht, {name}.")),
             "Locked" => (Txt.S("This PC is locked", "Dieser PC ist gesperrt"), Txt.S("A parent locked it. Ask your parents.", "Ein Elternteil hat ihn gesperrt. Frag deine Eltern.")),
             _ => (Txt.S("Your time is up for today", "Deine Zeit für heute ist um"),
-                  Txt.S($"Well done, {name}. Save your things, see you tomorrow.", $"Gut gemacht, {name}. Speichere deine Sachen, bis morgen.")),
+                  Txt.S($"Well done, {name}. See you tomorrow.", $"Gut gemacht, {name}. Bis morgen.")),
         };
         _title!.Text = title;
         _info!.Text = info;
@@ -863,7 +873,8 @@ internal sealed class BlockScreen
         Tick();
         _dots!.Visible = seconds != null;
         _countdown!.Text = seconds != null
-            ? Txt.S("until this PC signs out, unless a parent unlocks it", "bis der PC sich abmeldet, wenn kein Elternteil entsperrt")
+            ? Txt.S("until this PC signs out, unless a parent unlocks it.", "bis der PC sich abmeldet, wenn kein Elternteil entsperrt.") + "\n"
+              + ProgramsText(s["signOutAfterMinutes"]?.GetValue<int>() ?? ChildSessions.DefaultSignOutAfterMinutes)
             : "";
         _verdict = verdict;
         _ask!.Update(s);
@@ -871,6 +882,12 @@ internal sealed class BlockScreen
         Relayout();
         if (fresh) Reveal();
     }
+
+    // What happens to the open programs: saving is not possible while the notice covers the screen, so it says so.
+    public static string ProgramsText(int minutes) => minutes > 0
+        ? Txt.S($"Your programs stay open for {minutes} minutes after this PC signs out, then GuardianGate closes them.",
+                $"Deine Programme bleiben nach dem Abmelden noch {minutes} Minuten offen, dann schließt GuardianGate sie.")
+        : Txt.S("Your open programs stay as they are after this PC signs out.", "Deine offenen Programme bleiben nach dem Abmelden, wie sie sind.");
 
     // More time only helps when the day's time ran out (not at bedtime or when a parent locked the PC).
     private void Relayout()
@@ -905,7 +922,8 @@ internal sealed class BlockScreen
                 TopMost = true, ShowInTaskbar = false, BackColor = Look.Deep, ForeColor = Look.OnDeep, KeyPreview = true, Text = "GuardianGate",
             };
             Anim.ScaleTree(form);
-            form.FormClosing += (_, e) => { if (!_closing && !_preview) e.Cancel = true; }; // Alt+F4 does nothing (except in the preview)
+            // Alt+F4 and Task Manager do nothing (except in the preview); Windows shutting down may close it.
+            form.FormClosing += (_, e) => { if (!_closing && !_preview && ChildForms.RefuseClose(e.CloseReason)) e.Cancel = true; };
             if (_preview) form.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
             _forms.Add(form);
         }
@@ -926,6 +944,7 @@ internal sealed class BlockScreen
         _dots = new DotText { Dot = 7f * k, Margin = new Padding(0, 6, 0, 6), Text = "00:00" };
         _dots.MinimumSize = _dots.Size; // the same width for every time, so nothing moves while it counts down
         _countdown = Look.Label("", 10f * k, Look.OnDeepSoft, width: (int)(1100 * k));
+        _countdown.TextAlign = ContentAlignment.MiddleCenter;
 
         _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
         _parentButton = Look.Button(Txt.S("A parent is here", "Ein Elternteil ist da"));

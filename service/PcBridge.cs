@@ -16,7 +16,7 @@ internal sealed class PcBridge
     public PcBridge(WebWindow window)
     {
         _window = window;
-        _handler = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get);
+        _handler = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get, pcWindow: true);
     }
 
     // Runs on the window's thread: UI work (clipboard, other windows) is allowed; slow work goes to the pool.
@@ -126,6 +126,7 @@ internal sealed class PcBridge
                 {
                     ["on"] = on, ["version"] = SetupActions.Version, ["autoUpdate"] = _store.Load().AutoUpdate != false,
                     ["pinSet"] = _store.Load().ParentPin != null,
+                    ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(_store.Load()),
                     ["checks"] = new JsonArray(checks.Select(c => (JsonNode)new JsonObject { ["ok"] = c.Ok, ["text"] = c.Text }).ToArray()),
                     ["reports"] = reports,
                 };

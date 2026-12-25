@@ -14,6 +14,7 @@ public static class ActivityEvents
     public const string ExtraMinutes = "extra-minutes";  // counts minutes, not times
     public const string BedtimeSkipped = "bedtime-skipped";
     public const string WrongPassword = "wrong-password";
+    public const string SignedOut = "signed-out";        // really signed out (programs closed) after the set minutes
 }
 
 public class ActivityStore

@@ -8,6 +8,7 @@ public interface IPcHost
     List<WinAccount> Accounts();
     List<UserSession> Sessions();
     void Disconnect(int sessionId);
+    void Logoff(int sessionId);
     void StartChildWindow(int sessionId);
     // False when the child's registry is not loaded yet, so the loop tries again on the next tick.
     bool ApplyWeb(string sid, WebFilterSettings? settings);
@@ -26,6 +27,7 @@ public class WindowsPcHost : IPcHost
     public List<WinAccount> Accounts() => _accounts.ListAccounts();
     public List<UserSession> Sessions() => SessionApi.List();
     public void Disconnect(int sessionId) => SessionApi.Disconnect(sessionId);
+    public void Logoff(int sessionId) => SessionApi.Logoff(sessionId);
 
     public void StartChildWindow(int sessionId)
     {

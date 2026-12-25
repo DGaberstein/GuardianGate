@@ -14,10 +14,13 @@ public class CommandHandler
     private readonly Func<string, DateOnly, DayActivity?> _activity;
     // Wrong parent tries on the child's screen. A parent answering from the phone clears them.
     private readonly ParentTries _tries = new();
+    // True for the settings window on the PC itself. Some options may only be changed there, not from a phone.
+    private readonly bool _pcWindow;
 
     public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null,
-        Func<string, DateOnly, DayActivity?>? activity = null)
+        Func<string, DateOnly, DayActivity?>? activity = null, bool pcWindow = false)
     {
+        _pcWindow = pcWindow;
         _store = store; _accounts = accounts; _usedSeconds = usedSeconds; _now = now ?? (() => DateTime.Now); _activity = activity ?? ((_, _) => null);
     }
 
@@ -78,6 +81,7 @@ public class CommandHandler
         {
             ["type"] = "state", ["machine"] = Environment.MachineName, ["children"] = children,
             ["dnsFilter"] = DnsFilter.Normalize(settings.DnsFilter), ["localLink"] = settings.LocalLink,
+            ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(settings),
             // Where the installed phone app can reach this PC directly at home (empty when the link is off).
             ["lan"] = new JsonArray(LocalLink.CurrentUrls.Select(x => (JsonNode)x).ToArray()),
         };
@@ -166,6 +170,20 @@ public class CommandHandler
                     var level = msg["level"]?.GetValue<string>();
                     if (!DnsFilter.Levels.Contains(level)) return Error("unknown level");
                     _store.Update(s => s with { DnsFilter = level });
+                    return Reply(State());
+                }
+
+                // How long a child stays signed in behind the sign-in screen before GuardianGate really signs them out.
+                // Only from the settings window on the PC for now: a phone is refused.
+                case "set-options":
+                {
+                    if (!_pcWindow) return Error("pc-only");
+                    if (msg["signOutAfterMinutes"] is { } node)
+                    {
+                        var minutes = node.GetValue<int>();
+                        if (minutes is < 0 or > 240) return Error("invalid value");
+                        _store.Update(s => s with { SignOutAfterMinutes = minutes });
+                    }
                     return Reply(State());
                 }
 

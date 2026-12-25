@@ -27,6 +27,14 @@ public class ChildSessions
     public ConcurrentDictionary<int, Helper> Helpers { get; } = new();
     public ConcurrentDictionary<int, DateTime> BlockedSince { get; } = new();
     public ConcurrentDictionary<int, DateTime> LastLaunch { get; } = new();
+    // When a child session behind the sign-in screen (disconnected) was first seen still blocked.
+    public ConcurrentDictionary<int, DateTime> WaitingSince { get; } = new();
+
+    public const int DefaultSignOutAfterMinutes = 10;
+    public static int SignOutAfterMinutes(FamilySettings s) => Math.Clamp(s.SignOutAfterMinutes ?? DefaultSignOutAfterMinutes, 0, 24 * 60);
+
+    // A child sent to the sign-in screen is really signed out once the set minutes have passed. 0 means never.
+    public static bool ShouldLogOff(DateTime since, DateTime now, int minutes) => minutes > 0 && now - since >= TimeSpan.FromMinutes(minutes);
     // The parent wait of the current round per session (ParentWaitFor).
     public ConcurrentDictionary<int, TimeSpan> Wait { get; } = new();
 
@@ -185,6 +193,8 @@ public class ChildRequests
             ["asksLeft"] = AskBox.Left(sid, day),
             ["web"] = link.Web is { On: true },
             ["dailyMinutes"] = rule.LimitMinutes,
+            // What the notice tells the child about their open programs.
+            ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(settings),
         };
     }
 

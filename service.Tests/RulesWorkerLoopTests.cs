@@ -12,11 +12,13 @@ public sealed class FakePcHost : IPcHost
     public List<WinAccount> AccountList { get; } = new();
     public List<UserSession> SessionList { get; } = new();
     public List<int> Disconnected { get; } = new();
+    public List<int> LoggedOff { get; } = new();
     public List<int> Started { get; } = new();
 
     public List<WinAccount> Accounts() => AccountList;
     public List<UserSession> Sessions() => SessionList;
     public void Disconnect(int sessionId) => Disconnected.Add(sessionId);
+    public void Logoff(int sessionId) => LoggedOff.Add(sessionId);
     public void StartChildWindow(int sessionId) => Started.Add(sessionId);
     public bool ApplyWeb(string sid, WebFilterSettings? settings) => true;
     public List<string> ApplyDns(string? level) => new();
@@ -108,6 +110,79 @@ public class RulesWorkerLoopTests : IDisposable
         Assert.Empty(_host.Disconnected);
         RunUntil(35, windowInFront: true);
         Assert.Equal(new[] { Session }, _host.Disconnected);
+    }
+
+    // The child is behind the sign-in screen (disconnected) and still out of time.
+    private void SentAway() => _host.SessionList[0] = _host.SessionList[0] with { Active = false };
+    private void TickAt(TimeSpan at) { _host.Now = T0 + at; _worker.RunTick(5); }
+
+    [Fact]
+    public void BehindTheSignInScreenTheChildIsSignedOutAfterTenMinutes()
+    {
+        OutOfTime();
+        SentAway();
+        TickAt(TimeSpan.Zero);
+        TickAt(TimeSpan.FromMinutes(9.9));
+        Assert.Empty(_host.LoggedOff);
+        TickAt(TimeSpan.FromMinutes(10));
+        Assert.Equal(new[] { Session }, _host.LoggedOff);
+        Assert.Equal(1, Event(ActivityEvents.SignedOut));
+    }
+
+    [Fact]
+    public void ZeroMinutesNeverSignsOut()
+    {
+        _store.Update(s => s with { SignOutAfterMinutes = 0 });
+        OutOfTime();
+        SentAway();
+        TickAt(TimeSpan.Zero);
+        TickAt(TimeSpan.FromHours(3));
+        Assert.Empty(_host.LoggedOff);
+    }
+
+    [Fact]
+    public void TimeGivenAgainStartsTheMinutesAfresh()
+    {
+        OutOfTime();
+        SentAway();
+        TickAt(TimeSpan.Zero);
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { ExtraMinutes = 30, ExtraDate = Day }).ToList() });
+        TickAt(TimeSpan.FromMinutes(5)); // allowed again: the wait is forgotten
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { ExtraMinutes = 0 }).ToList() });
+        TickAt(TimeSpan.FromMinutes(6));
+        TickAt(TimeSpan.FromMinutes(12));
+        Assert.Empty(_host.LoggedOff);
+        TickAt(TimeSpan.FromMinutes(16));
+        Assert.Equal(new[] { Session }, _host.LoggedOff);
+    }
+
+    [Theory]
+    [InlineData(10, 9, false)]
+    [InlineData(10, 10, true)]
+    [InlineData(5, 30, true)]
+    [InlineData(0, 600, false)]
+    public void ShouldLogOffAfterTheSetMinutes(int minutes, int waited, bool expected) =>
+        Assert.Equal(expected, ChildSessions.ShouldLogOff(T0, T0.AddMinutes(waited), minutes));
+
+    [Fact]
+    public void OnlyTheChildAndTaskManagerAreRefusedAClose()
+    {
+        Assert.True(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.UserClosing));
+        Assert.True(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.TaskManagerClosing));
+        Assert.False(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.WindowsShutDown));
+    }
+
+    [Fact]
+    public void ThePhoneCannotChangeTheSignOutMinutesButThePcWindowCan()
+    {
+        var phone = new CommandHandler(_store, () => _host.AccountList, _usage.Get, () => T0);
+        Assert.Equal("pc-only", phone.Handle("""{"type":"set-options","signOutAfterMinutes":0}""")["error"]!.GetValue<string>());
+        Assert.Null(_store.Load().SignOutAfterMinutes);
+        Assert.Equal(10, phone.Handle("""{"type":"get-state"}""")["signOutAfterMinutes"]!.GetValue<int>());
+
+        var pc = new CommandHandler(_store, () => _host.AccountList, _usage.Get, () => T0, pcWindow: true);
+        Assert.Equal(30, pc.Handle("""{"type":"set-options","signOutAfterMinutes":30}""")["signOutAfterMinutes"]!.GetValue<int>());
+        Assert.Equal("error", pc.Handle("""{"type":"set-options","signOutAfterMinutes":-1}""")["type"]!.GetValue<string>());
     }
 
     [Theory]

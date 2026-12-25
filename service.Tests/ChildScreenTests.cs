@@ -115,6 +115,17 @@ public class ChildRequestTests : IDisposable
     private static JsonObject Msg(string json) => JsonNode.Parse(json)!.AsObject();
 
     [Fact]
+    public void StatusSaysHowLongTheProgramsStayOpen()
+    {
+        var r = Make(70);
+        Assert.Equal(10, r.Handle(KaiSid, 2, Msg("""{"type":"status"}"""))["signOutAfterMinutes"]!.GetValue<int>());
+        _store.Update(s => s with { SignOutAfterMinutes = 0 });
+        Assert.Equal(0, r.Handle(KaiSid, 2, Msg("""{"type":"status"}"""))["signOutAfterMinutes"]!.GetValue<int>());
+        Assert.DoesNotContain("Save", BlockScreen.ProgramsText(0));
+        Assert.Contains("30", BlockScreen.ProgramsText(30));
+    }
+
+    [Fact]
     public void StatusIsForTheCallerOnly()
     {
         var r = Make(70);

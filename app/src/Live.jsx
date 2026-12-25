@@ -512,6 +512,7 @@ function Report({ t, lang, kid, send }) {
             e["time-up"] && t("ev_timeup"),
             e["screen-closed"] && t("ev_closed", { n: e["screen-closed"] }),
             e["wrong-password"] && t("ev_wrong", { n: e["wrong-password"] }),
+            e["signed-out"] && t("ev_signedout"),
           ].filter(Boolean);
           const unlimited = d.limitMinutes >= 1440;
           const pct = unlimited ? (d.usedMinutes ? 20 : 0) : Math.min(100, (d.usedMinutes / Math.max(1, d.limitMinutes)) * 100);
@@ -596,6 +597,9 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
       <h2 style={{ marginTop: 18 }}>{t("fam_kids")}</h2>
       <ul className="list">
         {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
+        {state?.signOutAfterMinutes != null && (
+          <Row title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")} />
+        )}
       </ul>
       <p className="sub" style={{ marginTop: 10 }}>{t("fam_add")}</p>
       {state && (

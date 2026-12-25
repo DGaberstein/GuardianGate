@@ -98,6 +98,7 @@ public class RulesWorker : BackgroundService
 
         // Forget sessions that no longer exist.
         foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);
+        foreach (var gone in _children.WaitingSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.WaitingSince.TryRemove(gone, out _);
 
         // An unlinked child gets their browser rules removed.
         foreach (var sid in _appliedWeb.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
@@ -122,11 +123,11 @@ public class RulesWorker : BackgroundService
             }
 
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
-                Enforce(link, session, day, now, elapsed);
+                Enforce(link, session, day, now, elapsed, ChildSessions.SignOutAfterMinutes(settings));
         }
     }
 
-    private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed)
+    private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed, int signOutAfter)
     {
         var used = _usage.Get(link.Sid, day);
         // Time only counts while the PC is allowed: the minutes on the "time is up" screen are not use.
@@ -139,8 +140,17 @@ public class RulesWorker : BackgroundService
         if (!session.Active)
         {
             _children.Unblocked(session.Id); // signed out to the sign-in screen: a fresh wait when they come back
+            // Still blocked behind the sign-in screen: after the set minutes the session is really signed out.
+            if (RuleEngine.Evaluate(link, used, now) == Verdict.Allowed) { _children.WaitingSince.TryRemove(session.Id, out _); return; }
+            var since = _children.WaitingSince.GetOrAdd(session.Id, now);
+            if (!ChildSessions.ShouldLogOff(since, now, signOutAfter)) return;
+            _log.LogInformation("Signing out session {Id} for {Child} after {Minutes} minutes", session.Id, link.ChildName, signOutAfter);
+            _host.Logoff(session.Id);
+            _activity.AddEvent(link.Sid, day, ActivityEvents.SignedOut);
+            _children.WaitingSince.TryRemove(session.Id, out _);
             return;
         }
+        _children.WaitingSince.TryRemove(session.Id, out _);
         if (!session.Locked) EnsureChildWindow(session, link);
 
         var verdict = RuleEngine.Evaluate(link, used, now);

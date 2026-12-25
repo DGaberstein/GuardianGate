@@ -58,6 +58,12 @@ public static class SessionApi
 
     public static bool Disconnect(int sessionId) => WTSDisconnectSession(IntPtr.Zero, sessionId, false);
 
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    private static extern bool WTSLogoffSession(IntPtr server, int sessionId, bool wait);
+
+    // Really signs the session out: its programs are closed (unsaved work in them is lost).
+    public static bool Logoff(int sessionId) => WTSLogoffSession(IntPtr.Zero, sessionId, false);
+
     private const int WTSSessionInfoEx = 25;
     private const int WTS_SESSIONSTATE_LOCK = 0; // Windows 8 and later (Windows 7 had these two swapped)
 

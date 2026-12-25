@@ -40,6 +40,9 @@ public record FamilySettings(List<ChildLink> Links, int Version = 0)
     public bool? AutoUpdate { get; init; }
     // Parent PIN for the child's screen (ParentPin.cs). Missing (older files) means no PIN: the Windows password works there.
     public PinHash? ParentPin { get; init; }
+    // Minutes a child stays signed in (programs open, behind the sign-in screen) after time ran out, before
+    // GuardianGate really signs them out. Missing (older files) means 10; 0 means only the sign-in screen.
+    public int? SignOutAfterMinutes { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 
