@@ -22,6 +22,17 @@ public class UpdaterTests
     }
 
     [Fact]
+    public void ThisBuildIsAboveTheOlderReleases()
+    {
+        // PCs still on the 0.4.0 or 0.5.0 builds must see this version as an update.
+        Assert.Equal("0.6.0", SetupActions.Version);
+        var current = Version.Parse(SetupActions.Version);
+        Assert.True(Updater.IsNewer(current, "0.5.0"));
+        Assert.True(Updater.IsNewer(current, "0.4.0"));
+        Assert.False(Updater.IsNewer(current, "0.6.0"));
+    }
+
+    [Fact]
     public void IgnoresPrereleasesAndOtherPlaces()
     {
         Assert.Null(Updater.ParseRelease(Json("v0.6.0", pre: true)));

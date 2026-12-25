@@ -1,7 +1,7 @@
 {
   "name": "guardiangate-relay",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.6.0",
   "scripts": {
     "build:app": "npm --prefix ../app install && npm --prefix ../app run build",
     "dev": "wrangler dev",
