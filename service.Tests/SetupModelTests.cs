@@ -74,4 +74,12 @@ public class SetupModelTests
         Assert.Equal("No limit", WeekModel.Format(1440, german: false));
         Assert.Equal("Unbegrenzt", WeekModel.Format(1440, german: true));
     }
+
+    [Theory]
+    [InlineData(true, System.Windows.Forms.CloseReason.UserClosing, false)]
+    [InlineData(false, System.Windows.Forms.CloseReason.UserClosing, true)]
+    [InlineData(true, System.Windows.Forms.CloseReason.WindowsShutDown, true)]
+    [InlineData(true, System.Windows.Forms.CloseReason.TaskManagerClosing, true)]
+    public void SetupCannotBeClosedByTheUserWhileItWorks(bool busy, System.Windows.Forms.CloseReason reason, bool allowed) =>
+        Assert.Equal(allowed, ParentWindow.CloseAllowed(busy, reason));
 }

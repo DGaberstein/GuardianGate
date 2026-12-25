@@ -48,6 +48,12 @@ internal abstract class ParentWindow : Form
     // The short message after an action, like in the phone app.
     protected void Say(string text, bool error = false) => _toast.Say(this, text, error);
 
+    // True while an install or uninstall runs: the window then refuses to be closed by the person, so the work is
+    // never left half done. Windows shutting down still closes it.
+    protected bool Busy;
+
+    internal static bool CloseAllowed(bool busy, CloseReason reason) => !(busy && reason == CloseReason.UserClosing);
+
     protected ParentWindow(string title)
     {
         // Our own black title bar (like the child's window) instead of Windows' one: the dotted shield, the name,
@@ -68,6 +74,12 @@ internal abstract class ParentWindow : Form
         Activated += (_, _) => _pointer.Start();
         Deactivate += (_, _) => { _pointer.Stop(); MoveSpot(null); };
         FormClosed += (_, _) => { _pointer.Dispose(); _scrollEnd.Dispose(); };
+        FormClosing += (_, e) =>
+        {
+            if (CloseAllowed(Busy, e.CloseReason)) return;
+            e.Cancel = true;
+            Say(Txt.S("Please wait until GuardianGate has finished.", "Bitte warte, bis GuardianGate fertig ist."));
+        };
         ClientSize = new Size(Anim.S(920), Anim.S(720)); MinimumSize = new Size(Anim.S(800), Anim.S(560));
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
@@ -528,6 +540,7 @@ internal sealed class SetupWizard : ParentWindow
         Buttons();
         var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Fg)));
         var picked = _choices.Where(c => c.Selected).ToList();
+        Busy = true;
         try
         {
             if (Preview.On)
@@ -575,6 +588,7 @@ internal sealed class SetupWizard : ParentWindow
             close.Click += (_, _) => Close();
             Buttons(retry, close);
         }
+        finally { Busy = false; }
     }
 
     // ---------- 5. done ----------
@@ -717,7 +731,9 @@ internal sealed class UninstallForm : ParentWindow
         {
             go.Enabled = false;
             log.Controls.Clear();
-            ShowLeftovers(log, await Task.Run(SetupActions.CleanupLeftovers));
+            Busy = true;
+            try { ShowLeftovers(log, await Task.Run(SetupActions.CleanupLeftovers)); }
+            finally { Busy = false; }
             go.Enabled = true;
         };
         Buttons(go, close);
@@ -746,12 +762,14 @@ internal sealed class UninstallForm : ParentWindow
         {
             go.Enabled = cancel.Enabled = keep.Enabled = false;
             var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Fg)));
+            Busy = true;
             try
             {
                 var leftovers = await Task.Run(() => SetupActions.Uninstall(!keep.Checked, progress));
                 ShowLeftovers(log, leftovers);
             }
             catch (Exception ex) { log.Controls.Add(Ui.Notice(Err(ex), warning: true)); }
+            finally { Busy = false; }
             var close = Ui.Button(Txt.S("Close", "Schließen"), primary: true);
             close.Click += (_, _) => Close();
             Buttons(close);
