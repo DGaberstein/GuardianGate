@@ -252,7 +252,7 @@ export class Connection {
     this.pending.delete(msg.reqId);
     clearTimeout(waiting.timer);
     this.ids.answered(waiting.cmdId);
-    if (msg.type === "error") waiting.reject(new Error(msg.error || "error"));
+    if (msg.type === "error") waiting.reject(Object.assign(new Error(msg.error || "error"), { reply: msg }));
     else waiting.resolve(msg);
   }
 

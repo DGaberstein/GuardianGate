@@ -52,7 +52,7 @@ public static class PhoneCommands
         else if (cmdId != null && !ReadOnly.Contains(type))
         {
             var text = command.ToJsonString();
-            reply = (done ?? CommandLog.Shared).Once(from!, cmdId, DateTime.UtcNow, () => WithoutReqId(handler.Handle(text)), out var repeated);
+            reply = (done ?? CommandLog.Shared).Once(from!, cmdId, DateTime.UtcNow, () => WithoutReqId(handler.Handle(text, fromPhone: true, phoneId: from)), out var repeated);
             if (repeated)
             {
                 log.LogInformation("Phone {Phone} sent {Type} again ({Via}); answered with the first result", from, type, via);
@@ -60,7 +60,7 @@ public static class PhoneCommands
             }
             if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
         }
-        else reply = handler.Handle(command.ToJsonString());
+        else reply = handler.Handle(command.ToJsonString(), fromPhone: true, phoneId: from);
         var failed = reply["type"]?.GetValue<string>() == "error";
         if (type != "get-state") PhoneLastSeen.Note(from!, type, !failed, failed ? reply["error"]?.GetValue<string>() : null);
         return phones.Seal(from!, reply);

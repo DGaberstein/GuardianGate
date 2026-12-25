@@ -11,6 +11,7 @@ import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 import { ParentRequest } from "./MoreTime.jsx";
+import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -68,14 +69,18 @@ export default function Live() {
   }, []);
 
   const [pairing, setPairing] = useState(loadPairing);
-  const unpair = async () => { await disableNotifications(pairing); forgetPairing(); setPairing(null); };
+  const unpair = async () => { await disableNotifications(pairing); forgetPairing(); clearLock(); setPairing(null); };
+  // The app lock (Family page): nothing is shown until the code is typed.
+  const [locked, setLocked] = useState(() => lockIsSet());
 
   return (
     <section className="livewrap">
       <div className="phone">
-        {pairing
+        {pairing && locked
+          ? <LockScreen t={t} onOpen={() => setLocked(false)} />
+          : pairing
           ? <Home key={pairing.phoneToken} t={t} lang={lang} pairing={pairing} onUnpair={unpair}
-              appearance={{ themePref, setThemePref, langPref, setLangPref }} />
+              appearance={{ themePref, setThemePref, langPref, setLangPref }} onLock={() => setLocked(true)} />
           : <Pair t={t} onPaired={setPairing} />}
       </div>
     </section>
@@ -136,7 +141,66 @@ function Pair({ t, onPaired }) {
     </div>
   );
 }
-export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
+function LockScreen({ t, onOpen }) {
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const open = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await tryUnlock(code);
+      if (r.ok) { onOpen(); return; }
+      setCode("");
+      setNote(r.waitMs > 0 ? t("lock_wait", { n: Math.ceil(r.waitMs / 1000) }) : t("lock_wrong"));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="screen">
+      <div className="view on pair lockscreen">
+        <div className="mark" aria-hidden="true"><img src="icon.svg" width="56" height="56" alt="" /></div>
+        <h1>{t("lock_open_title")}</h1>
+        <p className="sub">{t("lock_open_sub")}</p>
+        <form onSubmit={open}>
+          <label className="field">
+            <span>{t("lock_code")}</span>
+            <input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={12} aria-describedby="lock-note" />
+          </label>
+          {note && <p className="err" id="lock-note" role="alert">{note}</p>}
+          <button className="btn" type="submit" disabled={busy || !code} style={{ width: "100%" }}>{busy ? "…" : t("lock_open")}</button>
+        </form>
+        <p className="sub">{t("lock_forgot")}</p>
+      </div>
+    </div>
+  );
+}
+
+// Asks for the parent PIN of the PC before a change that takes protection away (appLock.js needsParentPin).
+function PinPrompt({ t, onDone }) {
+  const [pin, setPin] = useState("");
+  return (
+    <div className="pinsheet" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+      <form onSubmit={(e) => { e.preventDefault(); if (pin.length >= 6) onDone(pin); }}>
+        <h2 id="pin-title">{t("pin_title")}</h2>
+        <p className="sub">{t("pin_sub")}</p>
+        <label className="field">
+          <input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={12}
+            aria-label={t("pin_title")} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <div className="actions">
+          <button type="button" className="btn alt" onClick={() => onDone(null)}>{t("cancel")}</button>
+          <button type="submit" className="btn" disabled={pin.length < 6}>{t("pin_ok")}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
+  // Set while the PIN prompt is open: the function that gets the typed PIN (or null for Cancel).
+  const [pinAsk, setPinAsk] = useState(null);
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
   const [state, setState] = useState(null);
   const [tab, setTab] = useState("today");
@@ -163,8 +227,16 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
     toastTimer.current = setTimeout(() => setToast(""), 3200);
   };
 
+  const askPin = () => new Promise((resolve) => setPinAsk(() => (pin) => { setPinAsk(null); resolve(pin); }));
+
   // Sends a command; the PC answers with the new state, which replaces ours.
+  // From a phone, changes that take protection away go with the parent PIN (the PC window needs none).
   const send = async (msg, okText) => {
+    if (!pc && needsParentPin(msg)) {
+      const pin = await askPin();
+      if (pin == null) return null;
+      msg = { ...msg, pin };
+    }
     try {
       const reply = await conn.current.request(msg);
       if (reply.type === "state") setState(reply);
@@ -172,7 +244,11 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
       return reply;
     } catch (e) {
       say(e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off")
-        : e.message === "extra-cap" ? t("err_extra_cap") : e.message === "clock" ? t("err_clock") : t("err_other", { e: e.message }));
+        : e.message === "extra-cap" ? t("err_extra_cap") : e.message === "clock" ? t("err_clock")
+        : e.message === "needs-pin" ? t("err_needs_pin")
+        : e.message === "wrong-pin" || e.message === "pin-required"
+          ? (e.reply?.waitSeconds > 0 ? t("err_pin_wait", { n: e.reply.waitSeconds }) : t("err_wrong_pin"))
+        : e.message === "pc-only" ? t("err_pc_only") : t("err_other", { e: e.message }));
       return null;
     }
   };
@@ -208,7 +284,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {tab === "family" && (pc
           ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
-          : <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} />)}
+          : <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} say={say} onLock={onLock} />)}
         {pc && tab === "phones" && <PcPhones t={t} say={say} />}
         {pc && tab === "protection" && <PcProtection t={t} say={say} />}
       </div>
@@ -218,6 +294,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
         ))}
       </nav>
       {toast && <div className="toast" role="status">{toast}</div>}
+      {pinAsk && <PinPrompt t={t} onDone={pinAsk} />}
     </>
   );
 }
@@ -585,7 +662,50 @@ function Notifications({ t, lang, pairing, send }) {
   );
 }
 
-function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
+// "Lock this app": a code asked for each time the app opens (appLock.js).
+function AppLock({ t, say, onLock }) {
+  const [isSet, setIsSet] = useState(() => lockIsSet());
+  const [editing, setEditing] = useState(false);
+  const [code, setCode] = useState("");
+  const [again, setAgain] = useState("");
+  const [note, setNote] = useState("");
+  const digits = (v) => v.replace(/\D/g, "");
+  const save = async (e) => {
+    e.preventDefault();
+    if (code !== again) { setNote(t("lock_mismatch")); return; }
+    await setLock(code);
+    setIsSet(true); setEditing(false); setCode(""); setAgain(""); setNote("");
+    say(t("lock_saved"));
+  };
+  return (
+    <>
+      <h2 style={{ marginTop: 18 }}>{t("lock_title")}</h2>
+      <p className="sub">{t("lock_sub")}</p>
+      {editing ? (
+        <form className="lockform" onSubmit={save}>
+          <label className="field"><span>{t("lock_code")}</span>
+            <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={code} onChange={(e) => setCode(digits(e.target.value))} /></label>
+          <label className="field"><span>{t("lock_again")}</span>
+            <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={again} onChange={(e) => setAgain(digits(e.target.value))} /></label>
+          {note && <p className="err" role="alert">{note}</p>}
+          <div className="actions">
+            <button type="submit" className="btn" disabled={!validCode(code)}>{t("save")}</button>
+            <button type="button" className="btn alt" onClick={() => { setEditing(false); setNote(""); }}>{t("cancel")}</button>
+          </div>
+        </form>
+      ) : isSet ? (
+        <div className="actions">
+          <button className="btn" onClick={onLock}>{t("lock_now")}</button>
+          <button className="btn alt" onClick={() => { clearLock(); setIsSet(false); say(t("lock_removed")); }}>{t("lock_off")}</button>
+        </div>
+      ) : (
+        <button className="btn alt" style={{ width: "100%" }} onClick={() => setEditing(true)}>{t("lock_set")}</button>
+      )}
+    </>
+  );
+}
+
+function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLock }) {
   const { themePref, setThemePref, langPref, setLangPref } = appearance;
   return (
     <div className="view on">
@@ -598,7 +718,10 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
       <ul className="list">
         {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
         {state?.signOutAfterMinutes != null && (
-          <Row title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")} />
+          <Row title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")}>
+            <Choice value={state.signOutAfterMinutes} options={[[0, t("fam_never")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
+              onChange={(v) => send({ type: "set-options", signOutAfterMinutes: v }, t("t_saved"))} />
+          </Row>
         )}
       </ul>
       <p className="sub" style={{ marginTop: 10 }}>{t("fam_add")}</p>
@@ -613,6 +736,7 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
         </>
       )}
       <Notifications t={t} lang={lang} pairing={pairing} send={send} />
+      <AppLock t={t} say={say} onLock={onLock} />
       <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
       <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />

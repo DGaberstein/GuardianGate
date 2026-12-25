@@ -128,7 +128,34 @@ public class CommandHandler
             j["bedtimeEnd"] != null ? TimeOnly.Parse(j["bedtimeEnd"]!.GetValue<string>()) : b.BedtimeEnd);
     }
 
-    public JsonObject Handle(string message)
+    // Commands that take protection away. From a phone they need the parent PIN (ParentPin), with the same wait
+    // after wrong tries as on the child's screen, counted per phone. The settings window on the PC needs none.
+    internal static bool NeedsPin(string? type, JsonObject msg) =>
+        type is "unlink" or "link" or "set-options" || (type == "set-dns" && msg["level"]?.GetValue<string>() == DnsFilter.Off);
+
+    // Null when the PIN is right; otherwise the error reply (needs-pin, pin-required, wrong-pin with waitSeconds).
+    private JsonObject? PinRefused(JsonObject msg, string? phoneId)
+    {
+        var stored = _store.Load().ParentPin;
+        if (stored == null) return new JsonObject { ["type"] = "error", ["error"] = "needs-pin" };
+        if (msg["pin"] is not JsonValue v || !v.TryGetValue<string>(out var pin) || pin.Length == 0)
+            return new JsonObject { ["type"] = "error", ["error"] = "pin-required" };
+        var key = "phone:" + (phoneId ?? "?");
+        var now = _now();
+        JsonObject Wrong(DateTime until)
+        {
+            var r = new JsonObject { ["type"] = "error", ["error"] = "wrong-pin" };
+            if (until > now) r["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds);
+            return r;
+        }
+        if (_tries.Get(key, now) is { } e && e.BlockedUntil > now) return Wrong(e.BlockedUntil);
+        if (!ParentPin.IsValid(pin) || !ParentPin.Verify(stored, pin)) return Wrong(_tries.Fail(key, now).BlockedUntil);
+        _tries.Clear(key);
+        return null;
+    }
+
+    // fromPhone: the message came from a paired phone (relay or home link), phoneId says which one.
+    public JsonObject Handle(string message, bool fromPhone = false, string? phoneId = null)
     {
         JsonObject? msg;
         try { msg = JsonNode.Parse(message) as JsonObject; } catch { msg = null; }
@@ -142,6 +169,8 @@ public class CommandHandler
         if (msg == null || type == null) return Error("bad message");
         try
         {
+            if (fromPhone && NeedsPin(type, msg) && PinRefused(msg, phoneId) is { } refused) return Reply(refused);
+            msg.Remove("pin");
             switch (type)
             {
                 case "get-state": return Reply(State());
@@ -174,10 +203,10 @@ public class CommandHandler
                 }
 
                 // How long a child stays signed in behind the sign-in screen before GuardianGate really signs them out.
-                // Only from the settings window on the PC for now: a phone is refused.
+                // From the settings window on the PC, or from a phone with the parent PIN (checked above).
                 case "set-options":
                 {
-                    if (!_pcWindow) return Error("pc-only");
+                    if (!_pcWindow && !fromPhone) return Error("pc-only");
                     if (msg["signOutAfterMinutes"] is { } node)
                     {
                         var minutes = node.GetValue<int>();
