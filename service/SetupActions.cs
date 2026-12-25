@@ -116,6 +116,7 @@ public static class SetupActions
         try { SystemHardening.Undo(); } catch (Exception ex) { step.Report("  " + ex.Message); }
         try { DnsFilter.Apply(DnsFilter.Off); } catch (Exception ex) { step.Report("  " + ex.Message); }
         try { LocalLink.RemoveFirewallRule(); } catch (Exception ex) { step.Report("  " + ex.Message); }
+        try { DnsFilter.RemoveResolverBlock(); } catch (Exception ex) { step.Report("  " + ex.Message); }
         foreach (var l in links) RemoveBrowserRules(l.Sid, step);
 
         step.Report(Txt.S("Removing the program", "Programm wird entfernt"));
@@ -190,6 +191,9 @@ public static class SetupActions
         Check(Txt.S("Firewall rule for the home Wi-Fi link", "Firewall-Regel für die WLAN-Verbindung"),
             LocalLink.FirewallRuleExists,
             LocalLink.RemoveFirewallRule);
+        Check(Txt.S("Firewall rule that blocks public secure-DNS servers", "Firewall-Regel, die öffentliche sichere DNS-Server sperrt"),
+            DnsFilter.ResolverBlockExists,
+            DnsFilter.RemoveResolverBlock);
         Check(Txt.S("Start menu entry", "Eintrag im Startmenü"),
             () => File.Exists(StartMenuLink),
             () => TryDelete(StartMenuLink));

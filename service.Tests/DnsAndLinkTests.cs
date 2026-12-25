@@ -36,6 +36,63 @@ public class DnsFilterTests
     public void TheFilterCheckLooksAtIPv6Too(string v4, string v6, bool hasV6, bool inPlace) =>
         Assert.Equal(inPlace, DnsFilter.InPlaceFor(v4, v6, hasV6, DnsFilter.ServersFor(DnsFilter.Family)!));
 
+    [Fact]
+    public void TurningTheFilterOffPutsBackTheEarlierBrowserPolicies()
+    {
+        var saved = new DnsFilter.PolicyBackup(new()
+        {
+            new(DnsFilter.EdgePolicy, "DnsOverHttpsMode", "secure", null),   // the parent had set this
+            new(DnsFilter.ChromePolicy, "DnsOverHttpsMode", null, null),     // nothing there before
+            new(DnsFilter.FirefoxPolicy, "Enabled", null, null),
+            new(DnsFilter.FirefoxPolicy, "Locked", null, null),
+        }, FirefoxKeyExisted: false);
+        var actions = DnsFilter.RestoreActions(saved);
+        Assert.Equal(new DnsFilter.PolicyAction[]
+        {
+            new(DnsFilter.EdgePolicy, "DnsOverHttpsMode", "secure", null),
+            new(DnsFilter.ChromePolicy, "DnsOverHttpsMode", null, null),
+            new(DnsFilter.FirefoxPolicy, "Enabled", null, null),
+            new(DnsFilter.FirefoxPolicy, "Locked", null, null),
+            new(DnsFilter.FirefoxPolicy, null, null, null), // the Firefox key was ours: removed when empty
+        }, actions);
+    }
+
+    [Fact]
+    public void AFirefoxKeyThatWasThereStaysWithItsValues()
+    {
+        var saved = new DnsFilter.PolicyBackup(new()
+        {
+            new(DnsFilter.FirefoxPolicy, "Enabled", null, 1),
+            new(DnsFilter.FirefoxPolicy, "Locked", null, null),
+        }, FirefoxKeyExisted: true);
+        Assert.Equal(new DnsFilter.PolicyAction[]
+        {
+            new(DnsFilter.FirefoxPolicy, "Enabled", null, 1),
+            new(DnsFilter.FirefoxPolicy, "Locked", null, null),
+        }, DnsFilter.RestoreActions(saved));
+    }
+
+    [Fact]
+    public void WithoutABackupOnlyGuardianGatesOwnValuesAreRemoved()
+    {
+        var actions = DnsFilter.RestoreActions(null);
+        Assert.All(actions.Where(a => a.Name != null), a => Assert.NotNull(a.OnlyIf));
+        Assert.Contains(new DnsFilter.PolicyAction(DnsFilter.EdgePolicy, "DnsOverHttpsMode", null, null, "off"), actions);
+        Assert.Contains(new DnsFilter.PolicyAction(DnsFilter.FirefoxPolicy, "Locked", null, null, 1), actions);
+    }
+
+    [Fact]
+    public void TheSecureDnsBlockNeverBlocksTheFilterItself()
+    {
+        var list = DnsFilter.ResolverBlockList;
+        foreach (var ip in new[] { "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220", "94.140.14.14", "94.140.15.15",
+                                   "2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe" })
+            Assert.Contains(ip, list);
+        foreach (var level in new[] { DnsFilter.Malware, DnsFilter.Family })
+            foreach (var ip in DnsFilter.ServersFor(level)!.V4.Concat(DnsFilter.ServersFor(level)!.V6))
+                Assert.DoesNotContain(ip, list);
+        Assert.All(list, ip => Assert.True(IPAddress.TryParse(ip, out _), ip));
+    }
     [Theory]
     [InlineData("192.168.1.20", true)] [InlineData("10.0.0.5", true)] [InlineData("172.16.0.1", true)] [InlineData("172.31.255.1", true)]
     [InlineData("172.32.0.1", false)] [InlineData("8.8.8.8", false)] [InlineData("100.64.0.1", false)] [InlineData("127.0.0.1", false)]
