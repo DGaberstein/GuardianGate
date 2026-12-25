@@ -121,9 +121,21 @@ public sealed class Updater : BackgroundService
         var target = Path.Combine(BackupDir, $"{SetupActions.Version}-{DateTime.Now:yyyyMMdd-HHmmss}");
         Directory.CreateDirectory(target);
         foreach (var f in Directory.GetFiles(ProtectedFolder.Dir)) File.Copy(f, Path.Combine(target, Path.GetFileName(f)), overwrite: true);
-        foreach (var old in Directory.GetDirectories(BackupDir).OrderByDescending(d => d).Skip(5))
-            try { Directory.Delete(old, true); } catch (IOException) { }
+        foreach (var old in BackupsToDelete(Directory.GetDirectories(BackupDir).Select(d => Path.GetFileName(d)!), 5))
+            try { Directory.Delete(Path.Combine(BackupDir, old), true); } catch (IOException) { }
         return target;
+    }
+
+    // Folder names are "<version>-yyyyMMdd-HHmmss". All but the newest `keep` by that date, newest first.
+    // A name without a readable date counts as the oldest.
+    public static List<string> BackupsToDelete(IEnumerable<string> folderNames, int keep) =>
+        folderNames.OrderByDescending(BackupTime).ThenByDescending(n => n, StringComparer.Ordinal).Skip(keep).ToList();
+
+    private static DateTime BackupTime(string name)
+    {
+        var parts = name.Split('-');
+        return parts.Length >= 3 && DateTime.TryParseExact(parts[^2] + "-" + parts[^1], "yyyyMMdd-HHmmss",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t) ? t : DateTime.MinValue;
     }
 
     // Run by the downloaded setup file (as the system account, started by the service): install over the old

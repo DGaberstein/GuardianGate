@@ -82,6 +82,15 @@ public class UpdaterTests
     }
 
     [Fact]
+    public void TheOldestBackupsAreRemovedByDateNotByName()
+    {
+        var names = new[] { "0.0.10-20270102-080000", "0.0.9-20270101-090000", "0.6.0-20270105-070000" };
+        Assert.Equal(new[] { "0.0.9-20270101-090000" }, Updater.BackupsToDelete(names, 2));
+        Assert.Equal(new[] { "0.0.10-20270102-080000", "0.0.9-20270101-090000" }, Updater.BackupsToDelete(names, 1));
+        Assert.Empty(Updater.BackupsToDelete(names, 5));
+    }
+
+    [Fact]
     public void ReadsTheChecksumFile()
     {
         var h = new string('a', 64);
