@@ -7,8 +7,10 @@ namespace GuardianGate.Service;
 // glass card with a round sign, the question and pill buttons fades in over it. Used like MessageBox.Show.
 internal static class InApp
 {
+    // `safe`: the answer that changes nothing (for example No on "Stop protecting?"). It gets the focus and Enter,
+    // so a quick Enter never removes protection.
     public static DialogResult Show(IWin32Window owner, string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon,
-        string? yes = null, string? no = null, string? cancel = null)
+        string? yes = null, string? no = null, string? cancel = null, DialogResult? safe = null)
     {
         var host = owner as Form ?? Form.ActiveForm;
         using var dim = new DimForm();
@@ -17,7 +19,7 @@ internal static class InApp
             dim.Bounds = host.WindowState == FormWindowState.Minimized ? host.RestoreBounds : host.Bounds;
             dim.Show(host);
         }
-        using var card = new CardForm(text, buttons, icon, yes, no, cancel);
+        using var card = new CardForm(text, buttons, icon, yes, no, cancel, safe);
         var area = host != null && host.Visible ? host.Bounds : Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         card.Shown += (_, _) => card.Location = new Point(area.X + (area.Width - card.Width) / 2, area.Y + (area.Height - card.Height) / 2);
         var result = card.ShowDialog(dim.Visible ? dim : host);
@@ -26,9 +28,25 @@ internal static class InApp
         return result;
     }
 
+    // The answers the buttons give, main button first.
+    internal static DialogResult[] Results(MessageBoxButtons buttons) => buttons switch
+    {
+        MessageBoxButtons.YesNoCancel => new[] { DialogResult.Yes, DialogResult.No, DialogResult.Cancel },
+        MessageBoxButtons.YesNo => new[] { DialogResult.Yes, DialogResult.No },
+        MessageBoxButtons.OKCancel => new[] { DialogResult.OK, DialogResult.Cancel },
+        _ => new[] { DialogResult.OK },
+    };
+
+    // Which answer Enter gives: the safe one when it is one of the buttons, else the main button.
+    internal static DialogResult DefaultFor(MessageBoxButtons buttons, DialogResult? safe)
+    {
+        var results = Results(buttons);
+        return safe is DialogResult s && results.Contains(s) ? s : results[0];
+    }
+
     // For the preview screenshots: the card on its own.
     public static Form Card(string text, MessageBoxButtons buttons, MessageBoxIcon icon, string? yes = null, string? no = null, string? cancel = null) =>
-        new CardForm(text, buttons, icon, yes, no, cancel) { Opacity = 1 };
+        new CardForm(text, buttons, icon, yes, no, cancel, null) { Opacity = 1 };
 
     // The dark veil over the window.
     private sealed class DimForm : Form
@@ -46,7 +64,7 @@ internal static class InApp
     {
         private readonly bool _warn;
 
-        public CardForm(string text, MessageBoxButtons buttons, MessageBoxIcon icon, string? yes, string? no, string? cancel)
+        public CardForm(string text, MessageBoxButtons buttons, MessageBoxIcon icon, string? yes, string? no, string? cancel, DialogResult? safe)
         {
             _warn = icon is MessageBoxIcon.Warning or MessageBoxIcon.Error;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
@@ -78,10 +96,11 @@ internal static class InApp
             row.Controls.AddRange(list); // right to left: the main button on the right
             col.Controls.AddRange(new Control[] { sign, message, row });
             Controls.Add(col);
-            AcceptButton = list[0];
+            var first = list[Array.IndexOf(Results(buttons), DefaultFor(buttons, safe))];
+            AcceptButton = first;
             var escape = buttons switch { MessageBoxButtons.YesNoCancel or MessageBoxButtons.OKCancel => DialogResult.Cancel, MessageBoxButtons.YesNo => DialogResult.No, _ => DialogResult.OK };
             KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = escape; Close(); } };
-            Shown += (_, _) => { Anim.Run(this, 180, t => Opacity = t); list[0].Focus(); };
+            Shown += (_, _) => { Anim.Run(this, 180, t => Opacity = t); first.Focus(); };
         }
 
         protected override void OnSizeChanged(EventArgs e)

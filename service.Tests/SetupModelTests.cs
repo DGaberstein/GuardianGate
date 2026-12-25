@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using GuardianGate.Service;
 using Xunit;
 
@@ -82,4 +83,13 @@ public class SetupModelTests
     [InlineData(true, System.Windows.Forms.CloseReason.TaskManagerClosing, true)]
     public void SetupCannotBeClosedByTheUserWhileItWorks(bool busy, System.Windows.Forms.CloseReason reason, bool allowed) =>
         Assert.Equal(allowed, ParentWindow.CloseAllowed(busy, reason));
+
+    [Fact]
+    public void TheSafeAnswerIsTheDefaultInQuestions()
+    {
+        Assert.Equal(DialogResult.No, InApp.DefaultFor(MessageBoxButtons.YesNo, DialogResult.No));
+        Assert.Equal(DialogResult.Cancel, InApp.DefaultFor(MessageBoxButtons.YesNoCancel, DialogResult.Cancel));
+        Assert.Equal(DialogResult.Yes, InApp.DefaultFor(MessageBoxButtons.YesNo, null));        // no safe answer given: main button
+        Assert.Equal(DialogResult.OK, InApp.DefaultFor(MessageBoxButtons.OK, DialogResult.No)); // not one of the buttons
+    }
 }

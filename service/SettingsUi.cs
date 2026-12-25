@@ -310,7 +310,8 @@ internal sealed class SettingsForm : ParentWindow
         var sure = InApp.Show(this,
             Txt.S($"Stop protecting {link.ChildName}? Their Windows account stays; time limits, bedtime and website rules end for them.",
                   $"{link.ChildName} nicht mehr schützen? Das Windows-Konto bleibt; Zeitlimit, Schlafenszeit und Webseiten-Regeln enden."),
-            "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+            yes: Txt.S("Stop protecting", "Nicht mehr schützen"), no: Txt.S("Keep protecting", "Weiter schützen"), safe: DialogResult.No);
         if (sure != DialogResult.Yes) return;
         _store.Update(s => s with { Links = s.Links.Where(l => l.Sid != link.Sid).ToList() });
         _edits.Remove(link.Sid);
@@ -459,7 +460,8 @@ internal sealed class SettingsForm : ParentWindow
         {
             if (cfg == null) return;
             if (InApp.Show(this, Txt.S($"Remove \"{phone.Name}\"? It can no longer see or change anything.", $"\"{phone.Name}\" entfernen? Es kann dann nichts mehr sehen oder ändern."),
-                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    yes: Txt.S("Remove phone", "Handy entfernen"), no: Txt.S("Keep phone", "Handy behalten"), safe: DialogResult.No) != DialogResult.Yes) return;
             try { await RelayConfigStore.RevokePhoneAsync(cfg, phone.Id); } catch (Exception ex) { status.Text = ex.Message; return; }
             Say(Txt.S($"{phone.Name} removed.", $"{phone.Name} entfernt."));
             await Reload();
@@ -525,7 +527,8 @@ internal sealed class SettingsForm : ParentWindow
             if (on && InApp.Show(this,
                     Txt.S("Turn protection off? Until you turn it on again, there are no time limits, bedtimes or website rules on this PC.",
                           "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."),
-                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                    "GuardianGate", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    yes: Txt.S("Turn off", "Ausschalten"), no: Txt.S("Keep protection on", "Schutz eingeschaltet lassen"), safe: DialogResult.No) != DialogResult.Yes) return;
             Cursor = Cursors.WaitCursor;
             try { SetupActions.SetProtection(!on); }
             catch (Exception ex) { InApp.Show(this, Err(ex), "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
