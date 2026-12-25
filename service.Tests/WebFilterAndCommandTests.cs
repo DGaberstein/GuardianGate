@@ -35,6 +35,25 @@ public class WebFilterTests
 
     [Fact]
     public void OffMeansNoPlan() => Assert.Null(WebFilterPolicy.Build(new WebFilterSettings(On: false)));
+
+    [Fact]
+    public void TheRegistryIsOnlyRewrittenWhenItDiffers()
+    {
+        var plan = WebFilterPolicy.Build(new WebFilterSettings(Blocked: new() { "a.com", "b.org" }))!;
+        var edge = WebFilterPolicy.Expected(plan, edge: true);
+        Assert.Equal(1, edge.Values["InPrivateModeAvailability"]);
+        Assert.Equal(2, edge.Values["ForceBingSafeSearch"]);
+        Assert.True(WebFilterPolicy.Same(plan, true, edge));
+        var chrome = WebFilterPolicy.Expected(plan, edge: false);
+        Assert.Equal(1, chrome.Values["IncognitoModeAvailability"]);
+        Assert.False(chrome.Values.ContainsKey("ForceBingSafeSearch"));
+
+        Assert.False(WebFilterPolicy.Same(plan, true, edge with { Blocklist = new() { "a.com" } }));
+        var noPrivate = new Dictionary<string, int>(edge.Values); noPrivate.Remove("InPrivateModeAvailability");
+        Assert.False(WebFilterPolicy.Same(plan, true, edge with { Values = noPrivate }));
+        Assert.False(WebFilterPolicy.Same(null, true, edge)); // unlinked: our values must go
+        Assert.True(WebFilterPolicy.Same(null, true, new WebFilterPolicy.Snapshot(new(), new(), new())));
+    }
 }
 
 [Collection("data-dir")]

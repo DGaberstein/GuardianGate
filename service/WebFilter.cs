@@ -44,6 +44,31 @@ public static class WebFilterPolicy
         var block = allow.Count > 0 ? new List<string> { "*" } : CleanList(w.Blocked);
         return new Plan(block, allow, w.SafeSearch, w.NoPrivateWindows);
     }
+
+    // The values GuardianGate manages in one browser's policy key: the two lists and the DWORD switches.
+    public record Snapshot(List<string> Blocklist, List<string> Allowlist, Dictionary<string, int> Values);
+
+    // What the key should hold for this plan (null plan: none of our values).
+    public static Snapshot Expected(Plan? plan, bool edge)
+    {
+        var values = new Dictionary<string, int>();
+        if (plan?.SafeSearch == true)
+        {
+            values["ForceGoogleSafeSearch"] = 1;
+            if (edge) values["ForceBingSafeSearch"] = 2;
+            values["ForceYouTubeRestrict"] = 2;
+        }
+        if (plan?.NoPrivate == true) values[edge ? "InPrivateModeAvailability" : "IncognitoModeAvailability"] = 1;
+        return new Snapshot(plan?.Blocklist ?? new(), plan?.Allowlist ?? new(), values);
+    }
+
+    // True when the key already holds exactly what the plan asks for, so nothing is rewritten (no gap in the lists).
+    public static bool Same(Plan? plan, bool edge, Snapshot read)
+    {
+        var want = Expected(plan, edge);
+        return want.Blocklist.SequenceEqual(read.Blocklist) && want.Allowlist.SequenceEqual(read.Allowlist)
+            && want.Values.Count == read.Values.Count && want.Values.All(kv => read.Values.TryGetValue(kv.Key, out var v) && v == kv.Value);
+    }
 }
 
 // Writes the plan into the child's own registry hive, where a standard user cannot change it
@@ -58,8 +83,30 @@ public static class WebFilterApplier
     {
         using var hive = Registry.Users.OpenSubKey(sid, writable: true);
         if (hive == null) return false;
+        // Checked again every few minutes; only rewritten when something changed it.
+        var plan = WebFilterPolicy.Build(settings);
+        if (Browsers.All(path => WebFilterPolicy.Same(plan, path.EndsWith("Edge"), Read(hive, path)))) return true;
         ApplyTo(hive, settings);
         return true;
+    }
+
+    // Our values as they are in the registry now.
+    public static WebFilterPolicy.Snapshot Read(RegistryKey hive, string path)
+    {
+        using var key = hive.OpenSubKey(path);
+        var values = new Dictionary<string, int>();
+        if (key == null) return new(new(), new(), values);
+        foreach (var name in ManagedValues)
+            if (key.GetValue(name) is int v) values[name] = v;
+        return new(ReadList(key, "URLBlocklist"), ReadList(key, "URLAllowlist"), values);
+    }
+
+    private static List<string> ReadList(RegistryKey parent, string name)
+    {
+        using var k = parent.OpenSubKey(name);
+        if (k == null) return new();
+        return k.GetValueNames().Select(n => (ok: int.TryParse(n, out var i), i, n)).OrderBy(x => x.ok ? x.i : int.MaxValue)
+            .Select(x => k.GetValue(x.n)?.ToString() ?? "").ToList();
     }
 
     // Only the values GuardianGate manages are removed and rewritten. Any other browser policy a parent set stays.

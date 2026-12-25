@@ -21,10 +21,16 @@ public sealed class FakePcHost : IPcHost
     public void Disconnect(int sessionId) => Disconnected.Add(sessionId);
     public void Logoff(int sessionId) => LoggedOff.Add(sessionId);
     public void StartChildWindow(int sessionId) => Started.Add(sessionId);
-    public bool ApplyWeb(string sid, WebFilterSettings? settings) =>
-        WebFails.Contains(sid) ? throw new InvalidOperationException("the registry cannot be written") : true;
+    public List<(string Sid, WebFilterSettings? Web)> WebCalls { get; } = new();
+    public bool ApplyWeb(string sid, WebFilterSettings? settings)
+    {
+        if (WebFails.Contains(sid)) throw new InvalidOperationException("the registry cannot be written");
+        WebCalls.Add((sid, settings));
+        return true;
+    }
     public List<string> ApplyDns(string? level) => new();
-    public void Harden() { }
+    public int Hardened { get; private set; }
+    public void Harden() => Hardened++;
     public List<string> Reports { get; } = new();
     public void ProblemReport(Exception ex, string where) => Reports.Add(where);
 }
@@ -211,6 +217,44 @@ public class RulesWorkerLoopTests : IDisposable
         Assert.True(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.UserClosing));
         Assert.True(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.TaskManagerClosing));
         Assert.False(ChildForms.RefuseClose(System.Windows.Forms.CloseReason.WindowsShutDown));
+    }
+
+    [Fact]
+    public void BrowserRulesAreCheckedAgainEveryFiveMinutes()
+    {
+        TickAt(TimeSpan.Zero);
+        Assert.Single(_host.WebCalls);
+        TickAt(TimeSpan.FromMinutes(4.9));
+        Assert.Single(_host.WebCalls);
+        TickAt(TimeSpan.FromMinutes(5));
+        Assert.Equal(2, _host.WebCalls.Count);
+        Assert.All(_host.WebCalls, c => Assert.Equal(Kai, c.Sid));
+    }
+
+    [Fact]
+    public void AChildUnlinkedWhileTheServiceWasDownLosesTheBrowserRules()
+    {
+        TickAt(TimeSpan.Zero);
+        Assert.True(File.Exists(Path.Combine(_dir, "applied-web.json")));
+        _store.Update(s => s with { Links = new() });
+        var restarted = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, _store, _usage, _children, _activity, _alerts);
+        _host.WebCalls.Clear();
+        restarted.RunTick(5);
+        Assert.Contains((Kai, (WebFilterSettings?)null), _host.WebCalls);
+        _host.WebCalls.Clear();
+        restarted.RunTick(5);
+        Assert.Empty(_host.WebCalls); // done once
+    }
+
+    [Fact]
+    public void SystemProtectionIsPutBackEveryTenMinutes()
+    {
+        TickAt(TimeSpan.Zero);
+        Assert.Equal(1, _host.Hardened);
+        TickAt(TimeSpan.FromMinutes(9.9));
+        Assert.Equal(1, _host.Hardened);
+        TickAt(TimeSpan.FromMinutes(10));
+        Assert.Equal(2, _host.Hardened);
     }
 
     [Fact]

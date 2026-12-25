@@ -20,7 +20,15 @@ public class RulesWorker : BackgroundService
     private readonly ChildSessions _children;
     private readonly ActivityStore _activity;
     private readonly Alerts _alerts;
-    private readonly Dictionary<string, string> _appliedWeb = new();
+    // Browser rules last written per child (settings as JSON), kept in applied-web.json so a child unlinked while
+    // the service was not running still gets the rules removed. Checked again every 5 minutes.
+    private Dictionary<string, string>? _appliedWeb;
+    private readonly Dictionary<string, DateTime> _webChecked = new();
+    public static readonly TimeSpan WebEvery = TimeSpan.FromMinutes(5);
+    // Safe Mode protection and the time zone lock are put back every 10 minutes, in case something removed them.
+    public static readonly TimeSpan HardenEvery = TimeSpan.FromMinutes(10);
+    private DateTime _hardened = DateTime.MinValue;
+    private bool _hardenedOnce;
     private readonly HashSet<string> _adminWarned = new();
     private readonly HashSet<int> _launchFailedLogged = new();
     private List<WinAccount> _accountCache = new();
@@ -43,13 +51,6 @@ public class RulesWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         _log.LogInformation("GuardianGate service started");
-        try
-        {
-            _host.Harden();
-            _log.LogInformation("Safe Mode protection and time zone lock are in place");
-        }
-        catch (Exception ex) { _log.LogError(ex, "Could not apply Safe Mode protection or the time zone lock"); }
-
         _sinceLastTick.Start();
         try
         {
@@ -84,6 +85,18 @@ public class RulesWorker : BackgroundService
         _timeZone = zone;
         var now = _host.Now;
 
+        if (now - _hardened >= HardenEvery || now < _hardened)
+        {
+            _hardened = now;
+            try
+            {
+                _host.Harden();
+                if (!_hardenedOnce) _log.LogInformation("Safe Mode protection and time zone lock are in place");
+                _hardenedOnce = true;
+            }
+            catch (Exception ex) { _log.LogError(ex, "Could not apply Safe Mode protection or the time zone lock"); }
+        }
+
         FamilySettings settings;
         try { settings = _settings.Load(); }
         catch (InvalidDataException ex)
@@ -117,9 +130,13 @@ public class RulesWorker : BackgroundService
         foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);
         foreach (var gone in _children.WaitingSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.WaitingSince.TryRemove(gone, out _);
 
-        // An unlinked child gets their browser rules removed.
-        foreach (var sid in _appliedWeb.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
-        { _host.ApplyWeb(sid, null); _appliedWeb.Remove(sid); }
+        // An unlinked child gets their browser rules removed (when their registry is loaded, so maybe later).
+        var applied = _appliedWeb ??= LoadAppliedWeb();
+        foreach (var sid in applied.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
+        {
+            try { if (_host.ApplyWeb(sid, null)) { applied.Remove(sid); _webChecked.Remove(sid); SaveAppliedWeb(); } }
+            catch (Exception ex) { _log.LogWarning("Could not remove the browser rules of an unlinked child: {Msg}", ex.Message); }
+        }
 
         foreach (var link in settings.Links)
         {
@@ -131,15 +148,21 @@ public class RulesWorker : BackgroundService
             if (!acct.IsAdministrator) _adminWarned.Remove(link.Sid);
 
             // Browser rules are written into the child's own registry hive, which exists while they are signed in.
-            // Only rewritten when the settings changed, so the browser never sees a gap in the block list.
+            // Applied when the settings changed and checked again every 5 minutes; the registry is only rewritten
+            // when it differs (WebFilterPolicy.Same), so the browser never sees a gap in the block list.
             // A problem with one child is reported and the others are still checked in this round.
             if (sessions.Any(s => s.Sid == link.Sid))
             {
                 try
                 {
                     var key = System.Text.Json.JsonSerializer.Serialize(link.Web);
-                    if (!_appliedWeb.TryGetValue(link.Sid, out var last) || last != key)
-                        if (_host.ApplyWeb(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
+                    var changed = !applied.TryGetValue(link.Sid, out var last) || last != key;
+                    var due = !_webChecked.TryGetValue(link.Sid, out var checkedAt) || now - checkedAt >= WebEvery || now < checkedAt;
+                    if ((changed || due) && _host.ApplyWeb(link.Sid, link.Web))
+                    {
+                        _webChecked[link.Sid] = now;
+                        if (changed) { applied[link.Sid] = key; SaveAppliedWeb(); }
+                    }
                 }
                 catch (Exception ex) { ChildProblem(link, day, ex, "web rules"); }
             }
@@ -150,6 +173,24 @@ public class RulesWorker : BackgroundService
                 catch (Exception ex) { ChildProblem(link, day, ex, "rules"); }
             }
         }
+    }
+
+    private static string AppliedWebPath => Path.Combine(ProtectedFolder.Dir, "applied-web.json");
+
+    private static Dictionary<string, string> LoadAppliedWeb()
+    {
+        try { return AtomicFile.ReadJson<Dictionary<string, string>>(AppliedWebPath) ?? new(); }
+        catch (Exception) { return new(); }
+    }
+
+    private void SaveAppliedWeb()
+    {
+        try
+        {
+            ProtectedFolder.Ensure();
+            AtomicFile.Write(AppliedWebPath, System.Text.Json.JsonSerializer.Serialize(_appliedWeb));
+        }
+        catch (Exception ex) { _log.LogWarning("Could not save the applied browser rules: {Msg}", ex.Message); }
     }
 
     // Logged and reported once per child and day, so a lasting problem does not fill the log every 5 seconds.
