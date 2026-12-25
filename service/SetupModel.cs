@@ -63,3 +63,14 @@ public static class WeekModel
     // Spells out the default bedtime, so equal days compare equal however they were written.
     private static DayRule Normal(DayRule r) => r with { BedtimeStart = r.Start, BedtimeEnd = r.End };
 }
+
+// The order setup works in. Protection is installed and running before any account is changed, so a failed
+// install never leaves an administrator made standard with no service there to apply the rules.
+public static class SetupOrder
+{
+    public const string Install = "install";            // copy the program, set up and start the service
+    public const string SaveRules = "save-rules";       // the children and their rules
+    public const string MakeStandard = "make-standard"; // the administrator accounts the parent picked
+
+    public static string[] Steps(bool update) => update ? new[] { Install } : new[] { Install, SaveRules, MakeStandard };
+}

@@ -9,6 +9,14 @@ public class SetupModelTests
     private static ChildLink Kai() => new("kai", "Kai", "S-1-5-21-5", 120, true, null, null, Web: new WebFilterSettings());
 
     [Fact]
+    public void SetupInstallsBeforeItChangesAccounts()
+    {
+        var steps = SetupOrder.Steps(update: false);
+        Assert.Equal(new[] { SetupOrder.Install, SetupOrder.SaveRules, SetupOrder.MakeStandard }, steps);
+        Assert.Equal(new[] { SetupOrder.Install }, SetupOrder.Steps(update: true)); // an update changes no rules or accounts
+    }
+
+    [Fact]
     public void PresetFridayHasAFreeNightAndSundayASchoolNight()
     {
         var week = Presets.Week(Presets.All[1]); // 10 to 13

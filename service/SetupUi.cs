@@ -540,6 +540,7 @@ internal sealed class SetupWizard : ParentWindow
         Buttons();
         var progress = new Progress<string>(line => log.Controls.Add(Ui.Text("✓  " + line, 10.5f, Ui.Fg)));
         var picked = _choices.Where(c => c.Selected).ToList();
+        var current = SetupOrder.Install;
         Busy = true;
         try
         {
@@ -549,9 +550,9 @@ internal sealed class SetupWizard : ParentWindow
                 IProgress<string> p = progress;
                 foreach (var line in new[]
                 {
-                    Txt.S("Saving the rules (preview: not saved)", "Regeln werden gespeichert (Vorschau: nicht gespeichert)"),
                     Txt.S("Copying the program", "Programm wird kopiert"), Txt.S("Setting up the GuardianGate service", "GuardianGate-Dienst wird eingerichtet"),
                     Txt.S("Adding GuardianGate to the Start menu and Apps", "GuardianGate wird ins Startmenü und zu den Apps hinzugefügt"), Txt.S("Starting protection", "Schutz wird gestartet"),
+                    Txt.S("Saving the rules (preview: not saved)", "Regeln werden gespeichert (Vorschau: nicht gespeichert)"),
                 })
                 { p.Report(line); await Task.Delay(450); }
                 Done();
@@ -560,36 +561,67 @@ internal sealed class SetupWizard : ParentWindow
             await Task.Run(() =>
             {
                 IProgress<string> p = progress;
-                if (!_update)
+                // Install and start first (SetupOrder), so accounts are changed only once protection is running.
+                foreach (var step in SetupOrder.Steps(_update))
                 {
-                    foreach (var c in picked.Where(c => c.Account.IsAdministrator && c.MakeStandard))
+                    current = step;
+                    switch (step)
                     {
-                        p.Report(Txt.S($"Making {c.Account.Name} a standard account", $"{c.Account.Name} wird ein Standard-Konto"));
-                        _accounts.DemoteToStandard(c.Account.Sid);
+                        case SetupOrder.Install:
+                            SetupActions.Install(p);
+                            Thread.Sleep(3000); // the service applies the Safe Mode and time zone protection as it starts
+                            break;
+                        case SetupOrder.SaveRules:
+                            p.Report(Txt.S("Saving the rules", "Regeln werden gespeichert"));
+                            _store.Update(s => s with
+                            {
+                                Links = s.Links.Where(l => picked.All(c => c.Account.Sid != l.Sid)).Concat(picked.Select(c => c.Link!)).ToList(),
+                            });
+                            break;
+                        case SetupOrder.MakeStandard:
+                            foreach (var c in picked.Where(c => c.Account.IsAdministrator && c.MakeStandard))
+                            {
+                                p.Report(Txt.S($"Making {c.Account.Name} a standard account", $"{c.Account.Name} wird ein Standard-Konto"));
+                                _accounts.DemoteToStandard(c.Account.Sid);
+                            }
+                            break;
                     }
-                    p.Report(Txt.S("Saving the rules", "Regeln werden gespeichert"));
-                    _store.Update(s => s with
-                    {
-                        Links = s.Links.Where(l => picked.All(c => c.Account.Sid != l.Sid)).Concat(picked.Select(c => c.Link!)).ToList(),
-                    });
                 }
-                SetupActions.Install(p);
-                Thread.Sleep(3000); // the service applies the Safe Mode and time zone protection as it starts
             });
             Done();
         }
         catch (Exception ex)
         {
             bar.Visible = false;
-            log.Controls.Add(Ui.Notice(Txt.S("Something went wrong: ", "Etwas ist schiefgelaufen: ") + Err(ex), warning: true));
+            var report = CrashLog.Write(ex, "setup: " + current);
+            // Whatever failed, the service that was there before (or the one just installed) should run again.
+            await Task.Run(() => { try { SetupActions.StartService(); } catch (Exception) { } });
+            log.Controls.Add(Ui.Notice(FailedText(current), warning: true));
             var retry = Ui.Button(Txt.S("Try again", "Nochmal versuchen"), primary: true);
             retry.Click += (_, _) => Install();
             var close = Ui.Button(Txt.S("Close", "Schließen"));
             close.Click += (_, _) => Close();
-            Buttons(retry, close);
+            if (report != null)
+            {
+                var show = Ui.Button(Txt.S("Problem report", "Problembericht"));
+                show.Click += (_, _) => CrashLog.Show(report);
+                Buttons(retry, show, close);
+            }
+            else Buttons(retry, close);
         }
         finally { Busy = false; }
     }
+
+    // What a failed step means for the PC, in plain words. The details are in the problem report.
+    private static string FailedText(string step) => step switch
+    {
+        SetupOrder.Install => Txt.S("GuardianGate could not be installed. No account was changed. Try again, or open the problem report.",
+                                    "GuardianGate konnte nicht installiert werden. Kein Konto wurde geändert. Versuche es nochmal oder öffne den Problembericht."),
+        SetupOrder.SaveRules => Txt.S("Protection is running, but the rules could not be saved. No account was changed. Try again, or open the problem report.",
+                                      "Der Schutz läuft, aber die Regeln konnten nicht gespeichert werden. Kein Konto wurde geändert. Versuche es nochmal oder öffne den Problembericht."),
+        _ => Txt.S("Protection is running and the rules are saved, but an account could not be made a standard account. Try again, or open the problem report.",
+                   "Der Schutz läuft und die Regeln sind gespeichert, aber ein Konto konnte nicht zum Standard-Konto gemacht werden. Versuche es nochmal oder öffne den Problembericht."),
+    };
 
     // ---------- 5. done ----------
 
