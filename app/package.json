@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
+    "test": "node --test test/",
     "build:native": "vite build --mode native",
     "android": "npm run build:native && npx cap sync android && npx cap open android",
     "ios": "npm run build:native && npx cap sync ios && npx cap open ios"

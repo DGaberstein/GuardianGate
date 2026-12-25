@@ -6,6 +6,7 @@ import { useTheme } from "./theme.js";
 import Dots, { dotTime } from "./Dots.jsx";
 import Hero from "./Hero.jsx";
 import TabIcon from "./TabIcon.jsx";
+import { timeChoices } from "./timeField.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 
@@ -16,6 +17,16 @@ const PC_TABS = ["today", "rules", "web", "report", "family", "phones", "protect
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const MINUTES = [...Array.from({ length: 49 }, (_, i) => i * 15), 1440];
 const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
+
+// Bedtime field: always 24-hour ("20:30"), whatever the Windows or phone region says. The browser's own time
+// field drops "PM" in a narrow box, so an evening bedtime read like a morning one. A select can never be empty.
+export function TimeField({ value, onChange, disabled, label }) {
+  return (
+    <select className="timefield" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {timeChoices(value).map((v) => <option key={v} value={v}>{v}</option>)}
+    </select>
+  );
+}
 
 export function Switch({ label, on, onChange, disabled }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
@@ -319,8 +330,8 @@ function Rules({ t, lang, kid, send }) {
             <div className="dayrow">
               <MinuteSelect t={t} value={d.limitMinutes} label={dayNames[i]} onChange={(m) => set(i, { limitMinutes: m })} />
               <Switch label={t("bedtime")} on={d.bedtimeOn} onChange={(v) => set(i, { bedtimeOn: v })} />
-              <input type="time" aria-label={t("exc_from")} value={d.bedtimeStart} disabled={!d.bedtimeOn} onChange={(e) => set(i, { bedtimeStart: e.target.value })} />
-              <input type="time" aria-label={t("exc_to")} value={d.bedtimeEnd} disabled={!d.bedtimeOn} onChange={(e) => set(i, { bedtimeEnd: e.target.value })} />
+              <TimeField label={t("exc_from")} value={d.bedtimeStart} disabled={!d.bedtimeOn} onChange={(v) => set(i, { bedtimeStart: v })} />
+              <TimeField label={t("exc_to")} value={d.bedtimeEnd} disabled={!d.bedtimeOn} onChange={(v) => set(i, { bedtimeEnd: v })} />
             </div>
           </li>
         ))}
@@ -367,8 +378,8 @@ function AddException({ t, start, onAdd, onCancel }) {
       <div className="field"><span>{t("exc_bed")}</span>
         <div className="dayrow">
           <Switch label={t("exc_bed")} on={bed} onChange={setBed} />
-          <input type="time" value={bedStart} disabled={!bed} onChange={(e) => setBedStart(e.target.value)} aria-label={t("exc_from")} />
-          <input type="time" value={bedEnd} disabled={!bed} onChange={(e) => setBedEnd(e.target.value)} aria-label={t("exc_to")} />
+          <TimeField value={bedStart} disabled={!bed} onChange={setBedStart} label={t("exc_from")} />
+          <TimeField value={bedEnd} disabled={!bed} onChange={setBedEnd} label={t("exc_to")} />
         </div>
       </div>
       <label className="field"><span>{t("exc_note")}</span><input value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} /></label>
