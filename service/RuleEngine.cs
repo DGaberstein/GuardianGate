@@ -101,6 +101,18 @@ public static class RuleEngine
         return toBed is int m ? Math.Min(byLimit, m) : byLimit;
     }
 
+    // The same in seconds, for the child window's notes (Warnings): 1 minute and 30 seconds before the end.
+    public static int SecondsLeft(ChildLink link, int usedSeconds, DateTime now)
+    {
+        if (link.Locked || InBedtime(link, now)) return 0;
+        var byLimit = Math.Max(0, LimitSeconds(link, DateOnly.FromDateTime(now)) - usedSeconds);
+        var day = DateOnly.FromDateTime(now);
+        var rule = RuleFor(link, day);
+        var t = TimeOnly.FromDateTime(now);
+        if (!rule.BedtimeOn || link.BedtimeSkipDate == day || rule.Start <= t) return byLimit;
+        return Math.Min(byLimit, (int)(rule.Start - t).TotalSeconds);
+    }
+
     // Minutes until today's bedtime starts, or null when there is none later today.
     public static int? MinutesUntilBedtime(ChildLink link, DateTime now)
     {

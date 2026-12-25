@@ -182,6 +182,7 @@ public class ChildRequests
         {
             ["type"] = "status", ["linked"] = true, ["name"] = link.ChildName, ["verdict"] = verdict.ToString(),
             ["minutesLeft"] = RuleEngine.MinutesLeft(link, used, now),
+            ["secondsLeft"] = RuleEngine.SecondsLeft(link, used, now),
             ["usedMinutes"] = used / 60, ["limitMinutes"] = RuleEngine.LimitMinutes(link, day),
             ["bedtimeAt"] = rule.BedtimeOn && later != null ? rule.Start.ToString("HH:mm") : null,
             ["freeAt"] = night is DateOnly n ? RuleEngine.RuleFor(link, n).End.ToString("HH:mm") : null,

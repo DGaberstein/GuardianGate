@@ -224,14 +224,13 @@ internal sealed class ServiceLink : IDisposable
 
 internal sealed class ChildApp : ApplicationContext
 {
-    private static readonly int[] WarnAt = { 10, 5, 1 };
     private readonly ServiceLink _service = new();
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 2000 };
     private readonly BlockScreen _block;
     private StatusForm? _statusForm;
     private JsonObject? _last;
-    private int _warned = int.MaxValue;
+    private int? _lastWarning; // the last note step (Warnings)
     private bool _busy;
     private DateTime _lastAnswer = DateTime.Now;
     private string? _askWas;
@@ -285,15 +284,14 @@ internal sealed class ChildApp : ApplicationContext
         if (verdict == "Allowed")
         {
             _block.Hide();
-            if (left > WarnAt[0]) _warned = int.MaxValue;
-            foreach (var at in WarnAt)
+            // One note per step (10 and 5 minutes, 1 minute, 30 seconds), with a sound, on the screen in use.
+            var seconds = s["secondsLeft"]?.GetValue<int>() ?? left * 60;
+            var note = Warnings.Next(seconds, _lastWarning);
+            _lastWarning = note.Last;
+            if (note.Show is int step)
             {
-                if (left <= at && _warned > at && left > 0)
-                {
-                    _warned = at;
-                    WarningToast.TimeLeft(left).Show();
-                    break;
-                }
+                WarningToast.ForStep(step, seconds).Show();
+                if (!Preview.On) System.Media.SystemSounds.Exclamation.Play();
             }
             return;
         }
@@ -1278,6 +1276,12 @@ internal sealed class WarningToast : Form
         }
     }
 
+    // The note for one step of Warnings: 30 seconds, or the minutes left (rounded) for the other steps.
+    public static WarningToast ForStep(int step, int secondsLeft) => step <= 30
+        ? new(Math.Max(1, secondsLeft).ToString(CultureInfo.InvariantCulture), Txt.S("30 seconds left", "Noch 30 Sekunden"),
+              Txt.S("Save your work now.", "Speichere jetzt deine Sachen."), Ui.Danger, urgent: true)
+        : TimeLeft(Math.Max(1, (secondsLeft + 30) / 60));
+
     // The note 10, 5 and 1 minute before the end.
     public static WarningToast TimeLeft(int minutes) => new(
         minutes.ToString(CultureInfo.InvariantCulture),
@@ -1306,7 +1310,8 @@ internal sealed class WarningToast : Form
         };
         Shown += (_, _) =>
         {
-            var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+            // On the screen with the mouse, so it is seen on the screen in use.
+            var area = Screen.FromPoint(Cursor.Position)?.WorkingArea ?? Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             var x = area.Right - Width - 18;
             var y = area.Bottom - Height - 18;
             Location = new Point(x + 40, y);
