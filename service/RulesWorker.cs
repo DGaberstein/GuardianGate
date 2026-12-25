@@ -29,6 +29,10 @@ public class RulesWorker : BackgroundService
     public static readonly TimeSpan HardenEvery = TimeSpan.FromMinutes(10);
     private DateTime _hardened = DateTime.MinValue;
     private bool _hardenedOnce;
+    // The last known local time (clock.json), against a clock set back (ClockGuard).
+    private DateTime? _lastKnown;
+    private bool _clockLoaded, _clockWarned;
+    private int _clockTicks;
     private readonly HashSet<string> _adminWarned = new();
     private readonly HashSet<int> _launchFailedLogged = new();
     private List<WinAccount> _accountCache = new();
@@ -97,6 +101,18 @@ public class RulesWorker : BackgroundService
             catch (Exception ex) { _log.LogError(ex, "Could not apply Safe Mode protection or the time zone lock"); }
         }
 
+        if (!_clockLoaded) { _lastKnown = LoadClock(); _clockLoaded = true; }
+        var wentBack = ClockGuard.WentBack(now, _lastKnown);
+        if (wentBack && !_clockWarned)
+        {
+            _log.LogWarning("TAMPER CHECK: clock went back from {Known} to {Now}; the rules keep the day of {Known}", _lastKnown, now, _lastKnown);
+            _alerts.Raise(AlertKinds.Problem, "", ProblemDetails.Clock, oncePerDay: false);
+        }
+        _clockWarned = wentBack;
+        var day = ClockGuard.Day(now, _lastKnown);
+        _lastKnown = ClockGuard.Next(now, _lastKnown, elapsed);
+        if (_clockTicks++ % 12 == 0) SaveClock(_lastKnown.Value); // about once a minute
+
         FamilySettings settings;
         try { settings = _settings.Load(); }
         catch (InvalidDataException ex)
@@ -111,7 +127,6 @@ public class RulesWorker : BackgroundService
             }
             return;
         }
-        var day = DateOnly.FromDateTime(now);
         if (DateTime.UtcNow - _accountsLoaded > AccountRefresh || settings.Links.Any(l => _accountCache.All(a => a.Sid != l.Sid)))
         {
             _accountCache = _host.Accounts();
@@ -174,6 +189,21 @@ public class RulesWorker : BackgroundService
                 catch (Exception ex) { ChildProblem(link, day, ex, "rules"); }
             }
         }
+    }
+
+    private record ClockNote(DateTime LastKnown);
+    private static string ClockPath => Path.Combine(ProtectedFolder.Dir, "clock.json");
+
+    private static DateTime? LoadClock()
+    {
+        try { return AtomicFile.ReadJson<ClockNote>(ClockPath)?.LastKnown; }
+        catch (Exception) { return null; }
+    }
+
+    private void SaveClock(DateTime lastKnown)
+    {
+        try { ProtectedFolder.Ensure(); AtomicFile.Write(ClockPath, System.Text.Json.JsonSerializer.Serialize(new ClockNote(lastKnown))); }
+        catch (Exception ex) { _log.LogWarning("Could not save the last known time: {Msg}", ex.Message); }
     }
 
     private static string AppliedWebPath => Path.Combine(ProtectedFolder.Dir, "applied-web.json");

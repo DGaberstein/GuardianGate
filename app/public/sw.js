@@ -15,6 +15,7 @@ const TEXT = {
     "parent-used": (c, d) => [`Parent password used on ${c}'s PC`, d ? `Signed in as ${d}.` : "A parent signed in on the notice."],
     problem: (c, d) => d === "admin"
       ? [`${c} has an administrator account`, "GuardianGate can be switched off from it. Make it a standard account on the PC."]
+      : d === "clock" ? ["The PC's clock was set back", "GuardianGate keeps counting the day it knew. Check the date and time on the PC."]
       : [c ? `GuardianGate has a problem on ${c}'s PC` : "GuardianGate has a problem on the PC", "It cannot read its settings, so the rules may not apply. Open GuardianGate on the PC and check the rules."],
     fallback: ["GuardianGate", "Something happened on the PC. Open the app to see."],
   },
@@ -27,6 +28,7 @@ const TEXT = {
     "parent-used": (c, d) => [`Eltern-Passwort am PC von ${c} benutzt`, d ? `Angemeldet als ${d}.` : "Ein Elternteil hat sich am Hinweis angemeldet."],
     problem: (c, d) => d === "admin"
       ? [`${c} hat ein Administrator-Konto`, "Damit kann GuardianGate ausgeschaltet werden. Mach es am PC zu einem Standard-Konto."]
+      : d === "clock" ? ["Die Uhr des PCs wurde zurückgestellt", "GuardianGate zählt weiter für den Tag, den es kannte. Prüfe Datum und Uhrzeit am PC."]
       : [c ? `GuardianGate hat ein Problem am PC von ${c}` : "GuardianGate hat ein Problem am PC", "Es kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Öffne GuardianGate am PC und prüfe die Regeln."],
     fallback: ["GuardianGate", "Auf dem PC ist etwas passiert. Öffne die App."],
   },

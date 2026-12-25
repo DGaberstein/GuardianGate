@@ -66,6 +66,7 @@ node tools/phone-sim.mjs send type=get-state
 ## 5. Protection checks
 - **Safe Mode.** On the sign-in screen, hold Shift and click Restart, then Troubleshoot, Advanced options, Startup Settings, Restart, 4. Sign in as the child: the rules still apply. (Phones cannot reach the PC in plain Safe Mode; 5 is Safe Mode with networking.)
 - **Time zone.** After signing in again, the child cannot change the time zone in Settings, Time & language. If it changes anyway, the log shows `TAMPER CHECK: time zone changed`.
+- **Clock set back.** As the administrator, set the date one day back while the child's time is used up: the child still has no time, the log shows `TAMPER CHECK: clock went back` and the phones get one "clock was set back" notification. Set the date back to automatic afterwards.
 - **Locked PC.** Win+L on the child's account: the time stops counting.
 - **Damaged settings.** If `settings.json` is damaged, GuardianGate uses `settings.json.bak`, or the last rules it loaded.
 - **Websites.** Rules apply to Edge and Chrome while the child is signed in (restart the browser to be sure). Check at `edge://policy` or `chrome://policy`. Firefox and other browsers are not covered yet.

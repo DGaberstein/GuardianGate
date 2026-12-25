@@ -175,6 +175,7 @@ export const LIVE = {
     ntfk_problem: "GuardianGate has a problem on the PC",
     ntf_problem: "GuardianGate on the PC cannot read its settings, so the rules may not apply. Check the rules on the PC.",
     ntf_problem_admin: "{child} has an administrator account, so GuardianGate can be switched off from it. Make it a standard account on the PC.",
+    ntf_problem_clock: "The PC's clock was set back. GuardianGate keeps counting the day it knew. Check the date and time on the PC.",
   },
   de: {
     pair_title: "Mit dem PC deines Kindes verbinden",
@@ -349,6 +350,7 @@ export const LIVE = {
     ntfk_problem: "GuardianGate hat ein Problem am PC",
     ntf_problem: "GuardianGate am PC kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Prüfe die Regeln am PC.",
     ntf_problem_admin: "{child} hat ein Administrator-Konto, darum kann GuardianGate damit ausgeschaltet werden. Mach es am PC zu einem Standard-Konto.",
+    ntf_problem_clock: "Die Uhr des PCs wurde zurückgestellt. GuardianGate zählt weiter für den Tag, den es kannte. Prüfe Datum und Uhrzeit am PC.",
   },
 };
 

@@ -26,6 +26,7 @@ public static class ProblemDetails
 {
     public const string Settings = "settings";   // the settings cannot be read
     public const string AdminChild = "admin";    // a linked child has an administrator account
+    public const string Clock = "clock";         // the PC's clock was set back
 }
 
 public record Alert(string Kind, string ChildSid, string? Detail, DateTime AtUtc);

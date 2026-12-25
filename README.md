@@ -37,6 +37,13 @@ Everything can be done in the screens: setup, the settings window on the PC and 
 
 Step-by-step testing, including what to try as the child: [`installer/TESTING.md`](installer/TESTING.md).
 
+## Make the PC itself safe
+GuardianGate runs on Windows, so someone who can start the PC from a USB stick or change the firmware settings can get around it. On the child's PC:
+- Set a **BIOS/UEFI password** (the setup password, not only a power-on password), so the boot order and the clock cannot be changed.
+- In the BIOS/UEFI, start **only from the internal disk**: no USB sticks or network boot.
+- Turn on **BitLocker** (or Device encryption), so the disk cannot be read or changed from another system.
+If the clock is set back anyway, GuardianGate keeps counting the day it knew, notes `TAMPER CHECK: clock went back` in its log and tells the parent's phones once.
+
 ## Updates
 Updates arrive by themselves, also while the child is signed in and without anyone typing a password. A few minutes after the PC starts and then every 6 hours, the GuardianGate service asks GitHub for the newest release of this project. When it is newer, the service downloads `GuardianGate-Setup.exe` with its checksum and signature files, checks that the file matches its checksum and is signed with the GuardianGate release key, saves a copy of the settings and installs the new version. A setup file without a valid signature is never started. The children, rules, used time and paired phones stay as they are, and protection starts again with the same settings. To switch this off: Settings, Protection, **Install updates automatically**.
 

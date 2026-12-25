@@ -38,6 +38,8 @@ test("a problem alert about an administrator child has its own texts", () => {
   assert.equal(notifyKey("problem", "admin"), "ntf_problem_admin");
   assert.equal(notifyKey("problem", "settings"), "ntf_problem");
   assert.equal(notifyKey("time-up", "admin"), "ntf_time-up");
+  assert.equal(notifyKey("problem", "clock"), "ntf_problem_clock");
+  for (const lang of ["en", "de"]) assert.notEqual(swText[lang].problem("", "clock")[1], swText[lang].problem("", "")[1]);
   for (const lang of ["en", "de"]) {
     assert.ok(LIVE[lang].ntf_problem_admin.includes("{child}"));
     assert.ok(swText[lang].problem("Kai", "admin")[0].includes("Kai"));

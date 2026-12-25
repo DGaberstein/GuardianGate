@@ -258,6 +258,27 @@ public class RulesWorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public void AClockSetBackDoesNotStartANewDayAndTheParentHears()
+    {
+        OutOfTime();
+        TickAt(TimeSpan.Zero);
+        AlertsSent();
+        _host.Now = T0.AddDays(-1); // set back to yesterday
+        _worker.RunTick(5);
+        _worker.RunTick(5);
+        Assert.Equal(0, _usage.Get(Kai, Day.AddDays(-1))); // no fresh day of time
+        var problems = AlertsSent().Where(a => a.Kind == AlertKinds.Problem).ToList();
+        Assert.Single(problems);
+        Assert.Equal(ProblemDetails.Clock, problems[0].Detail);
+        Assert.True(File.Exists(Path.Combine(_dir, "clock.json")));
+
+        // After a restart the saved time still holds.
+        var restarted = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, _store, _usage, _children, _activity, _alerts);
+        restarted.RunTick(5);
+        Assert.Equal(0, _usage.Get(Kai, Day.AddDays(-1)));
+    }
+
+    [Fact]
     public void SystemProtectionIsPutBackEveryTenMinutes()
     {
         TickAt(TimeSpan.Zero);
