@@ -109,11 +109,12 @@ public class PhoneChannel
     private readonly Func<PhoneKeyFile> _load;
     private readonly Action<Func<PhoneKeyFile, PhoneKeyFile>> _change;
     private readonly Func<DateTime> _utcNow;
-    private readonly Dictionary<string, DateTime> _seen = new(); // message ids already used, against replays
+    private readonly SeenStore? _seen; // message ids already used, shared by all connections, against replays
 
-    public PhoneChannel(string family, Func<PhoneKeyFile>? load = null, Action<Func<PhoneKeyFile, PhoneKeyFile>>? change = null, Func<DateTime>? utcNow = null)
+    public PhoneChannel(string family, Func<PhoneKeyFile>? load = null, Action<Func<PhoneKeyFile, PhoneKeyFile>>? change = null, Func<DateTime>? utcNow = null,
+        SeenStore? seen = null)
     {
-        _family = family; _load = load ?? PhoneKeys.Load; _change = change ?? PhoneKeys.Change; _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _family = family; _load = load ?? PhoneKeys.Load; _change = change ?? PhoneKeys.Change; _utcNow = utcNow ?? (() => DateTime.UtcNow); _seen = seen;
     }
 
     public IReadOnlyCollection<string> Phones => _load().Bound.Keys;
@@ -157,8 +158,7 @@ public class PhoneChannel
         if (ts == null || id == null || id.Length > 64) { reason = "no time or id"; return null; }
         var sent = DateTimeOffset.FromUnixTimeMilliseconds(ts.Value).UtcDateTime;
         if ((now - sent).Duration() > MaxAge) { reason = "too old"; return null; }
-        foreach (var old in _seen.Where(kv => now - kv.Value > MaxAge + MaxAge).Select(kv => kv.Key).ToList()) _seen.Remove(old);
-        if (!_seen.TryAdd(from + "|" + id, now)) { reason = "replayed"; return null; }
+        if (!(_seen ?? SeenStore.Shared).TryAdd(from + "|" + id, now)) { reason = "replayed"; return null; }
         return msg;
     }
 

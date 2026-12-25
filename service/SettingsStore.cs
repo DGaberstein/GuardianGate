@@ -21,7 +21,8 @@ public record ChildLink(
     // Added with the weekly plan. Older settings files do not have these, so they mean "same every day".
     Dictionary<DayOfWeek, DayRule>? Week = null,
     List<DayException>? Exceptions = null,
-    DateOnly? BedtimeSkipDate = null)   // no bedtime for the night that starts on this date
+    DateOnly? BedtimeSkipDate = null,   // no bedtime for the night that starts on this date
+    int? ExtraCapMinutes = null)        // most extra time per day; missing (older files) means 180 minutes
 {
     // Fields written by a newer version are kept as they are, so updating and going back never loses settings.
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }

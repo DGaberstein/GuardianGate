@@ -170,7 +170,8 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
       if (okText) say(okText);
       return reply;
     } catch (e) {
-      say(e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off") : t("err_other", { e: e.message }));
+      say(e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off")
+        : e.message === "extra-cap" ? t("err_extra_cap") : t("err_other", { e: e.message }));
       return null;
     }
   };
@@ -200,7 +201,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
             {kids.map((k) => <button key={k.childId} className="chip" aria-pressed={k === kid} onClick={() => setActiveId(k.childId)}>{k.name}</button>)}
           </div>
         )}
-        {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} />}
+        {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} say={say} />}
         {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
@@ -251,7 +252,7 @@ function useOneSend(send) {
   return [run, busy];
 }
 
-function Today({ t, lang, kid, color, send: sendNow }) {
+function Today({ t, lang, kid, color, send: sendNow, say: sayNow }) {
   const [send, busy] = useOneSend(sendNow);
   const today = kid.today ?? {};
   const limit = today.limitWithExtraMinutes ?? kid.limitMinutes;
@@ -260,6 +261,17 @@ function Today({ t, lang, kid, color, send: sendNow }) {
   const pct = unlimited ? (used > 0 ? 20 : 0) : Math.min((used / Math.max(limit, 1)) * 100, 100);
   const left = kid.minutesLeft;
   const dayName = new Intl.DateTimeFormat(lang, { weekday: "long" }).format(new Date());
+  // Extra time per day has a cap (older PCs do not send it).
+  const cap = kid.extraCapMinutes;
+  const extraToday = kid.extraTodayMinutes ?? 0;
+  const atCap = cap != null && extraToday >= cap;
+  const giveExtra = async (n) => {
+    const reply = await send({ type: "extra-time", childId: kid.childId, minutes: n });
+    const after = reply?.children?.find((k) => k.childId === kid.childId);
+    if (!after) return;
+    const added = after.extraTodayMinutes != null ? after.extraTodayMinutes - extraToday : n;
+    sayNow(added < n ? t("t_extra_part", { n: added, name: kid.name, cap: t.fmt(cap ?? 0) }) : t("t_extra", { n, name: kid.name }));
+  };
 
   return (
     <div className="view on">
@@ -287,9 +299,14 @@ function Today({ t, lang, kid, color, send: sendNow }) {
       <h2>{t("more")}</h2>
       <div className="seg" role="group" aria-label={t("more")}>
         {[15, 30, 60].map((n) => (
-          <button key={n} disabled={busy} onClick={() => send({ type: "extra-time", childId: kid.childId, minutes: n }, t("t_extra", { n, name: kid.name }))}>+{n} min</button>
+          <button key={n} disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
         ))}
       </div>
+      {cap != null && (
+        <p className="sub" style={{ marginTop: 8 }}>
+          {atCap ? t("extra_full", { cap: t.fmt(cap) }) : t("extra_today", { n: t.fmt(extraToday), cap: t.fmt(cap) })}
+        </p>
+      )}
       {today.bedtimeOn && (
         <button className="btn alt" style={{ width: "100%", marginTop: 16 }} disabled={busy}
           onClick={() => send({ type: "update-child", childId: kid.childId, skipBedtimeTonight: !kid.bedtimeSkipped },
@@ -303,10 +320,10 @@ function Today({ t, lang, kid, color, send: sendNow }) {
 
 const minutesLabel = (t, m) => (m >= 1440 ? t("nolimit") : t.fmt(m));
 
-function MinuteSelect({ t, value, onChange, label }) {
+function MinuteSelect({ t, value, onChange, label, disabled }) {
   const nearest = MINUTES.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a), 0);
   return (
-    <select aria-label={label} value={nearest} onChange={(e) => onChange(Number(e.target.value))}>
+    <select aria-label={label} value={nearest} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
       {MINUTES.map((m) => <option key={m} value={m}>{minutesLabel(t, m)}</option>)}
     </select>
   );
@@ -353,6 +370,18 @@ function Rules({ t, lang, kid, send: sendNow }) {
       </ul>
       <button className="linkish" onClick={() => setWeek((w) => [w[0], { ...w[0] }, { ...w[0] }, { ...w[0] }, ...w.slice(4)])}>{t("copyMon")}</button>
       <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={save}>{t("save")}</button>
+
+      {kid.extraCapMinutes != null && (
+        <>
+          <h2 style={{ marginTop: 26 }}>{t("extra_head")}</h2>
+          <ul className="list">
+            <Row title={t("extra_cap")} hint={t("extra_cap_hint")}>
+              <MinuteSelect t={t} value={kid.extraCapMinutes} label={t("extra_cap")} disabled={busy}
+                onChange={(m) => send({ type: "update-child", childId: kid.childId, extraCapMinutes: m }, t("t_saved"))} />
+            </Row>
+          </ul>
+        </>
+      )}
 
       <h2 style={{ marginTop: 26 }}>{t("exc")}</h2>
       <p className="sub">{t("exc_sub")}</p>

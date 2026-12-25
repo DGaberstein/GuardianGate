@@ -40,6 +40,23 @@ public static class RuleEngine
 
     private static int LimitSeconds(ChildLink link, DateOnly day) => LimitMinutes(link, day) * 60;
 
+    // Extra time a child can get on one day, from the phone, the child's screen and answered requests together.
+    public const int DefaultExtraCapMinutes = 180;
+    public static int ExtraCap(ChildLink link) => Math.Clamp(link.ExtraCapMinutes ?? DefaultExtraCapMinutes, 0, 24 * 60);
+    public static int ExtraToday(ChildLink link, DateOnly today) => link.ExtraDate == today ? link.ExtraMinutes : 0;
+
+    // Adds (or with negative minutes takes back) extra time for today, never above the day's cap and never below 0.
+    // added: the minutes that really changed (0 when the cap was already reached).
+    public static ChildLink AddExtra(ChildLink link, DateOnly today, int minutes, out int added)
+    {
+        var current = ExtraToday(link, today);
+        var next = minutes >= 0
+            ? Math.Max(current, Math.Min(current + minutes, ExtraCap(link)))
+            : Math.Max(0, current + minutes);
+        added = next - current;
+        return link with { ExtraMinutes = next, ExtraDate = today };
+    }
+
     // The evening part of a night belongs to the day it starts on, the morning part to the day before.
     // So on Saturday at 01:00 Friday's bedtime decides, and "no bedtime tonight" covers the whole night.
     public static bool InBedtime(ChildLink link, DateTime now) => NightNow(link, now) != null;

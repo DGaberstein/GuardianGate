@@ -7,6 +7,8 @@
 
 // The relay answers on both addresses (same families). The app talks to the one it was opened from;
 // opened anywhere else (the website, a local test), it uses the own address.
+import { commandIds } from "./commands.js";
+
 const DEFAULT_RELAY = "https://api.guardiangate.gaberstein.dev";
 const RELAY_HOSTS = ["api.guardiangate.gaberstein.dev", "guardiangate-relay.dgaberstein.workers.dev"];
 const KEY = "gg.pairing";
@@ -168,6 +170,7 @@ export class Connection {
     this.onNotify = onNotify;
     this.pending = new Map();
     this.nextId = 1;
+    this.ids = commandIds(); // one id per parent action, kept for a retry
     this.delay = 1000;
     this.closed = false;
     this.pcOnline = false;
@@ -243,6 +246,7 @@ export class Connection {
     if (!waiting) return;
     this.pending.delete(msg.reqId);
     clearTimeout(waiting.timer);
+    this.ids.answered(waiting.cmdId);
     if (msg.type === "error") waiting.reject(new Error(msg.error || "error"));
     else waiting.resolve(msg);
   }
@@ -255,10 +259,11 @@ export class Connection {
     const ws = this.ws;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(reqId); reject(new Error("timeout")); }, REPLY_TIMEOUT_MS);
-      this.pending.set(reqId, { resolve, reject, timer });
+      const cmdId = this.ids.idFor(message);
+      this.pending.set(reqId, { resolve, reject, timer, cmdId });
       // A time and a one-off id inside the encryption, so a recorded message cannot be sent again.
       const id = b64(crypto.getRandomValues(new Uint8Array(12)));
-      const body = JSON.stringify({ ...message, reqId, ts: Date.now(), id });
+      const body = JSON.stringify({ ...message, reqId, ts: Date.now(), id, ...(cmdId ? { cmdId } : {}) });
       this.key.then((k) => seal(k, this.pairing.family, "to-pc", body))
         // The relay adds the sender itself; on the home link the phone says who it is (the key still has to match).
         .then((e) => ws.send(JSON.stringify(this.via === "home" ? { from: this.pairing.phoneId, e } : { e })))

@@ -138,8 +138,13 @@ public class PhoneCryptoTests
     }
 }
 
-public class PhoneChannelTests
+[Collection("data-dir")] // the list of seen messages is a file (seen.json)
+public class PhoneChannelTests : IDisposable
 {
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-ch-" + Guid.NewGuid().ToString("N"));
+    public PhoneChannelTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
     private const string Family = "fabc";
     private PhoneKeyFile _file = new(new(), new());
     private DateTime _now = new(2026, 11, 9, 15, 0, 0, DateTimeKind.Utc);

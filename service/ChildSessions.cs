@@ -219,20 +219,29 @@ public class ChildRequests
         var action = msg["action"]?.GetValue<string>();
         var minutes = Math.Clamp(msg["minutes"]?.GetValue<int>() ?? 0, 0, 240);
         var today = DateOnly.FromDateTime(now);
-        var found = false;
-        _store.Update(s => s with { Links = s.Links.Select(l =>
+        ChildLink? found = null;
+        var added = 0;
+        _store.Update(s =>
         {
-            if (l.Sid != callerSid) return l;
-            found = true;
-            return action switch
+            var links = s.Links.Select(l =>
             {
-                "unlock" => l with { Locked = false },
-                "extra" => l with { ExtraMinutes = (l.ExtraDate == today ? l.ExtraMinutes : 0) + minutes, ExtraDate = today },
-                "skip-bedtime" => l with { BedtimeSkipDate = RuleEngine.TonightDate(l, now) },
-                _ => throw new FormatException("unknown action"),
-            };
-        }).ToList() });
-        if (!found) return new JsonObject { ["type"] = "action", ["ok"] = false, ["error"] = "not linked" };
+                if (l.Sid != callerSid) return l;
+                found = l;
+                return action switch
+                {
+                    "unlock" => l with { Locked = false },
+                    // The same daily cap as the phone (RuleEngine.AddExtra).
+                    "extra" => RuleEngine.AddExtra(l, today, minutes, out added),
+                    "skip-bedtime" => l with { BedtimeSkipDate = RuleEngine.TonightDate(l, now) },
+                    _ => throw new FormatException("unknown action"),
+                };
+            }).ToList();
+            return action == "extra" && minutes > 0 && added == 0 ? s : s with { Links = links };
+        });
+        if (found == null) return new JsonObject { ["type"] = "action", ["ok"] = false, ["error"] = "not linked" };
+        if (action == "extra" && minutes > 0 && added == 0)
+            return new JsonObject { ["type"] = "action", ["ok"] = false, ["error"] = "extra-cap", ["capMinutes"] = RuleEngine.ExtraCap(found) };
+        if (action == "extra") minutes = added;
 
         _tokens[token] = t with { Expires = now + TokenLife }; // stays signed in for a moment, for a second change
         _sessions.Unblocked(sessionId);

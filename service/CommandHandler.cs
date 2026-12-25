@@ -62,6 +62,7 @@ public class CommandHandler
                 ["web"] = JsonSerializer.SerializeToNode(l.Web ?? new WebFilterSettings(On: false), CamelCase),
                 ["today"] = TodayJson(l, day),
                 ["ask"] = AskBox.Json(l.Sid),
+                ["extraCapMinutes"] = RuleEngine.ExtraCap(l), ["extraTodayMinutes"] = RuleEngine.ExtraToday(l, day),
                 ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
                 ["week"] = WeekJson(l),
                 ["exceptions"] = new JsonArray(ScheduleText.Tidy(l.Exceptions ?? new(), day).Select(e => (JsonNode)new JsonObject
@@ -129,6 +130,8 @@ public class CommandHandler
         var reqId = msg?["reqId"];
         JsonObject Reply(JsonObject r) { if (reqId != null) r["reqId"] = reqId.DeepClone(); return r; }
         JsonObject Error(string e) => Reply(new JsonObject { ["type"] = "error", ["error"] = e });
+        // Today's extra time is at its cap: nothing was added.
+        JsonObject CapError(ChildLink l) => Reply(new JsonObject { ["type"] = "error", ["error"] = "extra-cap", ["capMinutes"] = RuleEngine.ExtraCap(l) });
 
         if (msg == null || type == null) return Error("bad message");
         try
@@ -143,13 +146,15 @@ public class CommandHandler
                     var link = _store.Load().Links.FirstOrDefault(l => l.ChildId == id);
                     if (link == null) return Error("unknown child");
                     var give = Math.Clamp(msg["minutes"]?.GetValue<int>() ?? 0, 0, 120);
-                    if (!AskBox.Answer(link.Sid, give)) return Error("no request waiting");
+                    if (AskBox.For(link.Sid) is not { Status: "pending" }) return Error("no request waiting");
+                    var today = DateOnly.FromDateTime(_now());
+                    var given = 0;
                     if (give > 0)
                     {
-                        var today = DateOnly.FromDateTime(_now());
-                        _store.Update(s => s with { Links = s.Links.Select(l => l.ChildId != id ? l
-                            : l with { ExtraMinutes = (l.ExtraDate == today ? l.ExtraMinutes : 0) + give, ExtraDate = today }).ToList() });
+                        _store.Update(s => s with { Links = s.Links.Select(l => l.ChildId != id ? l : RuleEngine.AddExtra(l, today, give, out given)).ToList() });
+                        if (given == 0) return CapError(link);
                     }
+                    if (!AskBox.Answer(link.Sid, given)) return Error("no request waiting");
                     return Reply(State());
                 }
 
@@ -199,16 +204,19 @@ public class CommandHandler
                 case "extra-time":
                 {
                     var id = msg["childId"]?.GetValue<string>();
-                    var found = false;
+                    ChildLink? found = null;
+                    var capped = false;
                     _store.Update(s =>
                     {
                         var link = s.Links.FirstOrDefault(l => l.ChildId == id);
                         if (link == null) return s;
-                        found = true;
-                        var updated = type == "extra-time" ? AddExtra(link, msg) : Update(link, msg);
+                        found = link;
+                        var updated = type == "extra-time" ? AddExtra(link, msg, out capped) : Update(link, msg);
+                        if (capped) return s;
                         return s with { Links = s.Links.Select(l => l.ChildId == id ? updated : l).ToList() };
                     });
-                    if (!found) return Error("unknown child");
+                    if (found == null) return Error("unknown child");
+                    if (capped) return CapError(found);
                     return Reply(State());
                 }
             }
@@ -241,12 +249,14 @@ public class CommandHandler
         return links.Where(l => l.Sid != sid).Append(link).ToList();
     }
 
-    private ChildLink AddExtra(ChildLink l, JsonObject m)
+    // capped: more time was asked for, but the day's cap was already reached.
+    private ChildLink AddExtra(ChildLink l, JsonObject m, out bool capped)
     {
         var today = DateOnly.FromDateTime(_now());
         var add = Math.Clamp(m["minutes"]?.GetValue<int>() ?? 0, -240, 240);
-        var current = l.ExtraDate == today ? l.ExtraMinutes : 0;
-        return l with { ExtraMinutes = Math.Max(0, current + add), ExtraDate = today };
+        var updated = RuleEngine.AddExtra(l, today, add, out var added);
+        capped = add > 0 && added == 0;
+        return updated;
     }
 
     private ChildLink Update(ChildLink l, JsonObject m)
@@ -292,6 +302,7 @@ public class CommandHandler
             l = l with { BedtimeSkipDate = m["skipBedtimeTonight"]!.GetValue<bool>() ? RuleEngine.TonightDate(l, now) : null };
 
         if (m["limitMinutes"] != null) l = l with { DailyLimitMinutes = Clamp(m["limitMinutes"]!.GetValue<int>()) };
+        if (m["extraCapMinutes"] != null) l = l with { ExtraCapMinutes = Clamp(m["extraCapMinutes"]!.GetValue<int>()) };
         if (m["locked"] != null) l = l with { Locked = m["locked"]!.GetValue<bool>() };
         if (m["bedtimeOn"] != null) l = l with { BedtimeOn = m["bedtimeOn"]!.GetValue<bool>() };
         if (m["bedtimeStart"] != null) l = l with { BedtimeStart = TimeOnly.Parse(m["bedtimeStart"]!.GetValue<string>()) };

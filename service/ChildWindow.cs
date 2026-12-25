@@ -486,6 +486,7 @@ internal sealed class ParentPanel : Section
     private readonly Field _password = new(340) { Margin = new Padding(0, 0, 0, 6) };
     private List<string> _parents = new();
     private readonly Label _message = Look.Label("", 10, Look.Error);
+    private readonly Label _choiceNote = Look.Label("", 10, Look.Muted, width: 540);
     private readonly FlowLayoutPanel _login = Column();
     private readonly FlowLayoutPanel _choices = Column();
     private readonly FlowLayoutPanel _choiceButtons = new() { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, MaximumSize = new Size(560, 0), BackColor = Color.Transparent };
@@ -528,7 +529,9 @@ internal sealed class ParentPanel : Section
 
         var done = Look.Button(Txt.S("Close", "Schließen"));
         done.Margin = new Padding(0, 6, 0, 0);
-        _choices.Controls.AddRange(new Control[] { Look.Heading(Txt.S("What should happen?", "Was soll passieren?"), 14f), _choiceButtons, done });
+        _choiceNote.Visible = false;
+        _choiceNote.TextChanged += (_, _) => _choiceNote.Visible = _choiceNote.Text != "";
+        _choices.Controls.AddRange(new Control[] { Look.Heading(Txt.S("What should happen?", "Was soll passieren?"), 14f), _choiceButtons, _choiceNote, done });
         Controls.Add(_login);
     }
 
@@ -635,8 +638,16 @@ internal sealed class ParentPanel : Section
             foreach (Control c in _choiceButtons.Controls) c.Enabled = true;
             _doing.End();
         }
+        _choiceNote.Text = "";
         if (reply?["ok"]?.GetValue<bool>() == true) { _tokenUntil = DateTime.Now + ChildRequests.TokenLife - TimeSpan.FromSeconds(10); _shownFor = ""; }
         else if (reply?["error"]?.GetValue<string>() == "signed out") SignInRanOut();
+        else if (reply?["error"]?.GetValue<string>() == "extra-cap")
+        {
+            var cap = Txt.Minutes(reply["capMinutes"]?.GetValue<int>() ?? RuleEngine.DefaultExtraCapMinutes);
+            _choiceNote.Text = Txt.S($"No more extra time today: at most {cap} a day. You can change that in GuardianGate (Rules).",
+                $"Heute keine weitere Extrazeit: höchstens {cap} am Tag. Das kannst du in GuardianGate ändern (Regeln).");
+            return;
+        }
         else Reset();
         _changed();
     }

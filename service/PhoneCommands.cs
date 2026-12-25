@@ -8,7 +8,10 @@ namespace GuardianGate.Service;
 public static class PhoneCommands
 {
     // Returns the sealed reply to send, or null when the message is not trusted (logged once per phone and reason).
-    public static string? Answer(PhoneChannel phones, CommandHandler handler, string? from, string raw, ILogger log, HashSet<string> refused, string via)
+    private static readonly HashSet<string> ReadOnly = new() { "get-state", "get-report", "list-accounts", "get-alerts", "set-alerts" };
+
+    public static string? Answer(PhoneChannel phones, CommandHandler handler, string? from, string raw, ILogger log, HashSet<string> refused, string via,
+        CommandLog? done = null)
     {
         JsonObject? command;
         string? why;
@@ -24,6 +27,9 @@ public static class PhoneCommands
         if (type != "get-state" && type != "get-report" && type != "list-accounts" && type != "get-alerts")
             log.LogInformation("Phone {Phone} sent {Type} ({Via})", from, type, via);
         command.Remove("ts"); command.Remove("id");
+        // One id per parent action (app/src/commands.js): a repeat is answered with the first result, not done again.
+        var cmdId = command["cmdId"] is JsonValue c && c.TryGetValue<string>(out var s) && s.Length is > 0 and <= 64 ? s : null;
+        command.Remove("cmdId");
 
         JsonObject reply;
         if (type is "get-alerts" or "set-alerts")
@@ -35,11 +41,24 @@ public static class PhoneCommands
             reply = new JsonObject { ["type"] = "alerts", ["kinds"] = new JsonArray(kinds.Select(k => (JsonNode)k).ToArray()) };
             if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
         }
+        else if (cmdId != null && !ReadOnly.Contains(type))
+        {
+            var text = command.ToJsonString();
+            reply = (done ?? CommandLog.Shared).Once(from!, cmdId, DateTime.UtcNow, () => WithoutReqId(handler.Handle(text)), out var repeated);
+            if (repeated)
+            {
+                log.LogInformation("Phone {Phone} sent {Type} again ({Via}); answered with the first result", from, type, via);
+                if (reply["type"]?.GetValue<string>() == "state") reply = handler.State(); // the state as it is now
+            }
+            if (command["reqId"] is JsonNode reqId) reply["reqId"] = reqId.DeepClone();
+        }
         else reply = handler.Handle(command.ToJsonString());
         var failed = reply["type"]?.GetValue<string>() == "error";
         if (type != "get-state") PhoneLastSeen.Note(from!, type, !failed, failed ? reply["error"]?.GetValue<string>() : null);
         return phones.Seal(from!, reply);
     }
+
+    private static JsonObject WithoutReqId(JsonObject reply) { reply.Remove("reqId"); return reply; }
 }
 
 // What each phone asked last and whether it worked, for the Phones page (written by the service, read by the
