@@ -9,7 +9,11 @@ public record WebFilterSettings(
     List<string>? Blocked = null,
     List<string>? OnlyAllowed = null,   // when set and not empty, everything else is blocked
     bool SafeSearch = true,
-    bool NoPrivateWindows = true);
+    bool NoPrivateWindows = true)
+{
+    // Fields written by a newer version are kept as they are (like ChildLink.Extra).
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; init; }
+}
 
 // Turns the settings into browser policy values. Pure logic, so it can be tested without a registry.
 public static class WebFilterPolicy

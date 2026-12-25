@@ -235,6 +235,7 @@ public class SettingsUpgradeTests : IDisposable
         Assert.Equal(new TimeOnly(21, 0), kai.BedtimeStart);
         Assert.Equal("tiktok.com", kai.Web!.Blocked![0]);
         Assert.Null(kai.Week);
+        Assert.Null(kai.Web.Extra); // nothing unknown in an old file
         Assert.True(File.Exists(File_("settings.v0.json"))); // copy of the old file
 
         store.Update(s => s with { Links = s.Links.Select(l => l with { Week = new() { [DayOfWeek.Friday] = new DayRule(240) } }).ToList() });
@@ -258,6 +259,31 @@ public class SettingsUpgradeTests : IDisposable
         Assert.Equal("green", saved["FamilyColour"]!.GetValue<string>());
         Assert.Equal(30, saved["Links"]![0]!["AppLimits"]!["roblox"]!.GetValue<int>());
         Assert.Equal(90, saved["Links"]![0]!["DailyLimitMinutes"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void FieldsFromANewerVersionInsideDaysExceptionsAndWebRulesAreKept()
+    {
+        File.WriteAllText(File_("settings.json"), """
+            {"Version":7,"Links":[{"ChildId":"a","ChildName":"Kai","Sid":"S-1-5-21-9","DailyLimitMinutes":60,
+            "Week":{"Monday":{"LimitMinutes":90,"Apps":{"roblox":30}}},
+            "Exceptions":[{"From":"2026-12-20","To":"2026-12-31","Rule":{"LimitMinutes":240,"Colour":"green"},"Note":"Holidays","Repeat":"yearly"}],
+            "Web":{"On":true,"Categories":["games"]}}]}
+            """);
+        new SettingsStore().Update(s => s with { Links = s.Links.Select(l => l with { DailyLimitMinutes = 90 }).ToList() });
+        var link = JsonNode.Parse(File.ReadAllText(File_("settings.json")))!["Links"]![0]!;
+        Assert.Equal(90, link["DailyLimitMinutes"]!.GetValue<int>());
+        Assert.Equal(30, link["Week"]!["Monday"]!["Apps"]!["roblox"]!.GetValue<int>());
+        Assert.Equal("green", link["Exceptions"]![0]!["Rule"]!["Colour"]!.GetValue<string>());
+        Assert.Equal("yearly", link["Exceptions"]![0]!["Repeat"]!.GetValue<string>());
+        Assert.Equal("games", link["Web"]!["Categories"]![0]!.GetValue<string>());
+
+        // Only the unknown field is kept aside; the rule itself still reads as before.
+        var again = new SettingsStore().Load().Links.Single();
+        Assert.Equal(new[] { "Apps" }, again.Week![DayOfWeek.Monday].Extra!.Keys);
+        Assert.Equal(90, again.Week[DayOfWeek.Monday].LimitMinutes);
+        Assert.Equal(240, again.Exceptions![0].Rule.LimitMinutes);
+        Assert.Equal(new[] { "Categories" }, again.Web!.Extra!.Keys);
     }
 
     [Fact]

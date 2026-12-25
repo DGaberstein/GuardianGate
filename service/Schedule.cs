@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GuardianGate.Service;
 
@@ -9,10 +11,15 @@ public record DayRule(int LimitMinutes, bool BedtimeOn = true, TimeOnly? Bedtime
     public TimeOnly Start => BedtimeStart ?? RuleEngine.DefaultBedStart;
     public TimeOnly End => BedtimeEnd ?? RuleEngine.DefaultBedEnd;
     public bool CrossesMidnight => Start > End;
+    // Fields written by a newer version are kept as they are (like ChildLink.Extra).
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 
 // Replaces the normal day for every date from From to To (both included), for example holidays or an exam day.
-public record DayException(DateOnly From, DateOnly To, DayRule Rule, string? Note = null);
+public record DayException(DateOnly From, DateOnly To, DayRule Rule, string? Note = null)
+{
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
+}
 
 // Parsing for the gg commands and the phone protocol. English and German day names are accepted.
 public static class ScheduleText
