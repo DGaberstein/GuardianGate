@@ -92,4 +92,25 @@ public class SetupModelTests
         Assert.Equal(DialogResult.Yes, InApp.DefaultFor(MessageBoxButtons.YesNo, null));        // no safe answer given: main button
         Assert.Equal(DialogResult.OK, InApp.DefaultFor(MessageBoxButtons.OK, DialogResult.No)); // not one of the buttons
     }
+
+    [Fact]
+    public void UninstallEndTextSaysWhatStays()
+    {
+        var dir = @"C:\ProgramData\GuardianGate";
+        var kept = UninstallText.Done(keptData: true, failed: 0, dir);
+        var gone = UninstallText.Done(keptData: false, failed: 0, dir);
+        Assert.Contains(dir, kept);           // with "keep" ticked the folder with the rules stays
+        Assert.DoesNotContain(dir, gone);
+        Assert.NotEqual(kept, gone);
+        Assert.Contains("--cleanup", UninstallText.Done(keptData: true, failed: 2, dir));
+    }
+
+    [Fact]
+    public void UninstallIntroNamesEverythingItRemoves()
+    {
+        var intro = UninstallText.Intro();
+        Assert.Contains("DNS", intro);
+        Assert.Contains("gg", intro);
+        Assert.Contains("PATH", intro);
+    }
 }

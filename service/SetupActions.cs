@@ -132,13 +132,16 @@ public static class SetupActions
         }
 
         step.Report(Txt.S("Checking for anything left over", "Prüfe, ob etwas übrig ist"));
-        var leftovers = CleanupLeftovers();
+        return CleanupLeftovers();
+    }
 
-        // This program may be running from the folder, so the folder is removed a moment after it closes.
-        if (Directory.Exists(InstallDir))
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 4 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
-                { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
-        return leftovers;
+    // This program may be running from the program folder, so the folder is removed a few seconds after the
+    // uninstall window has closed (called from its FormClosed).
+    public static void RemoveProgramFolderLater()
+    {
+        if (Preview.On || !Directory.Exists(InstallDir)) return;
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 6 127.0.0.1 >nul & rd /s /q \"{InstallDir}\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
     }
 
     // ---------- leftover check ----------

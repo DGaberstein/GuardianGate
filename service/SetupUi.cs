@@ -694,7 +694,7 @@ internal sealed class NewAccountDialog : Form
 internal sealed class UninstallForm : ParentWindow
 {
     // One line per item: nothing left, removed now, or could not be removed (with what to do).
-    private static void ShowLeftovers(FlowLayoutPanel log, List<SetupActions.Leftover> items)
+    private static void ShowLeftovers(FlowLayoutPanel log, List<SetupActions.Leftover> items, bool keptData)
     {
         var col = Ui.Column(640);
         col.Controls.Add(Ui.Heading(Txt.S("Checked for leftovers", "Auf Reste geprüft"), 13f));
@@ -710,11 +710,10 @@ internal sealed class UninstallForm : ParentWindow
         }
         var failed = items.Count(i => i.Error != null);
         log.Controls.Add(Ui.Boxed(col));
-        log.Controls.Add(failed == 0
-            ? Ui.Notice(Txt.S("GuardianGate is removed. Nothing is left on this PC.", "GuardianGate ist entfernt. Auf diesem PC ist nichts übrig."), warning: false)
-            : Ui.Notice(Txt.S("Some things could not be removed. Restart the PC and run GuardianGate-Setup.exe --cleanup, or use the restore point.",
-                              "Einiges konnte nicht entfernt werden. Starte den PC neu und führe GuardianGate-Setup.exe --cleanup aus, oder nutze den Wiederherstellungspunkt."), warning: true));
+        log.Controls.Add(Ui.Notice(UninstallText.Done(keptData, failed), warning: failed > 0));
     }
+
+    private bool _uninstalled;
 
     private void CleanupOnly()
     {
@@ -732,7 +731,7 @@ internal sealed class UninstallForm : ParentWindow
             go.Enabled = false;
             log.Controls.Clear();
             Busy = true;
-            try { ShowLeftovers(log, await Task.Run(SetupActions.CleanupLeftovers)); }
+            try { ShowLeftovers(log, await Task.Run(SetupActions.CleanupLeftovers), keptData: true); }
             finally { Busy = false; }
             go.Enabled = true;
         };
@@ -751,9 +750,9 @@ internal sealed class UninstallForm : ParentWindow
         };
         var log = Ui.Column(640);
         ShowPage(Ui.Heading(Txt.S("Remove GuardianGate from this PC?", "GuardianGate von diesem PC entfernen?"), 20f),
-             Ui.Text(Txt.S("Your children's accounts stay as they are. Time limits, bedtime and website rules stop. The Safe Mode and time zone settings go back to the Windows defaults.",
-                           "Die Konten deiner Kinder bleiben, wie sie sind. Zeitlimits, Schlafenszeit und Webseiten-Regeln enden. Abgesicherter Modus und Zeitzone kommen auf die Windows-Standards zurück."), 10.5f, Ui.Fg),
+             Ui.Text(UninstallText.Intro(), 10.5f, Ui.Fg),
              keep, log);
+        FormClosed += (_, _) => { if (_uninstalled) SetupActions.RemoveProgramFolderLater(); };
         var go = Ui.Button(Txt.S("Uninstall", "Deinstallieren"), primary: true);
         go.BackColor = Ui.Danger; go.FlatAppearance.BorderColor = Ui.Danger;
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
@@ -765,8 +764,10 @@ internal sealed class UninstallForm : ParentWindow
             Busy = true;
             try
             {
-                var leftovers = await Task.Run(() => SetupActions.Uninstall(!keep.Checked, progress));
-                ShowLeftovers(log, leftovers);
+                var keptData = keep.Checked;
+                var leftovers = await Task.Run(() => SetupActions.Uninstall(!keptData, progress));
+                _uninstalled = true;
+                ShowLeftovers(log, leftovers, keptData);
             }
             catch (Exception ex) { log.Controls.Add(Ui.Notice(Err(ex), warning: true)); }
             finally { Busy = false; }
@@ -775,5 +776,26 @@ internal sealed class UninstallForm : ParentWindow
             Buttons(close);
         };
         Buttons(go, cancel);
+    }
+}
+
+// The uninstall texts, so they can be checked against what the uninstall really does.
+internal static class UninstallText
+{
+    public static string Intro() => Txt.S(
+        "Your children's accounts stay as they are. Time limits, bedtime and website rules stop. GuardianGate also removes the web filter for the whole PC (DNS), the browser rules, the firewall rule for the home Wi-Fi link, the gg command in PATH and the Start menu entry. The Safe Mode and time zone settings go back to the Windows defaults.",
+        "Die Konten deiner Kinder bleiben, wie sie sind. Zeitlimits, Schlafenszeit und Webseiten-Regeln enden. GuardianGate entfernt auch den Webfilter für den ganzen PC (DNS), die Browser-Regeln, die Firewall-Regel für die direkte WLAN-Verbindung, den Befehl gg im PATH und den Eintrag im Startmenü. Abgesicherter Modus und Zeitzone kommen auf die Windows-Standards zurück.");
+
+    public static string Done(bool keptData, int failed, string? dataDir = null)
+    {
+        if (failed > 0)
+            return Txt.S("Some things could not be removed. Restart the PC and run GuardianGate-Setup.exe --cleanup, or use the restore point.",
+                         "Einiges konnte nicht entfernt werden. Starte den PC neu und führe GuardianGate-Setup.exe --cleanup aus, oder nutze den Wiederherstellungspunkt.");
+        var dir = dataDir ?? ProtectedFolder.Dir;
+        return keptData
+            ? Txt.S($"GuardianGate is removed. The rules, used time and phone keys stay in {dir}, in case GuardianGate is installed again. The program folder goes a few seconds after this window closes.",
+                    $"GuardianGate ist entfernt. Regeln, genutzte Zeit und Handy-Schlüssel bleiben in {dir}, falls GuardianGate wieder installiert wird. Der Programmordner verschwindet einige Sekunden, nachdem dieses Fenster geschlossen ist.")
+            : Txt.S("GuardianGate is removed. Nothing is left on this PC once this window is closed.",
+                    "GuardianGate ist entfernt. Sobald dieses Fenster geschlossen ist, ist auf diesem PC nichts mehr übrig.");
     }
 }
