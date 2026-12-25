@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { LIVE } from "../src/liveText.js";
+
+// Every alert kind the PC can raise (service/Alerts.cs AlertKinds) has a toast text, a switch label and a push text,
+// in English and German.
+const alerts = fs.readFileSync(new URL("../../service/Alerts.cs", import.meta.url), "utf8");
+const block = /class AlertKinds\s*\{([\s\S]*?)\n\}/.exec(alerts)[1];
+const kinds = [...block.matchAll(/const string \w+ = "([^"]+)"/g)].map((m) => m[1]);
+
+const sw = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+const swText = new Function(/const askMinutes[\s\S]*?\nconst TEXT = \{[\s\S]*?\n\};/.exec(sw)[0] + "\nreturn TEXT;")();
+
+test("the alert kinds are found", () => {
+  assert.ok(kinds.includes("ask"));
+  assert.ok(kinds.length >= 6);
+});
+
+for (const lang of ["en", "de"]) {
+  test(`every alert kind has app texts in ${lang}`, () => {
+    for (const k of kinds) {
+      assert.ok(LIVE[lang]["ntf_" + k], `ntf_${k} missing in ${lang}`);
+      assert.ok(LIVE[lang]["ntfk_" + k], `ntfk_${k} missing in ${lang}`);
+    }
+  });
+
+  test(`every alert kind has a push text in ${lang}`, () => {
+    for (const k of kinds) {
+      assert.equal(typeof swText[lang][k], "function", `sw.js ${lang} ${k} missing`);
+      const [title, body] = swText[lang][k]("Kai", "30|homework|maths");
+      assert.ok(title.includes("Kai") && body.length > 0);
+    }
+  });
+}
+
+test("the ask push names the minutes", () => {
+  assert.equal(swText.en.ask("Kai", "30|homework|")[0], "Kai asks for 30 more minutes");
+  assert.equal(swText.de.ask("Kai", "")[0], "Kai bittet um mehr Zeit");
+});

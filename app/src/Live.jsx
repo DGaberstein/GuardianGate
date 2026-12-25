@@ -10,6 +10,7 @@ import { timeChoices } from "./timeField.js";
 import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
+import { ParentRequest } from "./MoreTime.jsx";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -148,7 +149,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
     const handlers = {
       onStatus: (kind, lastSeen) => setStatus({ kind, lastSeen }),
       onState: (s) => setState(s),
-      onNotify: (n) => say(t("ntf_" + n.kind, { child: n.child || "", detail: n.detail || "" })),
+      onNotify: (n) => say(t("ntf_" + n.kind, { child: n.child || "", detail: n.detail || "", min: String(n.detail || "").split("|")[0] })),
     };
     const c = pc ? new PcConnection(handlers) : new Connection(pairing, handlers);
     conn.current = c;
@@ -279,6 +280,10 @@ function Today({ t, lang, kid, color, send: sendNow, say: sayNow }) {
         <div className="avatar" style={{ background: color }}>{kid.name[0]}</div>
         <div><h1>{kid.name}</h1><small>{t("st_" + kid.status)}</small></div>
       </div>
+      {/* The child asked for more time on the PC: say yes or no here (the PC window too). */}
+      <ParentRequest t={t} name={kid.name} req={kid.ask} busy={busy}
+        onGive={(n) => send({ type: "answer-ask", childId: kid.childId, minutes: n }, t("t_ask_yes", { n, name: kid.name }))}
+        onDeny={() => send({ type: "answer-ask", childId: kid.childId, minutes: 0 }, t("t_ask_no", { name: kid.name }))} />
       <Hero pill={t("timeLeftCap")} left={left} used={used} limit={unlimited ? 0 : limit} label={t.fmt(left)} low={!unlimited && left <= 10}
         caption={t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) })}
         stats={[{ value: t.fmt(used), label: t("statUsed") }, { value: unlimited ? "–" : t.fmt(limit), label: t("statLimit") },
@@ -528,7 +533,7 @@ function Report({ t, lang, kid, send }) {
   );
 }
 
-const ALERT_KINDS = ["time-up", "bedtime", "got-around", "wrong-password", "parent-used"];
+const ALERT_KINDS = ["ask", "time-up", "bedtime", "got-around", "wrong-password", "parent-used"];
 
 function Notifications({ t, lang, pairing, send }) {
   const supported = notificationsSupported();

@@ -2,8 +2,12 @@
 // phone; it is opened here with this phone's key (kept in IndexedDB), so neither the relay nor the push
 // service can read it.
 
+// The "ask" alert's detail is "minutes|reason|note".
+const askMinutes = (detail) => (/^\d+/.exec(String(detail ?? "")) ?? [""])[0];
+
 const TEXT = {
   en: {
+    ask: (c, d) => [askMinutes(d) ? `${c} asks for ${askMinutes(d)} more minutes` : `${c} asks for more time`, "Open the app to say yes or no."],
     "time-up": (c) => [`${c}'s time is up`, "The PC shows the notice. You can give more time in the app."],
     bedtime: (c) => [`Bedtime for ${c}`, "The PC shows the bedtime notice."],
     "got-around": (c) => [`${c} got around the notice`, "The notice was closed or pushed aside, so GuardianGate signed them out."],
@@ -12,6 +16,7 @@ const TEXT = {
     fallback: ["GuardianGate", "Something happened on the PC. Open the app to see."],
   },
   de: {
+    ask: (c, d) => [askMinutes(d) ? `${c} bittet um ${askMinutes(d)} Minuten mehr` : `${c} bittet um mehr Zeit`, "Öffne die App, um ja oder nein zu sagen."],
     "time-up": (c) => [`Die Zeit von ${c} ist um`, "Der PC zeigt den Hinweis. In der App kannst du mehr Zeit geben."],
     bedtime: (c) => [`Schlafenszeit für ${c}`, "Der PC zeigt den Schlafenszeit-Hinweis."],
     "got-around": (c) => [`${c} hat den Hinweis umgangen`, "Der Hinweis wurde geschlossen oder verdeckt, darum hat GuardianGate abgemeldet."],

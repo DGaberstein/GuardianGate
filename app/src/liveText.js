@@ -1,7 +1,7 @@
 import { makeT } from "./i18n.js";
 
 // Texts for the live app (paired with a real PC). Anything not here comes from i18n.js.
-const LIVE = {
+export const LIVE = {
   en: {
     pair_title: "Connect to your child's PC",
     pair_intro: "On the child's PC, open GuardianGate (Start menu), go to Phones and click Pair a phone. Then scan the QR code with this phone's camera.",
@@ -69,6 +69,8 @@ const LIVE = {
     extra_cap: "Extra time per day, at most",
     extra_cap_hint: "Together from this app, the child's PC screen and answered requests.",
     err_extra_cap: "No more extra time today: the most for a day is reached. You can change it in Rules.",
+    t_ask_yes: "{name} gets {n} more minutes.",
+    t_ask_no: "{name} sees your answer: not now.",
     t_skip: "No bedtime tonight for {name}.",
     t_unskip: "Bedtime is back on tonight.",
     t_saved: "Saved. The PC uses the new rules within seconds.",
@@ -130,11 +132,13 @@ const LIVE = {
     ntf_off: "Turn off notifications",
     ntf_denied: "Notifications are blocked for this site. Allow them in the phone's settings, then try again.",
     ntf_unavailable: "Notifications are not available right now. Try again later.",
+    ntfk_ask: "The child asks for more time",
     "ntfk_time-up": "Time is up",
     ntfk_bedtime: "Bedtime started",
     "ntfk_got-around": "The notice was got around",
     "ntfk_wrong-password": "Wrong parent passwords",
     "ntfk_parent-used": "A parent password was used",
+    ntf_ask: "{child} asks for {min} more minutes. Answer on the Today page.",
     "ntf_time-up": "{child}'s time is up.",
     ntf_bedtime: "Bedtime for {child}.",
     "ntf_got-around": "{child} got around the notice and was signed out.",
@@ -208,6 +212,8 @@ const LIVE = {
     extra_cap: "Extrazeit pro Tag, höchstens",
     extra_cap_hint: "Zusammen aus dieser App, dem PC-Bildschirm des Kindes und beantworteten Anfragen.",
     err_extra_cap: "Heute keine weitere Extrazeit: Das Höchste für den Tag ist erreicht. Du kannst es unter Regeln ändern.",
+    t_ask_yes: "{name} bekommt {n} Minuten mehr.",
+    t_ask_no: "{name} sieht deine Antwort: jetzt nicht.",
     t_skip: "Heute keine Schlafenszeit für {name}.",
     t_unskip: "Die Schlafenszeit gilt heute wieder.",
     t_saved: "Gespeichert. Der PC nutzt die neuen Regeln in Sekunden.",
@@ -269,11 +275,13 @@ const LIVE = {
     ntf_off: "Benachrichtigungen ausschalten",
     ntf_denied: "Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Einstellungen des Handys und versuche es nochmal.",
     ntf_unavailable: "Benachrichtigungen gehen gerade nicht. Versuche es später nochmal.",
+    ntfk_ask: "Das Kind bittet um mehr Zeit",
     "ntfk_time-up": "Zeit ist um",
     ntfk_bedtime: "Schlafenszeit beginnt",
     "ntfk_got-around": "Hinweis wurde umgangen",
     "ntfk_wrong-password": "Falsche Eltern-Passwörter",
     "ntfk_parent-used": "Eltern-Passwort benutzt",
+    ntf_ask: "{child} bittet um {min} Minuten mehr. Antworte auf der Seite Heute.",
     "ntf_time-up": "Die Zeit von {child} ist um.",
     ntf_bedtime: "Schlafenszeit für {child}.",
     "ntf_got-around": "{child} hat den Hinweis umgangen und wurde abgemeldet.",

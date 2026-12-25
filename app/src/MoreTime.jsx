@@ -73,7 +73,7 @@ export function ChildAsk({ t, req, asksLeft, onSend, onWithdraw, onDismiss }) {
 }
 
 // What the parent sees on the Today tab.
-export function ParentRequest({ t, name, req, onGive, onDeny }) {
+export function ParentRequest({ t, name, req, onGive, onDeny, busy = false }) {
   if (req?.status !== "pending") return null;
   const less = req.minutes > 15 ? 15 : null;
   return (
@@ -83,9 +83,9 @@ export function ParentRequest({ t, name, req, onGive, onDeny }) {
         {t("req_reason", { reason: t("reason_" + req.reason) })}{req.note ? `: "${req.note}"` : ""}
       </p>
       <div className="request-actions">
-        <button className="btn" onClick={() => onGive(req.minutes)}>{t("req_approve", { n: req.minutes })}</button>
-        {less && <button className="btn alt" onClick={() => onGive(less)}>{t("req_less", { n: less })}</button>}
-        <button className="btn alt" onClick={onDeny}>{t("req_deny")}</button>
+        <button className="btn" disabled={busy} onClick={() => onGive(req.minutes)}>{t("req_approve", { n: req.minutes })}</button>
+        {less && <button className="btn alt" disabled={busy} onClick={() => onGive(less)}>{t("req_less", { n: less })}</button>}
+        <button className="btn alt" disabled={busy} onClick={onDeny}>{t("req_deny")}</button>
       </div>
     </div>
   );
