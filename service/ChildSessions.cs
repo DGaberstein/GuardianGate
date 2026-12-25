@@ -179,11 +179,11 @@ public class ChildRequests
 
         var user = (msg["user"]?.GetValue<string>() ?? "").Trim();
         var password = msg["password"]?.GetValue<string>() ?? "";
-        if (user.Length is 0 or > 256 || password.Length is 0 or > 256) return Fail(callerSid, now, user);
+        if (user.Length is 0 or > 256 || password.Length is 0 or > 256) return Fail(callerSid, now);
 
         var sid = _passwords.Check(user, password);
         var parent = sid == null ? null : _accounts().FirstOrDefault(a => a.Sid == sid && a.IsAdministrator);
-        if (parent == null) return Fail(callerSid, now, user);
+        if (parent == null) return Fail(callerSid, now);
 
         _failures.TryRemove(callerSid, out _);
         foreach (var old in _tokens.Where(t => t.Value.Expires < now).Select(t => t.Key).ToList()) _tokens.TryRemove(old, out _);
@@ -195,14 +195,15 @@ public class ChildRequests
     }
 
     // 5 wrong tries: wait 1 minute. Every further wrong try doubles the wait, up to 30 minutes.
-    private JsonObject Fail(string callerSid, DateTime now, string user)
+    private JsonObject Fail(string callerSid, DateTime now)
     {
         var count = (_failures.TryGetValue(callerSid, out var f) ? f.Count : 0) + 1;
         var until = count >= MaxFailures ? now + TimeSpan.FromMinutes(Math.Min(30, Math.Pow(2, count - MaxFailures))) : DateTime.MinValue;
         _failures[callerSid] = new Failures(count, until);
         _record(callerSid, ActivityEvents.WrongPassword, 1);
-        if (count == MaxFailures) _alert(callerSid, AlertKinds.WrongPassword, user);
-        _audit($"Wrong parent password on the child screen (account typed: {user}, try {count})");
+        // The typed account name is never sent or logged: it can be a password typed into the wrong field.
+        if (count == MaxFailures) _alert(callerSid, AlertKinds.WrongPassword, null);
+        _audit($"Wrong parent password on the child screen of {LinkOf(callerSid)?.ChildName ?? callerSid} (try {count})");
         var reply = new JsonObject { ["type"] = "login", ["ok"] = false, ["error"] = "wrong" };
         if (until > now) { reply["error"] = "wait"; reply["waitSeconds"] = (int)Math.Ceiling((until - now).TotalSeconds); }
         return reply;

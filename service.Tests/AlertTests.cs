@@ -85,10 +85,32 @@ public class ChildScreenAlertTests : IDisposable
         for (var i = 0; i < 4; i++) r.Handle(Kai, 2, JsonNode.Parse("""{"type":"parent-login","user":"Admin","password":"x"}""")!.AsObject());
         Assert.Empty(raised);
         r.Handle(Kai, 2, JsonNode.Parse("""{"type":"parent-login","user":"Admin","password":"x"}""")!.AsObject());
-        Assert.Equal((Kai, AlertKinds.WrongPassword, "Admin"), raised.Single());
+        Assert.Equal((Kai, AlertKinds.WrongPassword, (string?)null), raised.Single()); // the typed name is never sent
         now = now.AddMinutes(2);
         r.Handle(Kai, 2, JsonNode.Parse("""{"type":"parent-login","user":"Admin","password":"right"}""")!.AsObject());
         Assert.Equal((Kai, AlertKinds.ParentUsed, "Admin"), raised[^1]);
+    }
+
+    [Fact]
+    public void TheTypedAccountNameIsNeverSentOrLogged()
+    {
+        // A child may type a password into the name field by mistake; it must not reach the phone or the log.
+        var store = new SettingsStore();
+        store.Save(new FamilySettings(new() { new ChildLink("kai", "Kai", Kai, 60) }));
+        var raised = new List<(string Sid, string Kind, string? Detail)>();
+        var audit = new List<string>();
+        var now = new DateTime(2026, 11, 9, 16, 0, 0);
+        var r = new ChildRequests(store, (_, _) => 3600, () => new() { new("Admin", Parent, true), new("Kai", Kai, false) },
+            new Passwords(), new ChildSessions(), () => now, audit.Add, alert: (s, k, d) => raised.Add((s, k, d)));
+        for (var i = 0; i < 6; i++)
+        {
+            r.Handle(Kai, 2, JsonNode.Parse("""{"type":"parent-login","user":"secret-typed","password":"x"}""")!.AsObject());
+            now = now.AddMinutes(31); // past any wait, so every try is counted
+        }
+        Assert.NotEmpty(raised);
+        Assert.NotEmpty(audit);
+        Assert.DoesNotContain(raised, a => a.Detail != null && a.Detail.Contains("secret-typed"));
+        Assert.DoesNotContain(audit, a => a.Contains("secret-typed"));
     }
 }
 
