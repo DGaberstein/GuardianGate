@@ -185,36 +185,39 @@ public class SettingsStore
         catch (UnauthorizedAccessException) { }
     }
 
-    public void Save(FamilySettings settings)
+    // The service, the settings windows and gg each have their own store; this lock across processes makes
+    // their saves take turns, and Update reads the file again inside it, so no change overwrites another.
+    private const string LockName = "Settings";
+
+    public void Save(FamilySettings settings) => CrossProcessLock.Run(LockName, () => { lock (_gate) SaveLocked(settings); });
+
+    private void SaveLocked(FamilySettings settings)
     {
-        lock (_gate)
+        ProtectedFolder.Ensure();
+        // Never lower the version number or drop fields a newer version wrote.
+        settings = settings with
         {
-            ProtectedFolder.Ensure();
-            // Never lower the version number or drop fields a newer version wrote.
-            settings = settings with
-            {
-                Version = Math.Max(FamilySettings.CurrentVersion, Math.Max(settings.Version, _lastGood?.Version ?? 0)),
-                Extra = settings.Extra ?? _lastGood?.Extra,
-            };
-            AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings, Json));
-            _lastGood = settings;
-            RefreshGoodCopy(settings, force: true);
-        }
+            Version = Math.Max(FamilySettings.CurrentVersion, Math.Max(settings.Version, _lastGood?.Version ?? 0)),
+            Extra = settings.Extra ?? _lastGood?.Extra,
+        };
+        AtomicFile.Write(FilePath, JsonSerializer.Serialize(settings, Json));
+        _lastGood = settings;
+        RefreshGoodCopy(settings, force: true);
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    // Read, change and save as one step, so two phone commands at once cannot overwrite each other.
-    public FamilySettings Update(Func<FamilySettings, FamilySettings> change)
+    // Read, change and save as one step, so two commands at once, in this program or another, cannot overwrite each other.
+    public FamilySettings Update(Func<FamilySettings, FamilySettings> change) => CrossProcessLock.Run(LockName, () =>
     {
         lock (_gate)
         {
-            var before = Load();
+            var before = Load(); // read inside the lock: the file may have been changed by another program
             var after = change(before);
-            if (!ReferenceEquals(before, after)) Save(after);
+            if (!ReferenceEquals(before, after)) SaveLocked(after);
             return after;
         }
-    }
+    });
 }
 
 // Seconds of active use per account and day. Old days are dropped after two weeks.

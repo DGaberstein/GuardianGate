@@ -194,12 +194,18 @@ public static class Cli
                 if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user <windows account name>");
                 var acct = accounts.ListAccounts().FirstOrDefault(a => a.Name.Equals(user, StringComparison.OrdinalIgnoreCase));
                 if (acct == null) return Fail($"No enabled local account named '{user}'.");
-                var settings = store.Load();
-                if (!settings.Links.Any(l => l.Sid == acct.Sid)) return Fail($"'{user}' is not linked.");
-                var links = cmd == "unlink"
-                    ? settings.Links.Where(l => l.Sid != acct.Sid).ToList()
-                    : settings.Links.Select(l => l.Sid == acct.Sid ? l with { Locked = cmd == "lock" } : l).ToList();
-                store.Save(settings with { Links = links });
+                var linked = true;
+                store.Update(settings =>
+                {
+                    if (!settings.Links.Any(l => l.Sid == acct.Sid)) { linked = false; return settings; }
+                    return settings with
+                    {
+                        Links = cmd == "unlink"
+                            ? settings.Links.Where(l => l.Sid != acct.Sid).ToList()
+                            : settings.Links.Select(l => l.Sid == acct.Sid ? l with { Locked = cmd == "lock" } : l).ToList(),
+                    };
+                });
+                if (!linked) return Fail($"'{user}' is not linked.");
                 if (cmd == "unlink") try { WebFilterApplier.Apply(acct.Sid, null); } catch { }
                 Console.WriteLine($"{cmd} done for {user}");
                 return 0;
@@ -209,16 +215,21 @@ public static class Cli
             {
                 if (!opt.TryGetValue("user", out var user)) return Fail("Missing --user");
                 var acct = accounts.ListAccounts().FirstOrDefault(a => a.Name.Equals(user, StringComparison.OrdinalIgnoreCase));
-                var settings = store.Load();
-                var link = acct == null ? null : settings.Links.FirstOrDefault(l => l.Sid == acct.Sid);
-                if (link == null) return Fail($"'{user}' is not linked. Use: link --user {user}");
-                var w = link.Web ?? new WebFilterSettings();
-                if (opt.TryGetValue("block", out var b)) w = w with { Blocked = WebFilterPolicy.CleanList(b.Split(',')) };
-                if (opt.TryGetValue("only", out var o)) w = w with { OnlyAllowed = WebFilterPolicy.CleanList(o.Split(',')) };
-                if (opt.TryGetValue("safesearch", out var ss)) w = w with { SafeSearch = ss == "on" };
-                if (opt.TryGetValue("private-windows", out var pw)) w = w with { NoPrivateWindows = pw == "off" };
-                if (opt.TryGetValue("filter", out var f)) w = w with { On = f == "on" };
-                store.Save(settings with { Links = settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = w } : l).ToList() });
+                WebFilterSettings? changed = null;
+                store.Update(settings =>
+                {
+                    var link = acct == null ? null : settings.Links.FirstOrDefault(l => l.Sid == acct.Sid);
+                    if (link == null) return settings;
+                    var web = link.Web ?? new WebFilterSettings();
+                    if (opt.TryGetValue("block", out var b)) web = web with { Blocked = WebFilterPolicy.CleanList(b.Split(',')) };
+                    if (opt.TryGetValue("only", out var o)) web = web with { OnlyAllowed = WebFilterPolicy.CleanList(o.Split(',')) };
+                    if (opt.TryGetValue("safesearch", out var ss)) web = web with { SafeSearch = ss == "on" };
+                    if (opt.TryGetValue("private-windows", out var pw)) web = web with { NoPrivateWindows = pw == "off" };
+                    if (opt.TryGetValue("filter", out var f)) web = web with { On = f == "on" };
+                    changed = web;
+                    return settings with { Links = settings.Links.Select(l => l.Sid == acct!.Sid ? l with { Web = web } : l).ToList() };
+                });
+                if (changed is not { } w) return Fail($"'{user}' is not linked. Use: link --user {user}");
                 Console.WriteLine($"Web filter for {user}: {(w.On ? "on" : "off")}, blocked: {string.Join(' ', w.Blocked ?? new())}, " +
                                   $"only-allowed: {string.Join(' ', w.OnlyAllowed ?? new())}, safe search {(w.SafeSearch ? "on" : "off")}, " +
                                   $"private windows {(w.NoPrivateWindows ? "blocked" : "allowed")}. Applies the next time the child is signed in (within 30 s).");

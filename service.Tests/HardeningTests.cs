@@ -116,6 +116,18 @@ public class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void TwoProgramsUpdatingAtOnceLoseNothing()
+    {
+        // Two stores stand for the service and the settings window: each has its own memory, only the file is shared.
+        new SettingsStore().Save(new FamilySettings(new()));
+        var service = new SettingsStore();
+        var window = new SettingsStore();
+        void Add(SettingsStore store, string who) { for (var i = 0; i < 50; i++) { var n = who + i; store.Update(s => s with { Links = s.Links.Append(new ChildLink(n, n, "S-1-5-21-" + n, 60)).ToList() }); } }
+        Parallel.Invoke(() => Add(service, "a"), () => Add(window, "b"));
+        Assert.Equal(100, new SettingsStore().Load().Links.Count);
+    }
+
+    [Fact]
     public void UsageStoreStartsEvenWhenItsFileIsDamaged()
     {
         Directory.CreateDirectory(_dir);
