@@ -174,6 +174,7 @@ export const LIVE = {
     "ntf_parent-used": "Parent password used on {child}'s PC ({detail}).",
     ntfk_problem: "GuardianGate has a problem on the PC",
     ntf_problem: "GuardianGate on the PC cannot read its settings, so the rules may not apply. Check the rules on the PC.",
+    ntf_problem_admin: "{child} has an administrator account, so GuardianGate can be switched off from it. Make it a standard account on the PC.",
   },
   de: {
     pair_title: "Mit dem PC deines Kindes verbinden",
@@ -347,8 +348,15 @@ export const LIVE = {
     "ntf_parent-used": "Eltern-Passwort am PC von {child} benutzt ({detail}).",
     ntfk_problem: "GuardianGate hat ein Problem am PC",
     ntf_problem: "GuardianGate am PC kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Prüfe die Regeln am PC.",
+    ntf_problem_admin: "{child} hat ein Administrator-Konto, darum kann GuardianGate damit ausgeschaltet werden. Mach es am PC zu einem Standard-Konto.",
   },
 };
+
+// The text for an alert: a problem alert has its own text per detail (ProblemDetails in service/Alerts.cs).
+export function notifyKey(kind, detail) {
+  const special = kind === "problem" && detail ? "ntf_problem_" + detail : null;
+  return special && LIVE.en[special] ? special : "ntf_" + kind;
+}
 
 export function makeLiveT(lang) {
   const base = makeT(lang);

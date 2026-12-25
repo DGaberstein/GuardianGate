@@ -247,6 +247,17 @@ public class RulesWorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public void AnAdministratorChildIsReportedToTheParentOnceADay()
+    {
+        _host.AccountList[0] = new WinAccount("Kai", Kai, true);
+        TickAt(TimeSpan.Zero);
+        TickAt(TimeSpan.FromMinutes(1));
+        var problems = AlertsSent().Where(a => a.Kind == AlertKinds.Problem).ToList();
+        Assert.Single(problems);
+        Assert.Equal((Kai, ProblemDetails.AdminChild), (problems[0].ChildSid, problems[0].Detail));
+    }
+
+    [Fact]
     public void SystemProtectionIsPutBackEveryTenMinutes()
     {
         TickAt(TimeSpan.Zero);

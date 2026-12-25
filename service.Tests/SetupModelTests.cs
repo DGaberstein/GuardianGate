@@ -138,4 +138,37 @@ public class SetupModelTests
         Assert.NotEqual(Environment.UserName, Preview.ParentName, StringComparer.OrdinalIgnoreCase);
         Assert.Contains(Preview.Accounts, a => a.Sid == Preview.ParentSid && a.IsAdministrator);
     }
+
+    private const string Me = "S-1-5-21-1001";
+    private static List<WinAccount> Accounts() => new()
+    {
+        new("Parent", Me, true), new("Kai", "S-1-5-21-5", false), new("Anna", "S-1-5-21-6", false),
+        new("Guest", "S-1-5-21-501", false), new("Tom", "S-1-5-21-7", true),
+    };
+
+    [Fact]
+    public void EveryStandardAccountWithoutRulesIsAWarning()
+    {
+        var rows = ProtectionChecks.AccountRows(Accounts(), new() { Kai() }, Me);
+        Assert.Contains(rows, r => r.Ok && r.Text.StartsWith("Kai"));
+        Assert.Contains(rows, r => !r.Ok && r.Text == Txt.S("Anna can use this PC without any limits", "Anna kann diesen PC ohne Grenzen nutzen"));
+        Assert.Contains(rows, r => !r.Ok && r.Text.StartsWith("Guest"));
+        Assert.DoesNotContain(rows, r => r.Text.StartsWith("Parent") || r.Text.StartsWith("Tom")); // other administrators: not children
+    }
+
+    [Fact]
+    public void AnAdministratorChildIsNeverOk()
+    {
+        var tom = new ChildLink("tom", "Tom", "S-1-5-21-7", 60);
+        var rows = ProtectionChecks.AccountRows(Accounts(), new() { Kai(), tom }, Me);
+        Assert.Contains(rows, r => !r.Ok && r.Text.StartsWith("Tom"));
+        Assert.False(rows.All(r => r.Ok));
+    }
+
+    [Fact]
+    public void AGoneAccountIsShown()
+    {
+        var rows = ProtectionChecks.AccountRows(new() { new("Parent", Me, true) }, new() { Kai() }, Me);
+        Assert.Single(rows); Assert.False(rows[0].Ok); Assert.StartsWith("Kai", rows[0].Text);
+    }
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { LIVE } from "../src/liveText.js";
+import { LIVE, notifyKey } from "../src/liveText.js";
 
 // Every alert kind the PC can raise (service/Alerts.cs AlertKinds) has a toast text, a switch label and a push text,
 // in English and German.
@@ -33,6 +33,19 @@ for (const lang of ["en", "de"]) {
     }
   });
 }
+
+test("a problem alert about an administrator child has its own texts", () => {
+  assert.equal(notifyKey("problem", "admin"), "ntf_problem_admin");
+  assert.equal(notifyKey("problem", "settings"), "ntf_problem");
+  assert.equal(notifyKey("time-up", "admin"), "ntf_time-up");
+  for (const lang of ["en", "de"]) {
+    assert.ok(LIVE[lang].ntf_problem_admin.includes("{child}"));
+    assert.ok(swText[lang].problem("Kai", "admin")[0].includes("Kai"));
+    assert.notEqual(swText[lang].problem("Kai", "admin")[1], swText[lang].problem("Kai", "")[1]);
+  }
+  const alerts = fs.readFileSync(new URL("../../service/Alerts.cs", import.meta.url), "utf8");
+  assert.match(alerts, /AdminChild = "admin"/);
+});
 
 test("the ask push names the minutes", () => {
   assert.equal(swText.en.ask("Kai", "30|homework|")[0], "Kai asks for 30 more minutes");

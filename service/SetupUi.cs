@@ -698,8 +698,18 @@ internal static class ProtectionChecks
             result.Add((inPlace, inPlace ? Txt.S("The web filter for the whole PC is on", "Der Webfilter für den ganzen PC ist an")
                                          : Txt.S("The web filter for the whole PC is not in place yet (it is applied within a minute)", "Der Webfilter für den ganzen PC wirkt noch nicht (er wird in einer Minute gesetzt)")));
         }
-        var accounts = new AccountService().ListAccounts();
-        foreach (var l in new SettingsStore().Load().Links)
+        string me;
+        try { me = SetupActions.CurrentUserSid; } catch { me = ""; }
+        result.AddRange(AccountRows(new AccountService().ListAccounts(), new SettingsStore().Load().Links, me));
+        return result;
+    }
+
+    // One row per child, and a warning for every other standard account (Guest too) that has no rules: a child
+    // could simply use it. An administrator child is never OK. Other administrators are parents, not listed.
+    public static List<(bool Ok, string Text)> AccountRows(List<WinAccount> accounts, List<ChildLink> links, string currentSid)
+    {
+        var result = new List<(bool, string)>();
+        foreach (var l in links)
         {
             var a = accounts.FirstOrDefault(x => x.Sid == l.Sid);
             if (a == null) result.Add((false, Txt.S($"{l.ChildName}: the account no longer exists", $"{l.ChildName}: Das Konto gibt es nicht mehr")));
@@ -707,6 +717,8 @@ internal static class ProtectionChecks
                 ? Txt.S($"{l.ChildName} is an administrator and could switch GuardianGate off", $"{l.ChildName} ist Administrator und könnte GuardianGate ausschalten")
                 : Txt.S($"{l.ChildName} uses a standard account", $"{l.ChildName} nutzt ein Standard-Konto")));
         }
+        foreach (var a in accounts.Where(a => !a.IsAdministrator && a.Sid != currentSid && links.All(l => l.Sid != a.Sid)))
+            result.Add((false, Txt.S($"{a.Name} can use this PC without any limits", $"{a.Name} kann diesen PC ohne Grenzen nutzen")));
         return result;
     }
 }

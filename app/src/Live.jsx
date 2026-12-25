@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Connection, isInstalledApp, disableNotifications, enableNotifications, forgetPairing, loadPairing, notificationsOn, notificationsSupported, pair, parsePairLink } from "./relay.js";
 import { LANGS, detectLang } from "./i18n.js";
-import { makeLiveT } from "./liveText.js";
+import { makeLiveT, notifyKey } from "./liveText.js";
 import { useTheme } from "./theme.js";
 import Dots, { dotTime } from "./Dots.jsx";
 import Hero from "./Hero.jsx";
@@ -213,7 +213,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
     const handlers = {
       onStatus: (kind, lastSeen) => setStatus({ kind, lastSeen }),
       onState: (s) => setState(s),
-      onNotify: (n) => say(t("ntf_" + n.kind, { child: n.child || "", detail: n.detail || "", min: String(n.detail || "").split("|")[0] })),
+      onNotify: (n) => say(t(notifyKey(n.kind, n.detail), { child: n.child || "", detail: n.detail || "", min: String(n.detail || "").split("|")[0] })),
     };
     const c = pc ? new PcConnection(handlers) : new Connection(pairing, handlers);
     conn.current = c;

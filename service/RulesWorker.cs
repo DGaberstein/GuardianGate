@@ -142,9 +142,10 @@ public class RulesWorker : BackgroundService
         {
             var acct = _accountCache.FirstOrDefault(a => a.Sid == link.Sid);
             if (acct == null) { _log.LogWarning("Linked account for {Child} no longer exists", link.ChildName); continue; }
-            // Warn once per service run, not every tick.
+            // Warn once per service run, not every tick. The parent hears it once a day (Alerts.Raise).
             if (acct.IsAdministrator && _adminWarned.Add(link.Sid))
                 _log.LogWarning("TAMPER RISK: {Child} is an administrator, protection is not reliable", link.ChildName);
+            if (acct.IsAdministrator) _alerts.Raise(AlertKinds.Problem, link.Sid, ProblemDetails.AdminChild);
             if (!acct.IsAdministrator) _adminWarned.Remove(link.Sid);
 
             // Browser rules are written into the child's own registry hive, which exists while they are signed in.

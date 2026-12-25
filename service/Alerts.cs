@@ -15,10 +15,17 @@ public static class AlertKinds
     public const string ParentUsed = "parent-used";  // a parent password was used on the child's screen
 
     public const string Ask = "ask";                 // the child asked for more time (detail: "minutes|reason|note")
-    public const string Problem = "problem";         // the service cannot read its settings; always sent, so not in All
+    public const string Problem = "problem";         // something stops the rules; always sent, so not in All
 
     // The kinds a phone can choose.
     public static readonly string[] All = { Ask, TimeUp, Bedtime, GotAround, WrongPassword, ParentUsed };
+}
+
+// The detail of a Problem alert says what is wrong (app texts ntf_problem_<detail>, sw.js problem).
+public static class ProblemDetails
+{
+    public const string Settings = "settings";   // the settings cannot be read
+    public const string AdminChild = "admin";    // a linked child has an administrator account
 }
 
 public record Alert(string Kind, string ChildSid, string? Detail, DateTime AtUtc);

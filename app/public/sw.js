@@ -13,7 +13,9 @@ const TEXT = {
     "got-around": (c) => [`${c} got around the notice`, "The notice was closed or pushed aside, so GuardianGate signed them out."],
     "wrong-password": (c) => [`Wrong parent passwords on ${c}'s PC`, "5 wrong tries on the notice. It waits before the next try."],
     "parent-used": (c, d) => [`Parent password used on ${c}'s PC`, d ? `Signed in as ${d}.` : "A parent signed in on the notice."],
-    problem: (c) => [c ? `GuardianGate has a problem on ${c}'s PC` : "GuardianGate has a problem on the PC", "It cannot read its settings, so the rules may not apply. Open GuardianGate on the PC and check the rules."],
+    problem: (c, d) => d === "admin"
+      ? [`${c} has an administrator account`, "GuardianGate can be switched off from it. Make it a standard account on the PC."]
+      : [c ? `GuardianGate has a problem on ${c}'s PC` : "GuardianGate has a problem on the PC", "It cannot read its settings, so the rules may not apply. Open GuardianGate on the PC and check the rules."],
     fallback: ["GuardianGate", "Something happened on the PC. Open the app to see."],
   },
   de: {
@@ -23,7 +25,9 @@ const TEXT = {
     "got-around": (c) => [`${c} hat den Hinweis umgangen`, "Der Hinweis wurde geschlossen oder verdeckt, darum hat GuardianGate abgemeldet."],
     "wrong-password": (c) => [`Falsche Eltern-Passwörter am PC von ${c}`, "5 falsche Versuche am Hinweis. Vor dem nächsten Versuch gibt es eine Wartezeit."],
     "parent-used": (c, d) => [`Eltern-Passwort am PC von ${c} benutzt`, d ? `Angemeldet als ${d}.` : "Ein Elternteil hat sich am Hinweis angemeldet."],
-    problem: (c) => [c ? `GuardianGate hat ein Problem am PC von ${c}` : "GuardianGate hat ein Problem am PC", "Es kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Öffne GuardianGate am PC und prüfe die Regeln."],
+    problem: (c, d) => d === "admin"
+      ? [`${c} hat ein Administrator-Konto`, "Damit kann GuardianGate ausgeschaltet werden. Mach es am PC zu einem Standard-Konto."]
+      : [c ? `GuardianGate hat ein Problem am PC von ${c}` : "GuardianGate hat ein Problem am PC", "Es kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Öffne GuardianGate am PC und prüfe die Regeln."],
     fallback: ["GuardianGate", "Auf dem PC ist etwas passiert. Öffne die App."],
   },
 };
