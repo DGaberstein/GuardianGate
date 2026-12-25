@@ -7,6 +7,7 @@ import Dots, { dotTime } from "./Dots.jsx";
 import Hero from "./Hero.jsx";
 import TabIcon from "./TabIcon.jsx";
 import { timeChoices } from "./timeField.js";
+import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 
@@ -238,7 +239,20 @@ function Header({ t, status }) {
   );
 }
 
-function Today({ t, lang, kid, color, send }) {
+// One send at a time per page: while a command is on its way its buttons are off, so a double tap cannot count twice.
+function useOneSend(send) {
+  const latest = useRef(send);
+  latest.current = send;
+  const [busy, setBusy] = useState(false);
+  const run = useMemo(() => once(async (...args) => {
+    setBusy(true);
+    try { return await latest.current(...args); } finally { setBusy(false); }
+  }), []);
+  return [run, busy];
+}
+
+function Today({ t, lang, kid, color, send: sendNow }) {
+  const [send, busy] = useOneSend(sendNow);
   const today = kid.today ?? {};
   const limit = today.limitWithExtraMinutes ?? kid.limitMinutes;
   const unlimited = limit >= 1440;
@@ -265,7 +279,7 @@ function Today({ t, lang, kid, color, send }) {
         </p>
       </div>
       <div className="actions">
-        <button className={"btn" + (kid.locked ? " locked" : "")}
+        <button className={"btn" + (kid.locked ? " locked" : "")} disabled={busy}
           onClick={() => send({ type: "update-child", childId: kid.childId, locked: !kid.locked }, t(kid.locked ? "t_unlocked" : "t_locked", { name: kid.name }))}>
           {kid.locked ? t("unlock") : t("lock")}
         </button>
@@ -273,11 +287,11 @@ function Today({ t, lang, kid, color, send }) {
       <h2>{t("more")}</h2>
       <div className="seg" role="group" aria-label={t("more")}>
         {[15, 30, 60].map((n) => (
-          <button key={n} onClick={() => send({ type: "extra-time", childId: kid.childId, minutes: n }, t("t_extra", { n, name: kid.name }))}>+{n} min</button>
+          <button key={n} disabled={busy} onClick={() => send({ type: "extra-time", childId: kid.childId, minutes: n }, t("t_extra", { n, name: kid.name }))}>+{n} min</button>
         ))}
       </div>
       {today.bedtimeOn && (
-        <button className="btn alt" style={{ width: "100%", marginTop: 16 }}
+        <button className="btn alt" style={{ width: "100%", marginTop: 16 }} disabled={busy}
           onClick={() => send({ type: "update-child", childId: kid.childId, skipBedtimeTonight: !kid.bedtimeSkipped },
             kid.bedtimeSkipped ? t("t_unskip") : t("t_skip", { name: kid.name }))}>
           {kid.bedtimeSkipped ? t("undoSkip") : t("skipBed")}
@@ -298,7 +312,8 @@ function MinuteSelect({ t, value, onChange, label }) {
   );
 }
 
-function Rules({ t, lang, kid, send }) {
+function Rules({ t, lang, kid, send: sendNow }) {
+  const [send, busy] = useOneSend(sendNow);
   const [week, setWeek] = useState(() => DAYS.map((d) => ({ ...kid.week[d] })));
   const [adding, setAdding] = useState(false);
   const dayNames = useMemo(() => {
@@ -337,7 +352,7 @@ function Rules({ t, lang, kid, send }) {
         ))}
       </ul>
       <button className="linkish" onClick={() => setWeek((w) => [w[0], { ...w[0] }, { ...w[0] }, { ...w[0] }, ...w.slice(4)])}>{t("copyMon")}</button>
-      <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={save}>{t("save")}</button>
+      <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={save}>{t("save")}</button>
 
       <h2 style={{ marginTop: 26 }}>{t("exc")}</h2>
       <p className="sub">{t("exc_sub")}</p>
@@ -346,19 +361,19 @@ function Rules({ t, lang, kid, send }) {
         {exceptions.map((e, i) => (
           <Row key={e.from + i} title={e.from === e.to ? fmtDate(e.from) : `${fmtDate(e.from)} – ${fmtDate(e.to)}`}
             hint={[minutesLabel(t, e.rule.limitMinutes), e.rule.bedtimeOn ? `${e.rule.bedtimeStart}–${e.rule.bedtimeEnd}` : t("nobed"), e.note].filter(Boolean).join(" · ")}>
-            <button className="linkish" onClick={() => saveExceptions(exceptions.filter((_, j) => j !== i))}>{t("remove")}</button>
+            <button className="linkish" disabled={busy} onClick={() => saveExceptions(exceptions.filter((_, j) => j !== i))}>{t("remove")}</button>
           </Row>
         ))}
       </ul>
       {adding
-        ? <AddException t={t} start={week[0]} onCancel={() => setAdding(false)}
+        ? <AddException t={t} start={week[0]} busy={busy} onCancel={() => setAdding(false)}
             onAdd={async (ex) => { if (await saveExceptions([...exceptions, ex])) setAdding(false); }} />
         : <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => setAdding(true)}>{t("exc_add")}</button>}
     </div>
   );
 }
 
-function AddException({ t, start, onAdd, onCancel }) {
+function AddException({ t, start, busy, onAdd, onCancel }) {
   const today = new Date().toLocaleDateString("sv"); // yyyy-mm-dd in local time
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -384,7 +399,7 @@ function AddException({ t, start, onAdd, onCancel }) {
       </div>
       <label className="field"><span>{t("exc_note")}</span><input value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="actions">
-        <button className="btn" disabled={!valid}
+        <button className="btn" disabled={!valid || busy}
           onClick={() => onAdd({ from, to, note: note.trim() || null, rule: { limitMinutes: minutes, bedtimeOn: bed, bedtimeStart: bedStart, bedtimeEnd: bedEnd } })}>{t("exc_save")}</button>
         <button className="btn alt" onClick={onCancel}>{t("cancel")}</button>
       </div>
@@ -392,7 +407,8 @@ function AddException({ t, start, onAdd, onCancel }) {
   );
 }
 
-function Web({ t, kid, send }) {
+function Web({ t, kid, send: sendNow }) {
+  const [send, busy] = useOneSend(sendNow);
   const w = kid.web ?? {};
   const [on, setOn] = useState(!!w.on);
   const [safe, setSafe] = useState(w.safeSearch ?? true);
@@ -430,7 +446,7 @@ function Web({ t, kid, send }) {
           <small>{t("web_only_hint")}</small>
         </label>
       )}
-      <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={save}>{t("save")}</button>
+      <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={save}>{t("save")}</button>
     </div>
   );
 }

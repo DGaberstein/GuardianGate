@@ -341,6 +341,7 @@ internal sealed class AskArea : Section
     private readonly int _width;
     private JsonObject? _ask;
     private bool _formOpen;
+    private readonly OneAtATime _sending = new();
     private string _shown = "";
     public int AsksLeft { get; private set; }
     public bool CanAsk => _ask == null && AsksLeft > 0;
@@ -403,10 +404,19 @@ internal sealed class AskArea : Section
         cancel.Click += (_, _) => { _formOpen = false; Render(); };
         send.Click += async (_, _) =>
         {
+            if (!_sending.TryBegin()) return;
             send.Enabled = false;
             var m = int.Parse(minutes.Value, CultureInfo.InvariantCulture);
-            var reply = await _service.Send(new JsonObject { ["type"] = "ask", ["minutes"] = m, ["reason"] = reason.Value, ["note"] = note.Box.Text.Trim() });
-            send.Enabled = true;
+            JsonObject? reply;
+            try
+            {
+                reply = await _service.Send(new JsonObject { ["type"] = "ask", ["minutes"] = m, ["reason"] = reason.Value, ["note"] = note.Box.Text.Trim() });
+            }
+            finally
+            {
+                send.Enabled = true;
+                _sending.End();
+            }
             if (reply?["type"]?.GetValue<string>() == "ok")
             {
                 _ask = new JsonObject { ["minutes"] = m, ["status"] = "pending", ["given"] = 0 };
@@ -452,7 +462,10 @@ internal sealed class AskArea : Section
         var b = Look.Button(button);
         b.Click += async (_, _) =>
         {
-            await _service.Send(new JsonObject { ["type"] = type });
+            if (!_sending.TryBegin()) return;
+            b.Enabled = false;
+            try { await _service.Send(new JsonObject { ["type"] = type }); }
+            finally { b.Enabled = true; _sending.End(); }
             _ask = null;
             Render();
             _changed();
@@ -476,6 +489,9 @@ internal sealed class ParentPanel : Section
     private readonly FlowLayoutPanel _login = Column();
     private readonly FlowLayoutPanel _choices = Column();
     private readonly FlowLayoutPanel _choiceButtons = new() { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, MaximumSize = new Size(560, 0), BackColor = Color.Transparent };
+    private readonly RoundButton _ok = Look.Button(Txt.S("Continue", "Weiter"), primary: true);
+    private readonly OneAtATime _signingIn = new();
+    private readonly OneAtATime _doing = new();
     private string? _token;
     private DateTime _tokenUntil;
     public event Action? Closed;
@@ -493,7 +509,7 @@ internal sealed class ParentPanel : Section
         _message.TextChanged += (_, _) => _message.Visible = _message.Text != "";
 
         var cancel = Look.Button(Txt.S("Cancel", "Abbrechen"));
-        var ok = Look.Button(Txt.S("Continue", "Weiter"), primary: true);
+        var ok = _ok;
         ok.Click += async (_, _) => await SignIn();
         cancel.Click += (_, _) => Close();
         _password.Box.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SignIn(); } };
@@ -528,7 +544,7 @@ internal sealed class ParentPanel : Section
             if (parents.Count > 0) _who.SelectedIndex = 0;
         }
         if (SignedIn) ShowChoices(status);
-        else if (Controls.Contains(_choices)) Reset(); // the parent sign-in ran out
+        else if (Controls.Contains(_choices)) SignInRanOut();
     }
 
     public void Reset()
@@ -545,8 +561,21 @@ internal sealed class ParentPanel : Section
     {
         var user = _who.SelectedText;
         if (user.Length == 0 || _password.Box.Text.Length == 0) return;
+        if (!_signingIn.TryBegin()) return; // a double Enter must not send the password twice
         _message.Text = "";
-        var reply = await _service.Send(new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Box.Text });
+        _ok.Enabled = false;
+        _ok.Text = Txt.S("Checking…", "Wird geprüft…");
+        JsonObject? reply;
+        try
+        {
+            reply = await _service.Send(new JsonObject { ["type"] = "parent-login", ["user"] = user, ["password"] = _password.Box.Text });
+        }
+        finally
+        {
+            _ok.Text = Txt.S("Continue", "Weiter");
+            _ok.Enabled = true;
+            _signingIn.End();
+        }
         _password.Box.Text = "";
         if (reply == null) { _message.Text = Txt.S("GuardianGate is not answering. Try again.", "GuardianGate antwortet nicht. Bitte nochmal."); return; }
         if (reply["ok"]?.GetValue<bool>() == true)
@@ -593,11 +622,30 @@ internal sealed class ParentPanel : Section
 
     private async Task Do(string action, int minutes)
     {
-        if (!SignedIn) { Reset(); return; }
-        var reply = await _service.Send(new JsonObject { ["type"] = "parent-action", ["token"] = _token, ["action"] = action, ["minutes"] = minutes });
+        if (!SignedIn) { SignInRanOut(); return; }
+        if (!_doing.TryBegin()) return; // a double click on "+30 min" must not give 60
+        foreach (Control c in _choiceButtons.Controls) c.Enabled = false;
+        JsonObject? reply;
+        try
+        {
+            reply = await _service.Send(new JsonObject { ["type"] = "parent-action", ["token"] = _token, ["action"] = action, ["minutes"] = minutes });
+        }
+        finally
+        {
+            foreach (Control c in _choiceButtons.Controls) c.Enabled = true;
+            _doing.End();
+        }
         if (reply?["ok"]?.GetValue<bool>() == true) { _tokenUntil = DateTime.Now + ChildRequests.TokenLife - TimeSpan.FromSeconds(10); _shownFor = ""; }
+        else if (reply?["error"]?.GetValue<string>() == "signed out") SignInRanOut();
         else Reset();
         _changed();
+    }
+
+    // The parent sign-in ran out: back to the sign-in form, with a note instead of a silent reset.
+    private void SignInRanOut()
+    {
+        Reset();
+        _message.Text = Txt.S("Your sign-in ran out. Please sign in again.", "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.");
     }
 }
 
