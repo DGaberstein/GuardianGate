@@ -52,6 +52,7 @@ builder.Services.AddSingleton<UsageStore>();
 builder.Services.AddSingleton<ActivityStore>();
 builder.Services.AddSingleton<Alerts>();
 builder.Services.AddSingleton<ChildSessions>();
+builder.Services.AddSingleton<IPcHost, WindowsPcHost>();
 builder.Services.AddSingleton<IPasswordCheck, WindowsPasswordCheck>();
 builder.Services.AddSingleton(sp =>
 {

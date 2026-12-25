@@ -14,7 +14,7 @@ public class RulesWorker : BackgroundService
     public const string ChildWindowArgument = "--child-window";
 
     private readonly ILogger<RulesWorker> _log;
-    private readonly AccountService _accounts;
+    private readonly IPcHost _host;
     private readonly SettingsStore _settings;
     private readonly UsageStore _usage;
     private readonly ChildSessions _children;
@@ -30,10 +30,10 @@ public class RulesWorker : BackgroundService
     private DateTime _heartbeat = DateTime.MinValue;
     private readonly Stopwatch _sinceLastTick = new();
 
-    public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
+    public RulesWorker(ILogger<RulesWorker> log, IPcHost host, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
     {
         _alerts = alerts;
-        _log = log; _accounts = accounts; _settings = settings; _usage = usage; _children = children; _activity = activity;
+        _log = log; _host = host; _settings = settings; _usage = usage; _children = children; _activity = activity;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -41,7 +41,7 @@ public class RulesWorker : BackgroundService
         _log.LogInformation("GuardianGate service started");
         try
         {
-            SystemHardening.Apply();
+            _host.Harden();
             _log.LogInformation("Safe Mode protection and time zone lock are in place");
         }
         catch (Exception ex) { _log.LogError(ex, "Could not apply Safe Mode protection or the time zone lock"); }
@@ -51,7 +51,10 @@ public class RulesWorker : BackgroundService
         {
             while (!stop.IsCancellationRequested)
             {
-                try { RunTick(); }
+                // Real time since the last tick, so a slow tick does not lose time. A long gap (sleep, hibernate) is not counted.
+                var elapsed = (int)Math.Round(_sinceLastTick.Elapsed.TotalSeconds);
+                _sinceLastTick.Restart();
+                try { RunTick(Math.Clamp(elapsed, 0, 15)); }
                 catch (Exception ex) { _log.LogError(ex, "Tick failed, will try again"); }
                 // Shows an update that this version runs (Updater.SelfUpdate rolls back without it).
                 if (DateTime.UtcNow - _heartbeat >= UpdateHealth.Every)
@@ -66,34 +69,30 @@ public class RulesWorker : BackgroundService
         finally { try { _usage.Flush(); } catch { } try { _activity.Flush(); } catch { } }
     }
 
-    private void RunTick()
+    // One pass of the rules. elapsed: seconds since the last pass (0 to 15).
+    internal void RunTick(int elapsed)
     {
-        // Real time since the last tick, so a slow tick does not lose time. A long gap (sleep, hibernate) is not counted.
-        var elapsed = (int)Math.Round(_sinceLastTick.Elapsed.TotalSeconds);
-        _sinceLastTick.Restart();
-        elapsed = Math.Clamp(elapsed, 0, 15);
-
         // The time zone should not change now that standard users lack the right. If it does, log it.
         TimeZoneInfo.ClearCachedData();
         var zone = TimeZoneInfo.Local.Id;
         if (_timeZone != null && _timeZone != zone)
             _log.LogWarning("TAMPER CHECK: time zone changed from {Old} to {New}", _timeZone, zone);
         _timeZone = zone;
-        var now = DateTime.Now;
+        var now = _host.Now;
 
         var settings = _settings.Load();
         var day = DateOnly.FromDateTime(now);
         if (DateTime.UtcNow - _accountsLoaded > AccountRefresh || settings.Links.Any(l => _accountCache.All(a => a.Sid != l.Sid)))
         {
-            _accountCache = _accounts.ListAccounts();
+            _accountCache = _host.Accounts();
             _accountsLoaded = DateTime.UtcNow;
         }
-        var sessions = SessionApi.List();
+        var sessions = _host.Sessions();
 
         if (DateTime.UtcNow - _dnsChecked > TimeSpan.FromMinutes(1))
         {
             _dnsChecked = DateTime.UtcNow;
-            try { foreach (var c in DnsFilter.Apply(settings.DnsFilter)) _log.LogInformation("Web filter for the whole PC: {Change}", c); }
+            try { foreach (var c in _host.ApplyDns(settings.DnsFilter)) _log.LogInformation("Web filter for the whole PC: {Change}", c); }
             catch (Exception ex) { _log.LogWarning("Could not apply the whole-PC web filter: {Msg}", ex.Message); }
         }
 
@@ -102,7 +101,7 @@ public class RulesWorker : BackgroundService
 
         // An unlinked child gets their browser rules removed.
         foreach (var sid in _appliedWeb.Keys.Where(k => settings.Links.All(l => l.Sid != k)).ToList())
-        { WebFilterApplier.Apply(sid, null); _appliedWeb.Remove(sid); }
+        { _host.ApplyWeb(sid, null); _appliedWeb.Remove(sid); }
 
         foreach (var link in settings.Links)
         {
@@ -119,7 +118,7 @@ public class RulesWorker : BackgroundService
             {
                 var key = System.Text.Json.JsonSerializer.Serialize(link.Web);
                 if (!_appliedWeb.TryGetValue(link.Sid, out var last) || last != key)
-                    if (WebFilterApplier.Apply(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
+                    if (_host.ApplyWeb(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
             }
 
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
@@ -148,28 +147,34 @@ public class RulesWorker : BackgroundService
         if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
         if (!_children.BlockedSince.ContainsKey(session.Id) && verdict != Verdict.Locked)
             _alerts.Raise(verdict == Verdict.Bedtime ? AlertKinds.Bedtime : AlertKinds.TimeUp, link.Sid);
-        if (_children.KeepWhileBlocked(session.Id, link.Sid, now)) return;
+        // After two rounds on the notice today the parent wait is short (ChildSessions.ParentWaitFor).
+        if (_children.KeepWhileBlocked(session.Id, link.Sid, now, RoundsToday(link.Sid, day))) return;
 
         var reason = _children.SignOutReason(session.Id, link.Sid, now);
         _activity.AddEvent(link.Sid, day, reason);
         if (reason == ActivityEvents.ScreenClosed) _alerts.Raise(AlertKinds.GotAround, link.Sid);
         _log.LogInformation("Ending session {Id} for {Child}: {Verdict} ({Reason})", session.Id, link.ChildName, verdict, reason);
-        SessionApi.Disconnect(session.Id);
+        _host.Disconnect(session.Id);
         _children.Unblocked(session.Id);
+    }
+
+    // Times the child was sent to the sign-in screen today, whether the wait ran out or the notice was got around.
+    private int RoundsToday(string sid, DateOnly day)
+    {
+        var events = _activity.Get(sid, day)?.Events;
+        return events == null ? 0 : events.GetValueOrDefault(ActivityEvents.TimeUp) + events.GetValueOrDefault(ActivityEvents.ScreenClosed);
     }
 
     // Starts the window in the child's session when it is not running (first sign-in, or it was closed).
     private void EnsureChildWindow(UserSession session, ChildLink link)
     {
-        var now = DateTime.Now;
+        var now = _host.Now;
         if (_children.HelperAlive(session.Id, link.Sid, now)) return;
         if (_children.LastLaunch.TryGetValue(session.Id, out var last) && now - last < RelaunchPause) return;
         _children.LastLaunch[session.Id] = now;
-        var exe = Environment.ProcessPath;
-        if (exe == null) return;
         try
         {
-            SessionLauncher.Start(session.Id, exe, ChildWindowArgument);
+            _host.StartChildWindow(session.Id);
             _launchFailedLogged.Remove(session.Id);
         }
         catch (Exception ex)

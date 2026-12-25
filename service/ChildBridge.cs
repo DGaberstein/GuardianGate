@@ -47,6 +47,32 @@ public static class ChildPipe
     public static int? ClientSession(NamedPipeServerStream pipe) =>
         GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid) && ProcessIdToSessionId(pid, out var s) ? (int)s : null;
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    // The full path of the program on the other end of the pipe, or null when Windows does not tell.
+    public static string? ClientProgram(NamedPipeServerStream pipe)
+    {
+        if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid)) return null;
+        var process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            var name = new StringBuilder(1024);
+            var size = name.Capacity;
+            return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString(0, size) : null;
+        }
+        finally { CloseHandle(process); }
+    }
+
     // Services run in session 0, which no signed-in user can start programs in. A pipe served from any
     // other session is someone pretending to be GuardianGate, so the child window will not talk to it
     // (it would otherwise be a way to catch a parent's password).
@@ -86,6 +112,15 @@ public class ChildBridge : BackgroundService
 
     public ChildBridge(ILogger<ChildBridge> log, ChildRequests requests) { _log = log; _requests = requests; }
 
+    // Only the GuardianGate program itself (the window the service starts) may report that the notice is up.
+    // Another program the child starts can still ask for its status, but its reports change nothing.
+    public static bool TrustedClient(string? clientPath, string? servicePath)
+    {
+        if (string.IsNullOrWhiteSpace(clientPath) || string.IsNullOrWhiteSpace(servicePath)) return false;
+        try { return string.Equals(Path.GetFullPath(clientPath), Path.GetFullPath(servicePath), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         var security = new PipeSecurity();
@@ -124,6 +159,8 @@ public class ChildBridge : BackgroundService
             {
                 var session = ChildPipe.ClientSession(pipe);
                 if (session == null) return;
+                var trusted = TrustedClient(ChildPipe.ClientProgram(pipe), Environment.ProcessPath);
+                var warned = false;
                 string? sid = null;
                 while (pipe.IsConnected && !stop.IsCancellationRequested)
                 {
@@ -135,7 +172,19 @@ public class ChildBridge : BackgroundService
                     sid ??= Caller(pipe);
                     if (sid == null) return;
                     JsonObject reply;
-                    try { reply = JsonNode.Parse(line) is JsonObject msg ? _requests.Handle(sid, session.Value, msg) : Bad(); }
+                    try
+                    {
+                        if (JsonNode.Parse(line) is JsonObject msg)
+                        {
+                            if (!trusted && !warned && msg["type"] is JsonValue v && v.TryGetValue<string>(out var t) && t == "status")
+                            {
+                                warned = true;
+                                _log.LogWarning("TAMPER CHECK: a program that is not GuardianGate reports the notice in session {Session}; ignored", session.Value);
+                            }
+                            reply = _requests.Handle(sid, session.Value, msg, trusted);
+                        }
+                        else reply = Bad();
+                    }
                     catch (System.Text.Json.JsonException) { reply = Bad(); }
                     await ChildPipe.WriteLineAsync(pipe, reply.ToJsonString(), stop);
                 }

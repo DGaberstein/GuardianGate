@@ -12,6 +12,9 @@ public class ChildSessions
 {
     // How long the "time is up" screen may stay up, waiting for a parent, before the child is signed out.
     public static readonly TimeSpan ParentWait = TimeSpan.FromMinutes(3);
+    // After two rounds on the notice in one day (signed out after the wait, or the notice got around), the wait is short.
+    public static readonly TimeSpan ShortParentWait = TimeSpan.FromSeconds(30);
+    public const int FullRoundsPerDay = 2;
     // Time the window gets to appear after the PC becomes blocked.
     public static readonly TimeSpan StartupGrace = TimeSpan.FromSeconds(15);
     // The window reports every 2 seconds. Silence longer than this means it was closed or killed.
@@ -24,6 +27,12 @@ public class ChildSessions
     public ConcurrentDictionary<int, Helper> Helpers { get; } = new();
     public ConcurrentDictionary<int, DateTime> BlockedSince { get; } = new();
     public ConcurrentDictionary<int, DateTime> LastLaunch { get; } = new();
+    // The parent wait of the current round per session (ParentWaitFor).
+    public ConcurrentDictionary<int, TimeSpan> Wait { get; } = new();
+
+    public static TimeSpan ParentWaitFor(int roundsToday) => roundsToday >= FullRoundsPerDay ? ShortParentWait : ParentWait;
+
+    private TimeSpan WaitOf(int sessionId) => Wait.TryGetValue(sessionId, out var w) ? w : ParentWait;
 
     public void Report(int sessionId, string sid, bool overlayShown, bool overlayInFront, DateTime now, string? app = null)
     {
@@ -37,11 +46,13 @@ public class ChildSessions
         Helpers.TryGetValue(sessionId, out var h) && h.Sid == sid && now - h.LastSeen <= HelperTimeout;
 
     // Called while the rules say "blocked". True means: keep the session, the blocking screen is up and a parent may come.
-    public bool KeepWhileBlocked(int sessionId, string sid, DateTime now)
+    // roundsToday: how often the child was already sent to the sign-in screen today; it sets the wait of a new round.
+    public bool KeepWhileBlocked(int sessionId, string sid, DateTime now, int roundsToday = 0)
     {
+        if (!BlockedSince.ContainsKey(sessionId)) Wait[sessionId] = ParentWaitFor(roundsToday);
         var since = BlockedSince.GetOrAdd(sessionId, now);
         var waited = now - since;
-        if (waited > ParentWait) return false;
+        if (waited > WaitOf(sessionId)) return false;
         if (waited <= StartupGrace) return true;
         if (!Helpers.TryGetValue(sessionId, out var h) || h.Sid != sid) return false;
         if (now - h.LastSeen > HelperTimeout) return false;
@@ -57,13 +68,13 @@ public class ChildSessions
     public string SignOutReason(int sessionId, string sid, DateTime now)
     {
         var since = BlockedSince.TryGetValue(sessionId, out var s) ? s : now;
-        return now - since > ParentWait ? ActivityEvents.TimeUp : ActivityEvents.ScreenClosed;
+        return now - since > WaitOf(sessionId) ? ActivityEvents.TimeUp : ActivityEvents.ScreenClosed;
     }
 
     public int? SecondsUntilSignOut(int sessionId, DateTime now) =>
-        BlockedSince.TryGetValue(sessionId, out var since) ? Math.Max(0, (int)(ParentWait - (now - since)).TotalSeconds) : null;
+        BlockedSince.TryGetValue(sessionId, out var since) ? Math.Max(0, (int)(WaitOf(sessionId) - (now - since)).TotalSeconds) : null;
 
-    public void Unblocked(int sessionId) => BlockedSince.TryRemove(sessionId, out _);
+    public void Unblocked(int sessionId) { BlockedSince.TryRemove(sessionId, out _); Wait.TryRemove(sessionId, out _); }
 }
 
 // Checks a Windows user name and password. Returns the account's SID, or null when they do not match.
@@ -103,14 +114,16 @@ public class ChildRequests
         _now = now ?? (() => DateTime.Now); _audit = audit ?? (_ => { }); _record = record ?? ((_, _, _) => { });
     }
 
-    public JsonObject Handle(string callerSid, int sessionId, JsonObject msg)
+    // trustedProgram: the pipe client is the GuardianGate program itself (ChildBridge.TrustedClient). Only then does a
+    // status report count as "the notice is up and in front"; any other program still gets its answer but changes nothing.
+    public JsonObject Handle(string callerSid, int sessionId, JsonObject msg, bool trustedProgram = true)
     {
         var type = msg["type"]?.GetValue<string>();
         try
         {
             return type switch
             {
-                "status" => Status(callerSid, sessionId, msg),
+                "status" => Status(callerSid, sessionId, msg, trustedProgram),
                 "parent-login" => Login(callerSid, sessionId, msg),
                 "parent-action" => Action(callerSid, sessionId, msg),
                 "ask" => AskForTime(callerSid, msg),
@@ -141,10 +154,10 @@ public class ChildRequests
 
     private ChildLink? LinkOf(string sid) => _store.Load().Links.FirstOrDefault(l => l.Sid == sid);
 
-    private JsonObject Status(string sid, int sessionId, JsonObject msg)
+    private JsonObject Status(string sid, int sessionId, JsonObject msg, bool trustedProgram)
     {
         var now = _now();
-        _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now,
+        if (trustedProgram) _sessions.Report(sessionId, sid, msg["overlay"]?.GetValue<bool>() ?? false, msg["inFront"]?.GetValue<bool>() ?? false, now,
             msg["app"]?.GetValue<string>() is string app ? ActivityStore.Clean(app) : null);
         var settings = _store.Load();
         var link = settings.Links.FirstOrDefault(l => l.Sid == sid);
