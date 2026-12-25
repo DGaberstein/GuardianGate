@@ -2,13 +2,15 @@
 //   node tools/phone-sim.mjs pair "<pairing link>" [name]      -> saves phone.json (holds this test phone's keys)
 //   node tools/phone-sim.mjs send type=get-state
 //   node tools/phone-sim.mjs send type=update-child childId=ab12 limitMinutes=90
+//   node tools/phone-sim.mjs send type=extra-time childId=ab12 minutes=30 cmdId=try1   (the same cmdId again = "Try again")
+// GG_PHONE_FILE=<path> keeps the keys somewhere else than tools/phone.json (several test phones, tests).
 // The link is shown on the PC: GuardianGate settings, Phones, Pair a phone, Copy link (or "gg relay-invite").
 // Messages are end-to-end encrypted exactly like the phone app (app/src/relay.js).
 import fs from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
 
 const [, , mode, ...rest] = process.argv;
-const file = new URL("./phone.json", import.meta.url);
+const file = process.env.GG_PHONE_FILE || new URL("./phone.json", import.meta.url);
 const aad = (family, dir) => new TextEncoder().encode(`gg1|${family}|${dir}`);
 const importKey = (b64url) => crypto.subtle.importKey("raw", Buffer.from(b64url, "base64url"), "AES-GCM", false, ["encrypt", "decrypt"]);
 
@@ -44,12 +46,13 @@ if (mode === "pair") {
   const key = await importKey(cfg.key);
   // Either one JSON argument, or key=value pairs (easier in PowerShell): send type=update-child childId=ab12 locked=true
   const msg = rest[0]?.trim().startsWith("{") ? JSON.parse(rest[0]) : Object.fromEntries(rest.map((kv) => {
-    const i = kv.indexOf("="); const v = kv.slice(i + 1);
-    return [kv.slice(0, i), v === "true" ? true : v === "false" ? false : v !== "" && !isNaN(v) ? Number(v) : v];
+    const i = kv.indexOf("="); const k = kv.slice(0, i); const v = kv.slice(i + 1);
+    if (k === "cmdId" || k === "id") return [k, v]; // ids stay text, also when they look like numbers
+    return [k, v === "true" ? true : v === "false" ? false : v !== "" && !isNaN(v) ? Number(v) : v];
   }));
   msg.reqId = Date.now();
   msg.ts = Date.now();
-  msg.id = crypto.randomUUID();
+  msg.id ??= crypto.randomUUID(); // a given id= sends a recorded message again (the PC must refuse it)
   const ws = new WebSocket(cfg.relay.replace("http", "ws") + `/family/${cfg.family}/phone`, {
     headers: { Authorization: "Bearer " + cfg.phoneToken },
   });

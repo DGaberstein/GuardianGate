@@ -30,6 +30,24 @@ jobs:
       - name: Tests (each failing test is listed in the log)
         shell: pwsh
         run: dotnet test service.Tests --nologo --logger "console;verbosity=normal"
+      - name: Install the relay packages
+        run: npm install --no-audit --no-fund
+        working-directory: relay
+      - name: End-to-end test (phone simulator, local relay, the PC side)
+        shell: pwsh
+        env:
+          GG_E2E_RELAY: http://127.0.0.1:8787
+        run: |
+          $relay = Start-Process npx.cmd -ArgumentList 'wrangler','dev','--port','8787','--ip','127.0.0.1' -WorkingDirectory relay -PassThru -NoNewWindow
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+            try { Invoke-WebRequest "$env:GG_E2E_RELAY/" -UseBasicParsing -SkipHttpErrorCheck -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep 2 }
+          }
+          if (-not $up) { Write-Error 'the local relay did not start'; exit 1 }
+          dotnet test service.Tests --nologo --no-build --filter "FullyQualifiedName~RelayEndToEnd" --logger "console;verbosity=normal"
+          $code = $LASTEXITCODE
+          Stop-Process -Id $relay.Id -Force -ErrorAction SilentlyContinue
+          exit $code
       - name: Build release zip
         shell: pwsh
         run: ./installer/build-release.ps1 -SkipTests
