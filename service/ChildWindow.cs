@@ -696,6 +696,11 @@ internal sealed class BlockScreen
     private readonly Action _changed;
     private readonly List<Form> _forms = new();
     private readonly System.Windows.Forms.Timer _keepFront = new() { Interval = 500 };
+    // Screens can change while the notice is up (a screen plugged in, Win+P, a new resolution): checked every 2 seconds
+    // and on the Windows display-change event, and the notice is made again for the new screens.
+    private readonly System.Windows.Forms.Timer _screenCheck = new() { Interval = 2000 };
+    private readonly List<Rectangle> _builtFor = new();
+    private JsonObject? _shown;
     private Label? _title, _info, _countdown;
     private DotText? _dots;
     private Button? _parentButton, _askButton;
@@ -728,7 +733,38 @@ internal sealed class BlockScreen
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     private const int GwlExStyle = -20, WsExTopmost = 0x8;
+
+    // Windows' own list of virtual desktops (Win+Ctrl+D). Only "is this window on the desktop in use" is asked.
+    [ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IVirtualDesktopManager
+    {
+        [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr topLevelWindow, out int onCurrentDesktop);
+        [PreserveSig] int GetWindowDesktopId(IntPtr topLevelWindow, out Guid desktopId);
+        [PreserveSig] int MoveWindowToDesktop(IntPtr topLevelWindow, ref Guid desktopId);
+    }
+    private static readonly Guid VirtualDesktopManagerId = new("aa509086-5ca9-4c25-8f95-589d3c07b48a");
+    private IVirtualDesktopManager? _desktops;
+    private bool _desktopsTried;
+
+    // When Windows cannot say (an older Windows, the COM call fails), the window counts as on the desktop in use.
+    private bool OnCurrentDesktop(IntPtr hwnd)
+    {
+        try
+        {
+            if (!_desktopsTried)
+            {
+                _desktopsTried = true;
+                var type = Type.GetTypeFromCLSID(VirtualDesktopManagerId);
+                _desktops = type == null ? null : Activator.CreateInstance(type) as IVirtualDesktopManager;
+            }
+            if (_desktops == null) return true;
+            return _desktops.IsWindowOnCurrentVirtualDesktop(hwnd, out var on) != 0 || on != 0;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidComObjectException) { return true; }
+    }
 
     // Windows does not let a program in the background take the keyboard. Joining the input of the window
     // that has it is the usual way for a full-screen notice like this one to come to the front.
@@ -755,22 +791,51 @@ internal sealed class BlockScreen
         _keepFront.Tick += (_, _) =>
         {
             if (!Visible || InFront()) return;
+            // Put back what was minimised, hidden or moved to another screen, then take the front again.
+            for (var i = _forms.Count - 1; i >= 0; i--)
+            {
+                var f = _forms[i];
+                if (f.IsDisposed) continue;
+                if (f.WindowState != FormWindowState.Normal) f.WindowState = FormWindowState.Normal;
+                if (i < _builtFor.Count && f.Bounds != _builtFor[i]) f.Bounds = _builtFor[i];
+                if (!f.Visible) f.Show();
+            }
             ForceFront(_forms[0]);
         };
+        _screenCheck.Tick += (_, _) => CheckScreens();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) =>
+        {
+            // Raised on another thread; the notice is rebuilt on its own.
+            var host = _forms.Count > 0 ? _forms[0] : null;
+            if (host != null && !host.IsDisposed && host.IsHandleCreated) host.BeginInvoke(CheckScreens);
+        };
+    }
+
+    private void CheckScreens()
+    {
+        if (!Visible || _preview || _shown == null) return;
+        if (!NoticeCheck.ScreensChanged(_builtFor, Screen.AllScreens.Select(s => s.Bounds).ToList())) return;
+        var status = _shown;
+        TearDown();
+        Show(status);
     }
 
     public bool Visible => _forms.Count > 0;
 
-    // True when nothing can be used past the blocking screen: either it has the keyboard, or the window that does
-    // is a normal one lying underneath it. Another always-on-top window (a full-screen game, the Start menu) is not.
+    // True when nothing can be used past the blocking screen (the rules are in NoticeCheck.InFront): every notice
+    // window is shown, not minimised, still covers its screen and is on the virtual desktop in use, and the window
+    // with the keyboard is ours or a normal one lying underneath.
     public bool InFront()
     {
         if (!Visible) return false;
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return false;
         GetWindowThreadProcessId(hwnd, out var pid);
-        if (pid == Environment.ProcessId) return true;
-        return (GetWindowLong(hwnd, GwlExStyle) & WsExTopmost) == 0;
+        var states = _forms.Select((f, i) => f.IsDisposed || !f.IsHandleCreated
+            ? new NoticeWindowState(false, false, false, true)
+            : new NoticeWindowState(IsWindowVisible(f.Handle), IsIconic(f.Handle) || f.WindowState == FormWindowState.Minimized,
+                i < _builtFor.Count && NoticeCheck.Covers(f.Bounds, _builtFor[i]), OnCurrentDesktop(f.Handle))).ToList();
+        return NoticeCheck.InFront(states, pid == Environment.ProcessId, (GetWindowLong(hwnd, GwlExStyle) & WsExTopmost) != 0);
     }
 
     public void Show(JsonObject s)
@@ -778,6 +843,7 @@ internal sealed class BlockScreen
         // Built and filled in completely before it is shown, then faded in: no half-drawn screen.
         var fresh = !Visible;
         if (fresh) Build();
+        _shown = s;
         var verdict = s["verdict"]?.GetValue<string>() ?? "";
         var name = s["name"]?.GetValue<string>() ?? "";
         (string title, string info) = verdict switch
@@ -829,6 +895,8 @@ internal sealed class BlockScreen
     {
         _closing = false;
         var screens = Screen.AllScreens.OrderByDescending(x => x.Primary).ToList();
+        _builtFor.Clear();
+        _builtFor.AddRange(screens.Select(s => s.Bounds));
         foreach (var screen in screens)
         {
             var form = new LockForm
@@ -894,7 +962,7 @@ internal sealed class BlockScreen
         _others.Clear();
         for (var i = 1; i < _forms.Count; i++) _others.Add(OtherScreen(_forms[i], Scale(_forms[i], screens[i]), screens[i].Bounds.Width));
 
-        if (!_preview) _keepFront.Start();
+        if (!_preview) { _keepFront.Start(); _screenCheck.Start(); }
     }
 
     // What another screen shows: the glow, the dotted shield, the title and the message (no buttons).
@@ -938,7 +1006,13 @@ internal sealed class BlockScreen
     {
         if (!Visible) return;
         Closed?.Invoke();
+        TearDown();
+    }
+
+    private void TearDown()
+    {
         _keepFront.Stop();
+        _screenCheck.Stop();
         _clock.Stop();
         _closing = true;
         foreach (var f in _forms) { f.Close(); f.Dispose(); }
