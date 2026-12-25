@@ -11,8 +11,13 @@ public static class ParentApp
     public static int Setup(string[] args) => Start(args, () => SetupActions.IsInstalled && SetupActions.RunningFromInstallDir ? NewSettings() : new SetupWizard());
     public static int Settings(string[] args) => Start(args, () => SetupActions.IsInstalled ? NewSettings() : new SetupWizard());
 
-    // The new settings window (web page in WebView2) when this PC can show it, else the older one.
-    public static Form NewSettings() => WebUi.Available ? new WebWindow(Txt.S("GuardianGate settings", "GuardianGate-Einstellungen")) : new SettingsForm();
+    public enum Window { Web, Older }
+
+    // The new settings window (web page in WebView2) when this PC can show it and it started, else the older one.
+    public static Window SettingsKind(bool webAvailable, bool webFailed) => webAvailable && !webFailed ? Window.Web : Window.Older;
+
+    public static Form NewSettings() => SettingsKind(WebUi.Available, webFailed: false) == Window.Web
+        ? new WebWindow(Txt.S("GuardianGate settings", "GuardianGate-Einstellungen")) : new SettingsForm();
     public static int Uninstall(string[] args) => Start(args, () => new UninstallForm());
     public static int Cleanup(string[] args) => Start(args, () => new UninstallForm(cleanupOnly: true));
 
@@ -28,12 +33,31 @@ public static class ParentApp
             Application.SetHighDpiMode(HighDpiMode.DpiUnawareGdiScaled); // Windows scales the whole window, text stays sharp
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(make());
+            Application.Run(new WindowSwap(make()));
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         ui.Join();
         return 0;
+    }
+}
+
+// Runs the first window. When the new settings window cannot start (WebView2 fails), the older settings window
+// becomes the main window in its place, so the parent always gets a settings window.
+internal sealed class WindowSwap : ApplicationContext
+{
+    public WindowSwap(Form first)
+    {
+        MainForm = first;
+        if (first is WebWindow web)
+            web.StartFailed += () =>
+            {
+                if (ParentApp.SettingsKind(webAvailable: true, webFailed: true) != ParentApp.Window.Older) return;
+                var older = new SettingsForm();
+                MainForm = older; // set before the web window closes, so closing it does not end the program
+                older.Show();
+                web.Close();
+            };
     }
 }
 

@@ -16,6 +16,14 @@ public class SetupModelTests
         Assert.Equal(new[] { SetupOrder.Install }, SetupOrder.Steps(update: true)); // an update changes no rules or accounts
     }
 
+    [Theory]
+    [InlineData(true, false, ParentApp.Window.Web)]
+    [InlineData(true, true, ParentApp.Window.Older)]   // WebView2 is there but did not start
+    [InlineData(false, false, ParentApp.Window.Older)]
+    [InlineData(false, true, ParentApp.Window.Older)]
+    public void TheOlderSettingsWindowOpensWhenTheNewOneCannot(bool webAvailable, bool webFailed, ParentApp.Window expected) =>
+        Assert.Equal(expected, ParentApp.SettingsKind(webAvailable, webFailed));
+
     [Fact]
     public void PresetFridayHasAFreeNightAndSundayASchoolNight()
     {

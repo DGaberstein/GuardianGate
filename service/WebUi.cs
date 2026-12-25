@@ -52,6 +52,9 @@ internal sealed class WebWindow : Form
     private readonly PcBridge _bridge;
     private readonly string _page;
 
+    // WebView2 could not start in this window.
+    public event Action? StartFailed;
+
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     public WebWindow(string title, string page = "")
@@ -79,9 +82,9 @@ internal sealed class WebWindow : Form
         }
         catch (Exception ex)
         {
+            // The problem report keeps the details; the older settings window opens instead (WindowSwap in SetupUi.cs).
             CrashLog.Write(ex, "web window");
-            InApp.Show(this, Txt.S("This window could not start (WebView2): ", "Dieses Fenster konnte nicht starten (WebView2): ") + ex.Message, "GuardianGate", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            Close();
+            if (StartFailed != null) StartFailed(); else Close();
             return;
         }
         var web = _view.CoreWebView2;
