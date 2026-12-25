@@ -17,10 +17,12 @@ public sealed class FakePcHost : IPcHost
 
     public List<WinAccount> Accounts() => AccountList;
     public List<UserSession> Sessions() => SessionList;
+    public HashSet<string> WebFails { get; } = new(); // children whose browser rules throw
     public void Disconnect(int sessionId) => Disconnected.Add(sessionId);
     public void Logoff(int sessionId) => LoggedOff.Add(sessionId);
     public void StartChildWindow(int sessionId) => Started.Add(sessionId);
-    public bool ApplyWeb(string sid, WebFilterSettings? settings) => true;
+    public bool ApplyWeb(string sid, WebFilterSettings? settings) =>
+        WebFails.Contains(sid) ? throw new InvalidOperationException("the registry cannot be written") : true;
     public List<string> ApplyDns(string? level) => new();
     public void Harden() { }
     public List<string> Reports { get; } = new();
@@ -179,6 +181,20 @@ public class RulesWorkerLoopTests : IDisposable
         restarted.RunTick(5);
         Assert.Single(AlertsSent());
         Assert.DoesNotContain(AlertKinds.Problem, AlertKinds.All); // always sent, not a phone choice
+    }
+
+    [Fact]
+    public void OneChildsProblemDoesNotStopTheRulesForTheOthers()
+    {
+        const string Ben = "S-1-5-21-6";
+        _store.Update(s => s with { Links = s.Links.Prepend(new ChildLink("ben", "Ben", Ben, 60, BedtimeOn: false)).ToList() });
+        _host.AccountList.Add(new WinAccount("Ben", Ben, false));
+        _host.SessionList.Add(new UserSession(Session + 1, "Ben", "PC", Ben, Active: true));
+        _host.WebFails.Add(Ben); // Ben comes first in the list and his browser rules throw every round
+        OutOfTime();
+        RunUntil(20, windowInFront: false);
+        Assert.Equal(new[] { Session }, _host.Disconnected); // Kai is still sent away
+        Assert.Single(_host.Reports); // one report for Ben today, not one per round
     }
 
     [Theory]

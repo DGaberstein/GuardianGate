@@ -30,6 +30,8 @@ public class RulesWorker : BackgroundService
     private DateTime _heartbeat = DateTime.MinValue;
     private static readonly TimeSpan ProblemEvery = TimeSpan.FromHours(1);
     private DateTime _problemTold = DateTime.MinValue;
+    private readonly HashSet<string> _childProblems = new();
+    private DateOnly _childProblemDay;
     private readonly Stopwatch _sinceLastTick = new();
 
     public RulesWorker(ILogger<RulesWorker> log, IPcHost host, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
@@ -130,16 +132,33 @@ public class RulesWorker : BackgroundService
 
             // Browser rules are written into the child's own registry hive, which exists while they are signed in.
             // Only rewritten when the settings changed, so the browser never sees a gap in the block list.
+            // A problem with one child is reported and the others are still checked in this round.
             if (sessions.Any(s => s.Sid == link.Sid))
             {
-                var key = System.Text.Json.JsonSerializer.Serialize(link.Web);
-                if (!_appliedWeb.TryGetValue(link.Sid, out var last) || last != key)
-                    if (_host.ApplyWeb(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
+                try
+                {
+                    var key = System.Text.Json.JsonSerializer.Serialize(link.Web);
+                    if (!_appliedWeb.TryGetValue(link.Sid, out var last) || last != key)
+                        if (_host.ApplyWeb(link.Sid, link.Web)) _appliedWeb[link.Sid] = key;
+                }
+                catch (Exception ex) { ChildProblem(link, day, ex, "web rules"); }
             }
 
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
-                Enforce(link, session, day, now, elapsed, ChildSessions.SignOutAfterMinutes(settings));
+            {
+                try { Enforce(link, session, day, now, elapsed, ChildSessions.SignOutAfterMinutes(settings)); }
+                catch (Exception ex) { ChildProblem(link, day, ex, "rules"); }
+            }
         }
+    }
+
+    // Logged and reported once per child and day, so a lasting problem does not fill the log every 5 seconds.
+    private void ChildProblem(ChildLink link, DateOnly day, Exception ex, string where)
+    {
+        if (_childProblemDay != day) { _childProblems.Clear(); _childProblemDay = day; }
+        if (!_childProblems.Add(link.Sid)) return;
+        _log.LogError(ex, "Could not apply the {Where} for {Child}, the other children are still checked", where, link.ChildName);
+        _host.ProblemReport(ex, where + " for one child");
     }
 
     private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed, int signOutAfter)
