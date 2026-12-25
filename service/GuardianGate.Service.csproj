@@ -19,6 +19,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
     <PackageReference Include="System.DirectoryServices.AccountManagement" Version="8.0.1" />
+    <!-- The new windows are web pages (the same app as on the phone) inside WebView2, which Windows 10/11 has. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
   <ItemGroup>
     <!-- Keep Forms and Drawing names out of the service code; the UI file imports them itself. -->
@@ -26,6 +28,8 @@
     <Using Remove="System.Drawing" />
     <InternalsVisibleTo Include="GuardianGate.Service.Tests" />
     <EmbeddedResource Include="icon.ico" LogicalName="GuardianGate.icon.ico" />
+    <!-- The pages of the new windows (installer\build-webui.ps1 makes them). Without them the older windows are used. -->
+    <EmbeddedResource Include="webui\**\*" LogicalName="webui/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
 

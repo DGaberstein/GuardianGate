@@ -16,3 +16,11 @@ app/ios/
 
 # local photos and screenshots from test devices (never pushed)
 /images*/
+
+# made by installer\build-webui.ps1
+service/webui/
+# a downloaded package for building without internet
+packages/
+
+# local offline package source (points at packages/, which is not pushed)
+/nuget.config

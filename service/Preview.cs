@@ -95,6 +95,7 @@ public static class Preview
         var ui = new Thread(() =>
         {
             Application.EnableVisualStyles();
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
             void Shot(Form f, string name, Action? before = null)
             {
                 f.StartPosition = FormStartPosition.Manual;
@@ -114,7 +115,7 @@ public static class Preview
 
             using (var l = new PreviewLauncher()) Shot(l, "0-preview");
             // Each screen on its own, so one that fails does not stop the others.
-            void Try(string name, Action a) { try { a(); } catch (Exception ex) { Console.WriteLine($"{name}: {ex.GetType().Name}: {ex.Message}"); } }
+            void Try(string name, Action a) { try { a(); } catch (Exception ex) { Console.WriteLine($"{name}: {ex.GetType().Name}: {ex.Message}"); if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1") Console.WriteLine(ex); } }
             Try("setup", () =>
             {
                 using var w = new SetupWizard();
@@ -155,6 +156,16 @@ public static class Preview
                 Shot(q, "9b-question");
             });
             Try("problem-report", () => { using var d = new CrashDialog(SampleReport()); Shot(d, "9-problem-report"); });
+            Try("web-settings", () =>
+            {
+                if (!WebUi.Available) { Console.WriteLine("web-settings: WebView2 or the page files are missing"); return; }
+                using var w = new WebWindow("GuardianGate") { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), ShowInTaskbar = false };
+                w.Show();
+                foreach (var (tab, name) in new[] { ((string?)null, "w1-settings-today"), ("Rules", "w2-settings-rules"), ("Report", "w3-settings-report"), ("Phones", "w4-settings-phones"), ("Protection", "w5-settings-protection") })
+                {
+                    if (w.Shot(Path.Combine(outDir, name + ".png"), tab)) done++; else { Console.WriteLine("web-settings: the page did not load"); break; }
+                }
+            });
             Try("add-child", () => { using var d = new AddChildDialog(Accounts); Shot(d, "5b-add-child"); });
             Try("exception", () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
             Try("uninstall", () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });

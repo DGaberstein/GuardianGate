@@ -444,4 +444,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .toast{font-family:var(--mono);font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
 .toast::before{background:var(--accent);box-shadow:0 0 8px var(--accent)}
 .view.on > *{animation:rise .35s var(--ease) both}
+/* ---------- inside the program on the PC (WebView2): the full window, the menu on the left ---------- */
+body.pc{display:block;padding:0;min-height:100vh;zoom:1!important;overflow:hidden}
+body.pc .livewrap{display:block}
+html:has(body.pc){overflow:hidden}
+body.pc .phone{position:fixed;inset:0;width:auto;height:auto;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;flex-direction:row;background:transparent}
+body.pc .phone::after{content:none}
+body.pc .nav{position:static;order:-1;display:flex;flex-direction:column;gap:4px;width:200px;flex:none;height:100vh;padding:18px 12px;border-radius:0;border:0;
+  border-right:1px solid var(--line);background:rgba(6,6,7,.92);box-shadow:none}
+body.pc .nav button{display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:12px 14px;font-size:13px;text-align:left;width:100%}
+body.pc .nav button span{font-size:12px}
+body.pc .screen{flex:1;min-width:0;height:100vh;overflow-x:hidden;overflow-y:auto;padding:34px 40px 60px;scrollbar-width:thin;scrollbar-color:#2b2b30 transparent}
+body.pc .screen::-webkit-scrollbar{display:block;width:10px}
+body.pc .screen::-webkit-scrollbar-thumb{background:#2b2b30;border-radius:8px;border:2px solid var(--bg)}
+body.pc .view{max-width:760px;margin:0 auto}
+body.pc h1{font-size:34px}
+body.pc .hero{margin:0 0 18px}
+body.pc .toast{bottom:24px}
+@media(max-width:820px){body.pc .nav{width:68px}body.pc .nav button span{display:none}body.pc .screen{padding:24px 22px 50px}}
+.btn.small{padding:8px 12px;font-size:11px;margin-left:8px}
+.pairbox{display:flex;gap:22px;align-items:center;margin-top:16px;padding:18px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
+.pairbox img{border-radius:12px;background:#fff;padding:8px;flex:none}
+.pairbox .code{font:700 26px/1 var(--mono);letter-spacing:.14em;margin:12px 0 16px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

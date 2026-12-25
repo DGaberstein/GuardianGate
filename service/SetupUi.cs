@@ -8,8 +8,11 @@ namespace GuardianGate.Service;
 // without them they restart themselves and Windows asks for an administrator's password.
 public static class ParentApp
 {
-    public static int Setup(string[] args) => Start(args, () => SetupActions.IsInstalled && SetupActions.RunningFromInstallDir ? new SettingsForm() : new SetupWizard());
-    public static int Settings(string[] args) => Start(args, () => SetupActions.IsInstalled ? new SettingsForm() : new SetupWizard());
+    public static int Setup(string[] args) => Start(args, () => SetupActions.IsInstalled && SetupActions.RunningFromInstallDir ? NewSettings() : new SetupWizard());
+    public static int Settings(string[] args) => Start(args, () => SetupActions.IsInstalled ? NewSettings() : new SetupWizard());
+
+    // The new settings window (web page in WebView2) when this PC can show it, else the older one.
+    public static Form NewSettings() => WebUi.Available ? new WebWindow(Txt.S("GuardianGate settings", "GuardianGate-Einstellungen")) : new SettingsForm();
     public static int Uninstall(string[] args) => Start(args, () => new UninstallForm());
     public static int Cleanup(string[] args) => Start(args, () => new UninstallForm(cleanupOnly: true));
 

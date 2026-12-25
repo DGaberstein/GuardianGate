@@ -6,18 +6,22 @@ import { useTheme } from "./theme.js";
 import Dots, { dotTime } from "./Dots.jsx";
 import Hero from "./Hero.jsx";
 import TabIcon from "./TabIcon.jsx";
+import { PcConnection } from "./pcBridge.js";
+import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
+// In the program on the PC: no phone pairing of its own, but the PC's phones and protection.
+const PC_TABS = ["today", "rules", "web", "report", "family", "phones", "protection"];
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const MINUTES = [...Array.from({ length: 49 }, (_, i) => i * 15), 1440];
 const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
 
-function Switch({ label, on, onChange, disabled }) {
+export function Switch({ label, on, onChange, disabled }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
 }
 
-function Row({ title, hint, children }) {
+export function Row({ title, hint, children }) {
   return (
     <li>
       <div><b>{title}</b>{hint && <small>{hint}</small>}</div>
@@ -26,7 +30,7 @@ function Row({ title, hint, children }) {
   );
 }
 
-function Choice({ value, onChange, options }) {
+export function Choice({ value, onChange, options }) {
   return (
     <div className="seg" role="group">
       {options.map(([id, text]) => (
@@ -42,7 +46,7 @@ export default function Live() {
   const lang = detectLang(langPref);
   const t = useMemo(() => makeLiveT(lang), [lang]);
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === "en" ? "en-GB" : lang;
     localStorage.setItem("gg.lang", langPref);
   }, [lang, langPref]);
   useEffect(() => {
@@ -119,7 +123,7 @@ function Pair({ t, onPaired }) {
     </div>
   );
 }
-function Home({ t, lang, pairing, onUnpair, appearance }) {
+export function Home({ t, lang, pairing, onUnpair, appearance, pc }) {
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
   const [state, setState] = useState(null);
   const [tab, setTab] = useState("today");
@@ -129,14 +133,15 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
   const toastTimer = useRef();
 
   useEffect(() => {
-    const c = new Connection(pairing, {
+    const handlers = {
       onStatus: (kind, lastSeen) => setStatus({ kind, lastSeen }),
       onState: (s) => setState(s),
       onNotify: (n) => say(t("ntf_" + n.kind, { child: n.child || "", detail: n.detail || "" })),
-    });
+    };
+    const c = pc ? new PcConnection(handlers) : new Connection(pairing, handlers);
     conn.current = c;
     return () => c.close();
-  }, [pairing]);
+  }, [pairing, pc]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const say = (text) => {
@@ -175,10 +180,10 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
   return (
     <>
       <div className="screen">
-        <Header t={t} status={status} />
+        {!pc && <Header t={t} status={status} />}
         {!state && <p className="sub">{t("waiting")}</p>}
         {state && kids.length === 0 && <p className="sub">{t("nokids", { pc: state.machine })}</p>}
-        {state && kids.length > 1 && tab !== "family" && (
+        {state && kids.length > 1 && !["family", "phones", "protection"].includes(tab) && (
           <div className="chips">
             {kids.map((k) => <button key={k.childId} className="chip" aria-pressed={k === kid} onClick={() => setActiveId(k.childId)}>{k.name}</button>)}
           </div>
@@ -187,10 +192,14 @@ function Home({ t, lang, pairing, onUnpair, appearance }) {
         {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
-        {tab === "family" && <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} />}
+        {tab === "family" && (pc
+          ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
+          : <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} />)}
+        {pc && tab === "phones" && <PcPhones t={t} say={say} />}
+        {pc && tab === "protection" && <PcProtection t={t} say={say} />}
       </div>
       <nav className="nav">
-        {TABS.map((id) => (
+        {(pc ? PC_TABS : TABS).map((id) => (
           <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}><TabIcon id={id} /><span>{t("tab_" + id)}</span></button>
         ))}
       </nav>
@@ -544,5 +553,21 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send }) {
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
       <button className="btn alt danger" style={{ width: "100%", marginTop: 22 }} onClick={() => { if (confirm(t("unpair_sure"))) onUnpair(); }}>{t("unpair")}</button>
     </div>
+  );
+}
+
+// The settings window of the program on the PC: the same screens, connected to the PC itself.
+export function PcApp() {
+  const [langPref, setLangPref] = useState(() => localStorage.getItem("gg.lang") || "auto");
+  const lang = detectLang(langPref);
+  const t = useMemo(() => makeLiveT(lang), [lang]);
+  useEffect(() => { document.documentElement.lang = lang === "en" ? "en-GB" : lang; localStorage.setItem("gg.lang", langPref); }, [lang, langPref]);
+  useEffect(() => { document.body.classList.add("live", "pc"); return () => document.body.classList.remove("live", "pc"); }, []);
+  return (
+    <section className="livewrap">
+      <div className="phone">
+        <Home t={t} lang={lang} pc appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
+      </div>
+    </section>
   );
 }

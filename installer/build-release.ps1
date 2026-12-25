@@ -11,6 +11,9 @@ if (-not $SkipTests) {
     dotnet test (Join-Path $root 'service.Tests') --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 }
+# The pages of the PC windows (service\webui) go inside the program; without them it falls back to the old windows.
+& (Join-Path $PSScriptRoot 'build-webui.ps1')
+if (-not (Test-Path (Join-Path $root 'service\webui\app.js'))) { throw 'The window pages were not built' }
 dotnet publish (Join-Path $root 'service') -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $out
 # Compression halves the file (about 156 MB to 69 MB) and adds about 70 ms to each start.
