@@ -127,24 +127,73 @@ public sealed class Updater : BackgroundService
     }
 
     // Run by the downloaded setup file (as the system account, started by the service): install over the old
-    // version. If that fails, the old service is started again so the PC stays protected.
+    // version, keeping the old program as GuardianGate.exe.old. The new service must write its heartbeat within
+    // a minute; if it does not, or the install fails, the old program is put back and started again, so the PC
+    // stays protected.
     public static int SelfUpdate()
     {
         var log = Path.Combine(UpdateDir, "update.log");
         void Note(string s) { try { Directory.CreateDirectory(UpdateDir); File.AppendAllText(log, $"{DateTime.Now:s} {s}{Environment.NewLine}"); } catch (Exception) { } }
         Note($"installing {SetupActions.Version}");
+        var since = DateTime.UtcNow;
         try
         {
-            SetupActions.Install(new Progress<string>(Note));
-            Note("done");
-            return 0;
+            SetupActions.Install(new Progress<string>(Note), keepOld: true);
+            Note("installed, waiting for the new service to run");
+            var until = DateTime.UtcNow + HealthWait;
+            while (DateTime.UtcNow < until)
+            {
+                if (UpdateHealth.Healthy(UpdateHealth.Read(), SetupActions.Version, since))
+                {
+                    try { File.Delete(SetupActions.InstalledExe + ".old"); } catch (Exception) { }
+                    Note("done");
+                    return 0;
+                }
+                Thread.Sleep(2000);
+            }
+            throw new TimeoutException($"version {SetupActions.Version} did not run within {HealthWait.TotalSeconds:0} seconds");
         }
         catch (Exception ex)
         {
             Note("failed: " + ex.Message);
             CrashLog.Write(ex, "update");
+            try { if (SetupActions.RestoreOld()) Note("the previous version is back"); } catch (Exception e) { Note("going back failed: " + e.Message); }
             try { SetupActions.StartService(); } catch (Exception) { }
             return 1;
         }
+    }
+
+    private static readonly TimeSpan HealthWait = TimeSpan.FromSeconds(60);
+}
+
+// The running service writes heartbeat.json ({version, utc}) in the data folder at most every 30 seconds. After an
+// update, a heartbeat of the new version written after the install started shows that the new service runs.
+public static class UpdateHealth
+{
+    public static readonly TimeSpan Every = TimeSpan.FromSeconds(30);
+    public static string FilePath => Path.Combine(ProtectedFolder.Dir, "heartbeat.json");
+
+    private sealed record Beat(string? version, DateTime? utc);
+
+    public static string Json(string version, DateTime utc) => JsonSerializer.Serialize(new Beat(version, utc.ToUniversalTime()));
+
+    public static bool Healthy(string? json, string version, DateTime sinceUtc)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            var b = JsonSerializer.Deserialize<Beat>(json);
+            return b?.version == version && b.utc is DateTime t && t.ToUniversalTime() >= sinceUtc;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    public static void Write(string version) => AtomicFile.Write(FilePath, Json(version, DateTime.UtcNow));
+
+    public static string? Read()
+    {
+        try { return File.Exists(FilePath) ? File.ReadAllText(FilePath) : null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 }

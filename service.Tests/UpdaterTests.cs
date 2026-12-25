@@ -68,6 +68,20 @@ public class UpdaterTests
     }
 
     [Fact]
+    public void ANewVersionIsHealthyOnlyWithAFreshHeartbeatOfItsOwn()
+    {
+        var since = new DateTime(2027, 1, 2, 10, 0, 0, DateTimeKind.Utc);
+        var fresh = UpdateHealth.Json("0.6.1", since.AddSeconds(5));
+        Assert.True(UpdateHealth.Healthy(fresh, "0.6.1", since));
+        Assert.False(UpdateHealth.Healthy(UpdateHealth.Json("0.6.0", since.AddSeconds(5)), "0.6.1", since)); // the old version
+        Assert.False(UpdateHealth.Healthy(UpdateHealth.Json("0.6.1", since.AddSeconds(-1)), "0.6.1", since)); // written before the update
+        Assert.False(UpdateHealth.Healthy(null, "0.6.1", since)); // missing
+        Assert.False(UpdateHealth.Healthy("", "0.6.1", since));
+        Assert.False(UpdateHealth.Healthy("{not json", "0.6.1", since));
+        Assert.False(UpdateHealth.Healthy("{\"version\":\"0.6.1\"}", "0.6.1", since));
+    }
+
+    [Fact]
     public void ReadsTheChecksumFile()
     {
         var h = new string('a', 64);

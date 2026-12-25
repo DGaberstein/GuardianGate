@@ -54,7 +54,9 @@ public static class SetupActions
 
     // ---------- install, update, uninstall ----------
 
-    public static void Install(IProgress<string> step)
+    // keepOld (a self-update): the running program is kept as GuardianGate.exe.old, so Updater.SelfUpdate can go
+    // back to it when the new version does not run.
+    public static void Install(IProgress<string> step, bool keepOld = false)
     {
         Preview.Guard(Txt.S("installing", "Installieren"));
         step.Report(Txt.S("Stopping the old version", "Alte Version wird beendet"));
@@ -66,6 +68,7 @@ public static class SetupActions
         if (!RunningFromInstallDir)
         {
             foreach (var old in Directory.GetFiles(InstallDir, "*.exe").Where(f => !f.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase))) TryDelete(old);
+            if (keepOld && File.Exists(InstalledExe)) File.Copy(InstalledExe, InstalledExe + ".old", overwrite: true);
             // Copied next to it first, then swapped in one step: a power cut during an update leaves the old
             // program or the new one, never half a file.
             File.Copy(Environment.ProcessPath!, InstalledExe + ".new", overwrite: true);
@@ -227,6 +230,18 @@ public static class SetupActions
         Scm.SetStartType(ServiceName, automatic: on);
         if (on) StartService();
         else { StopService(); StopOtherCopies(); }
+    }
+
+    // Puts GuardianGate.exe.old back after an update that did not run. False when there is no old program.
+    public static bool RestoreOld()
+    {
+        var old = InstalledExe + ".old";
+        if (!File.Exists(old)) return false;
+        StopService();
+        StopOtherCopies();
+        File.Move(old, InstalledExe, overwrite: true);
+        StartService();
+        return true;
     }
 
     public static void StartService()

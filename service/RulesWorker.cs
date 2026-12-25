@@ -27,6 +27,7 @@ public class RulesWorker : BackgroundService
     private DateTime _accountsLoaded = DateTime.MinValue;
     private string? _timeZone;
     private DateTime _dnsChecked = DateTime.MinValue;
+    private DateTime _heartbeat = DateTime.MinValue;
     private readonly Stopwatch _sinceLastTick = new();
 
     public RulesWorker(ILogger<RulesWorker> log, AccountService accounts, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
@@ -52,6 +53,13 @@ public class RulesWorker : BackgroundService
             {
                 try { RunTick(); }
                 catch (Exception ex) { _log.LogError(ex, "Tick failed, will try again"); }
+                // Shows an update that this version runs (Updater.SelfUpdate rolls back without it).
+                if (DateTime.UtcNow - _heartbeat >= UpdateHealth.Every)
+                {
+                    _heartbeat = DateTime.UtcNow;
+                    try { UpdateHealth.Write(SetupActions.Version); }
+                    catch (Exception ex) { _log.LogWarning("Could not write the heartbeat: {Msg}", ex.Message); }
+                }
                 await Task.Delay(Tick, stop);
             }
         }
