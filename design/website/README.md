@@ -6,7 +6,7 @@ change of the website shows up as a difference. They are never edited and the pr
 
 | File | Copied from | Date | Bytes |
 |---|---|---|---|
-| `site-2026-12-26.css` | https://guardiangate.gaberstein.dev/assets/site.css | 2026-12-26 | 73607 |
+| `site-2026-12-26.css` | https://guardiangate.gaberstein.dev/assets/site.css | 2026-12-26 | 74311 |
 | `dots-2026-12-26.js` | https://guardiangate.gaberstein.dev/assets/dots.js | 2026-12-26 | 7587 |
 
 `site.css` is the whole look: the tokens in `:root`, the dot grid, the buttons, the panels, the phone and the PC
