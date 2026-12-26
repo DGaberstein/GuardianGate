@@ -9,11 +9,11 @@ small { font-size: .875rem; }
 
 /* ---------- The frame ----------
    In a desktop browser the app stands in the website's phone (.handy, .ph). On a phone it is the whole screen,
-   with the page's dot grid behind it. */
+   with the page's dot grid behind it; a phone held sideways is wider than 520 px but low, and is a phone too. */
 .app { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
 .app .handy { width: 100%; max-width: 410px; }
 .app .ph { height: min(800px, calc(100vh - 68px)); min-height: 480px; }
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-height: 520px) and (pointer: coarse) {
   .app { display: block; min-height: 0; padding: 0; }
   .app .handy { max-width: none; padding: 0; border: 0; border-radius: unset; background: none; }
   .app .ph { height: 100vh; height: 100dvh; min-height: 0; border-radius: unset; background: none; }

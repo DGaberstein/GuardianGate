@@ -59,6 +59,8 @@ phones from earlier versions are kept.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
   are the same on the website, in the app and in the PC program.
 - With a Windows contrast theme, switches, chosen chips and choices and the open tab can be told apart in the app.
+- A page opens at its top after a tab change, also when the page before was scrolled down. A phone held sideways
+  shows the app over the whole screen instead of a small phone drawn on it.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

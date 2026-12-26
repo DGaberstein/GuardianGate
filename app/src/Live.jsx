@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Connection, isInstalledApp, disableNotifications, enableNotifications, forgetPairing, loadPairing, notificationsOn, notificationsSupported, pair, parsePairLink } from "./relay.js";
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT, notifyKey } from "./liveText.js";
@@ -258,6 +258,9 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
     setFirstPage(false);
     setTabOnly(id);
   };
+  // The pages share one place that scrolls. A page opens at its top, also when the one before was scrolled down.
+  const pages = useRef(null);
+  useLayoutEffect(() => { if (pages.current) pages.current.scrollTop = 0; }, [tab]);
   const [activeId, setActiveId] = useState(null);
   const [toast, setToast] = useState("");
   const conn = useRef(null);
@@ -354,7 +357,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
             : <span className="lbl">{pc ? "GuardianGate" : t(greeting())}</span>}
           {pc ? <PcVersion t={t} /> : <Online t={t} lang={lang} status={status} />}
         </header>
-        <div className={"ph-body" + (firstPage ? " enter" : "")}>
+        <div ref={pages} className={"ph-body" + (firstPage ? " enter" : "")}>
           {!state && (
             <div className="waitbox" role="status">
               <p className="fine">{t(waitText(waited, status.kind, !!pc))}</p>
