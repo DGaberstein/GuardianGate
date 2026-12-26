@@ -13,13 +13,13 @@ export function waitText(msSinceStart, status, pc = false) {
 // Numbers on the page are fresh only while the PC is reachable.
 export const isStale = (status) => status !== "online" && status !== "home";
 
-// "14:02" for a time today, "1.5. 20:30" for an earlier day; null when there was never an answer.
-export function ageLabel(lastSeen, now = Date.now()) {
+// "14:02" for a time today; for an earlier day the date as the language writes it ("1.5. 20:30", "01/05 20:30").
+// Times are always 24-hour, like the bedtime fields. null when there was never an answer.
+export function ageLabel(lastSeen, now = Date.now(), lang = undefined) {
   if (lastSeen == null) return null;
   const d = new Date(lastSeen);
   const n = new Date(now);
-  const two = (v) => String(v).padStart(2, "0");
-  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   const sameDay = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
-  return sameDay ? time : `${d.getDate()}.${d.getMonth() + 1}. ${time}`;
+  return sameDay ? time : `${new Intl.DateTimeFormat(lang, { day: "numeric", month: "numeric" }).format(d)} ${time}`;
 }

@@ -58,7 +58,7 @@ Updates arrive by themselves, also while the child is signed in and without anyo
 | `service/` | `GuardianGate.exe`, C# .NET 8: the Windows service, the setup and settings windows, the child's screen, and the `gg` command | Working; the version is in `service/GuardianGate.Service.csproj` |
 | `service.Tests/` | xUnit tests: rules and weekly plan, parent sign-in, sign-out decisions, activity and reports, settings upgrades, the rules editor, web filter, phone commands | Run by `build-release.ps1` |
 | `relay/` | Cloudflare Worker and Durable Objects: pairs phones with the PC by an 8-character code, passes messages, tells phones whether the PC is online, and serves the phone app at `/app/` | Deployed at https://api.guardiangate.gaberstein.dev |
-| `app/` | React + Vite phone app for the parent (English/German, light/dark), as a web app and as an installed app (Capacitor, `app/NATIVE.md`). `#demo` shows the design preview with sample data | Connected to the PC through the relay, or directly at home |
+| `app/` | React + Vite phone app for the parent (English/German, always dark), as a web app and as an installed app (Capacitor, `app/NATIVE.md`). `#demo` shows the design preview with sample data | Connected to the PC through the relay, or directly at home |
 | `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing | |
 | `installer/` | `build-release.ps1` and the testing guide | |
 | `design/` | early design sketches | |

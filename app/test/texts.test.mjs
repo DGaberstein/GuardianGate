@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { LIVE, notifyKey } from "../src/liveText.js";
+import { LIVE, notifyKey, makeLiveT } from "../src/liveText.js";
 
 // Every alert kind the PC can raise (service/Alerts.cs AlertKinds) has a toast text, a switch label and a push text,
 // in English and German.
@@ -60,4 +60,22 @@ test("the other-browser alert names the browser", () => {
 test("the ask push names the minutes", () => {
   assert.equal(swText.en.ask("Kai", "30|homework|")[0], "Kai asks for 30 more minutes");
   assert.equal(swText.de.ask("Kai", "")[0], "Kai bittet um mehr Zeit");
+});
+
+test("every text of the PC pages is in the translation file in English and German", () => {
+  const pc = fs.readFileSync(new URL("../src/PcPages.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(pc, /\bL\(/, "no inline en/de pairs");
+  const keys = [...pc.matchAll(/\bt\("([^"]+)"\s*[,)]/g)].map((m) => m[1]);
+  assert.ok(keys.length > 40);
+  for (const k of keys) for (const lang of ["en", "de"]) assert.notEqual(makeLiveT(lang)(k), k, `${k} missing in ${lang}`);
+  for (const k of keys.filter((k) => k.startsWith("pc_"))) assert.ok(LIVE.de[k], `${k} has no German text`);
+  for (const k of Object.keys(LIVE.en)) assert.ok(k in LIVE.de, `${k} has no German text`);
+});
+
+test("the Phones page explains relay, encryption and the port in plain words", () => {
+  for (const lang of ["en", "de"]) {
+    assert.ok(LIVE[lang].pc_words_relay?.length > 20, lang);
+    assert.match(LIVE[lang].pc_words_relay, /relay/i);
+    assert.match(LIVE[lang].pc_words_relay, /{port}/);
+  }
 });

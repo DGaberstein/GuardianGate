@@ -8,8 +8,7 @@ import { askConfirm } from "./Confirm.jsx";
 // The pages only the program on the PC has: the children's Windows accounts, the paired phones and protection.
 // Everything they change goes through the program (call), which checks it and does it as the administrator.
 
-const de = () => document.documentElement.lang.startsWith("de");
-const L = (en, deText) => (de() ? deText : en);
+// Every text comes from liveText.js (keys pc_*), in English and German.
 
 function useLoad(cmd, args) {
   const [data, setData] = useState(null);
@@ -26,24 +25,24 @@ export function PcChildren({ t, state, appearance, send, say }) {
   const [adding, setAdding] = useState(false);
   const kids = state?.children ?? [];
   const remove = async (k) => {
-    if (!await askConfirm({ question: L(`Remove ${k.name}? Their rules end at once; the Windows account stays.`, `${k.name} entfernen? Die Regeln enden sofort; das Windows-Konto bleibt.`),
-      yes: L(`Stop protecting ${k.name}`, `${k.name} nicht mehr schützen`), no: L(`Keep ${k.name}`, `${k.name} behalten`) })) return;
-    await send({ type: "unlink", childId: k.childId }, L(`${k.name} removed.`, `${k.name} entfernt.`));
+    if (!await askConfirm({ question: t("pc_remove_name_their_rules", { name: k.name }),
+      yes: t("pc_stop_protecting_name", { name: k.name }), no: t("pc_keep_name", { name: k.name }) })) return;
+    await send({ type: "unlink", childId: k.childId }, t("pc_name_removed", { name: k.name }));
   };
   return (
     <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{L("Children", "Kinder")}</h1>
+      <h1 style={{ marginBottom: 14 }}>{t("pc_children")}</h1>
       <ul className="list">
         {kids.map((k) => (
           <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}>
-            <button className="btn alt danger small" onClick={() => remove(k)}>{L("Remove", "Entfernen")}</button>
+            <button className="btn alt danger small" onClick={() => remove(k)}>{t("pc_remove")}</button>
           </Row>
         ))}
-        {kids.length === 0 && <Row title={L("No child yet", "Noch kein Kind")} hint={L("Add your child's Windows account.", "Füge das Windows-Konto deines Kindes hinzu.")} />}
+        {kids.length === 0 && <Row title={t("pc_no_child_yet")} hint={t("pc_add_your_child_s")} />}
       </ul>
       {adding
-        ? <AddChild onDone={(name) => { setAdding(false); if (name) say(L(`${name} added.`, `${name} hinzugefügt.`)); send({ type: "get-state" }); }} />
-        : <button className="btn" style={{ width: "100%", marginTop: 14 }} onClick={() => setAdding(true)}>{L("+ Add a child", "+ Kind hinzufügen")}</button>}
+        ? <AddChild t={t} onDone={(name) => { setAdding(false); if (name) say(t("pc_name_added", { name })); send({ type: "get-state" }); }} />
+        : <button className="btn" style={{ width: "100%", marginTop: 14 }} onClick={() => setAdding(true)}>{t("pc_add_a_child")}</button>}
       {state && (
         <>
           <h2>{t("dns_title")}</h2>
@@ -59,7 +58,7 @@ export function PcChildren({ t, state, appearance, send, say }) {
   );
 }
 
-function AddChild({ onDone }) {
+function AddChild({ t, onDone }) {
   const [accounts] = useLoad("free-accounts");
   const [pick, setPick] = useState(null);
   const [standard, setStandard] = useState(true);
@@ -75,7 +74,7 @@ function AddChild({ onDone }) {
     setBusy(true); setError("");
     try {
       if (mode === "new") {
-        if (p1 !== p2) throw new Error(L("The two passwords are not the same.", "Die beiden Passwörter sind nicht gleich."));
+        if (p1 !== p2) throw new Error(t("pc_the_two_passwords_are"));
         const r = await call("add-child", { newName: name.trim(), password: p1 });
         onDone(r.name);
       } else {
@@ -88,25 +87,25 @@ function AddChild({ onDone }) {
 
   return (
     <div className="ask form" style={{ marginTop: 14 }}>
-      <h3>{L("Add a child", "Kind hinzufügen")}</h3>
+      <h3>{t("pc_add_a_child_2")}</h3>
       <div className="seg">
-        <button aria-pressed={mode === "pick"} onClick={() => setMode("pick")}>{L("Existing account", "Vorhandenes Konto")}</button>
-        <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>{L("New account", "Neues Konto")}</button>
+        <button aria-pressed={mode === "pick"} onClick={() => setMode("pick")}>{t("pc_existing_account")}</button>
+        <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>{t("pc_new_account")}</button>
       </div>
       {mode === "pick" ? (
         <>
-          {!accounts && <p className="sub">{L("Loading the accounts…", "Konten werden geladen…")}</p>}
-          {accounts?.length === 0 && <p className="sub">{L("There is no other account on this PC. Create a new one.", "Auf diesem PC gibt es kein anderes Konto. Lege ein neues an.")}</p>}
+          {!accounts && <p className="sub">{t("pc_loading_the_accounts")}</p>}
+          {accounts?.length === 0 && <p className="sub">{t("pc_there_is_no_other")}</p>}
           <div className="accounts">
             {accounts?.map((a) => (
               <button key={a.sid} className="acct" aria-pressed={pick === a.sid} onClick={() => setPick(a.sid)}>
-                {a.name}<small>{a.isAdmin ? L("Administrator", "Administrator") : L("Standard account", "Standard-Konto")}</small>
+                {a.name}<small>{a.isAdmin ? t("pc_administrator") : t("pc_standard_account")}</small>
               </button>
             ))}
           </div>
           {chosen?.isAdmin && (
             <ul className="list" style={{ marginTop: 12 }}>
-              <Row title={L("Make it a standard account", "In ein Standard-Konto umwandeln")} hint={L("Recommended: an administrator could switch GuardianGate off.", "Empfohlen: Ein Administrator könnte GuardianGate ausschalten.")}>
+              <Row title={t("pc_make_it_a_standard")} hint={t("pc_recommended_an_administrator_could")}>
                 <Switch label="standard" on={standard} onChange={setStandard} />
               </Row>
             </ul>
@@ -114,15 +113,15 @@ function AddChild({ onDone }) {
         </>
       ) : (
         <>
-          <label className="field"><span>{L("Name (shown on the sign-in screen)", "Name (so steht es beim Anmelden)")}</span><input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="field"><span>{L("Password (empty for none)", "Passwort (leer für keins)")}</span><input type="password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
-          <label className="field"><span>{L("Repeat the password", "Passwort wiederholen")}</span><input type="password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
+          <label className="field"><span>{t("pc_name_shown_on_the")}</span><input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="field"><span>{t("pc_password_empty_for_none")}</span><input type="password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
+          <label className="field"><span>{t("pc_repeat_the_password")}</span><input type="password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
         </>
       )}
       {error && <p className="err" role="alert">{error}</p>}
       <div className="ask-actions" style={{ justifyContent: "space-between" }}>
-        <button className="btn alt" onClick={() => onDone(null)}>{L("Cancel", "Abbrechen")}</button>
-        <button className="btn" disabled={busy || (mode === "pick" ? !pick : !name.trim())} onClick={add}>{L("Add", "Hinzufügen")}</button>
+        <button className="btn alt" onClick={() => onDone(null)}>{t("pc_cancel")}</button>
+        <button className="btn" disabled={busy || (mode === "pick" ? !pick : !name.trim())} onClick={add}>{t("pc_add")}</button>
       </div>
     </div>
   );
@@ -130,7 +129,7 @@ function AddChild({ onDone }) {
 
 // ---------- phones: pairing with a QR code, the paired phones, the home Wi-Fi link ----------
 
-export function PcPhones({ say }) {
+export function PcPhones({ t, say }) {
   const [info, reload, error] = useLoad("phones");
   const [pairing, setPairing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -138,54 +137,55 @@ export function PcPhones({ say }) {
   const pair = async () => {
     setBusy(true);
     try { setPairing(await call("pair-phone")); reload(); }
-    catch (e) { say(L("The relay could not be reached: ", "Das Relay ist nicht erreichbar: ") + e.message); }
+    catch (e) { say(t("pc_the_relay_could_not") + e.message); }
     finally { setBusy(false); }
   };
   const remove = async (p) => {
-    if (!await askConfirm({ question: L(`Remove "${p.name}"? It can no longer see or change anything.`, `"${p.name}" entfernen? Es kann dann nichts mehr sehen oder ändern.`),
-      yes: L("Remove the phone", "Handy entfernen"), no: L("Keep the phone", "Handy behalten") })) return;
+    if (!await askConfirm({ question: t("pc_remove_name_it_can", { name: p.name }),
+      yes: t("pc_remove_the_phone"), no: t("pc_keep_the_phone") })) return;
     try {
       const r = await call("remove-phone", { id: p.id });
       say(r?.relay === "failed"
-        ? L(`${p.name} can no longer change anything on this PC. The relay could not be reached, so it may still show as paired there: ${r.error ?? ""}`, `${p.name} kann auf diesem PC nichts mehr ändern. Das Relay war nicht erreichbar, dort kann es noch als gekoppelt erscheinen: ${r.error ?? ""}`)
-        : L(`${p.name} removed.`, `${p.name} entfernt.`));
+        ? t("pc_name_can_no_longer", { name: p.name, error: r.error ?? "" })
+        : t("pc_name_removed", { name: p.name }));
       reload();
     }
     catch (e) { say(e.message); }
   };
-  const copy = async () => { await call("copy", { text: pairing.link }); say(L("Link copied. Send it only to your own phone.", "Link kopiert. Schick ihn nur an dein eigenes Handy.")); };
+  const copy = async () => { await call("copy", { text: pairing.link }); say(t("pc_link_copied_send_it")); };
 
   return (
     <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{L("Phones", "Handys")}</h1>
-      <p className="sub">{L("A paired phone sees the time used and can change the rules from anywhere. Messages between phone and PC are end-to-end encrypted.", "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Nachrichten zwischen Handy und PC sind Ende-zu-Ende-verschlüsselt.")}</p>
+      <h1 style={{ marginBottom: 14 }}>{t("pc_phones")}</h1>
+      <p className="sub">{t("pc_a_paired_phone_sees")}</p>
+      {info && <p className="sub">{t("pc_words_relay", { port: info.port })}</p>}
       {error && <p className="err">{error}</p>}
       <ul className="list">
         {info?.phones?.map((p) => (
           <Row key={p.id} title={p.name} hint={p.last ?? p.paired}>
             {p.onRelay !== false && <span className={"tag" + (p.online ? "" : " warn")}>{p.online ? "Online" : "Offline"}</span>}
-            <button className="btn alt danger small" onClick={() => remove(p)}>{L("Remove", "Entfernen")}</button>
+            <button className="btn alt danger small" onClick={() => remove(p)}>{t("pc_remove")}</button>
           </Row>
         ))}
-        {info && !info.phones?.length && <Row title={L("No phone yet", "Noch kein Handy")} hint={info.note} />}
+        {info && !info.phones?.length && <Row title={t("pc_no_phone_yet")} hint={info.note} />}
       </ul>
       {pairing ? (
         <div className="pairbox">
-          <img src={pairing.qr} alt={L("QR code to pair a phone", "QR-Code zum Koppeln eines Handys")} width="220" height="220" />
+          <img src={pairing.qr} alt={t("pc_qr_code_to_pair")} width="220" height="220" />
           <div>
-            <p className="sub">{L("Scan it with the phone's camera within 10 minutes. It works once.", "Scanne ihn innerhalb von 10 Minuten mit der Kamera des Handys. Er funktioniert einmal.")}</p>
+            <p className="sub">{t("pc_scan_it_with_the")}</p>
             <p className="code">{pairing.code}</p>
-            <button className="btn alt" onClick={copy}>{L("Copy link", "Link kopieren")}</button>
+            <button className="btn alt" onClick={copy}>{t("pc_copy_link")}</button>
           </div>
         </div>
       ) : (
-        <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy} onClick={pair}>{busy ? "…" : L("Pair a phone", "Handy koppeln")}</button>
+        <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy} onClick={pair}>{busy ? "…" : t("pc_pair_a_phone")}</button>
       )}
       {info && (
         <>
-          <h2>{L("Direct link on the home Wi-Fi", "Direkte Verbindung im WLAN zu Hause")}</h2>
+          <h2>{t("pc_direct_link_on_the")}</h2>
           <ul className="list">
-            <Row title={L("Allow the direct link", "Direkte Verbindung erlauben")} hint={L(`For the installed phone app: works at home also without internet (port ${info.port}).`, `Für die installierte Handy-App: geht zu Hause auch ohne Internet (Port ${info.port}).`)}>
+            <Row title={t("pc_allow_the_direct_link")} hint={t("pc_for_the_installed_phone", { port: info.port })}>
               <Switch label="lan" on={info.localLink} onChange={async (v) => { await call("set-local-link", { on: v }); reload(); }} />
             </Row>
           </ul>
@@ -197,7 +197,7 @@ export function PcPhones({ say }) {
 
 // ---------- parent PIN for the child's screen (only here on the PC, never from a phone) ----------
 
-function ParentPinSection({ pinSet, reload, say }) {
+function ParentPinSection({ t, pinSet, reload, say }) {
   const [open, setOpen] = useState(false);
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
@@ -207,39 +207,39 @@ function ParentPinSection({ pinSet, reload, say }) {
   const close = () => { setOpen(false); setP1(""); setP2(""); setError(""); };
 
   const save = async () => {
-    if (p1.length < 6) { setError(L("The PIN needs 6 to 12 digits.", "Die PIN braucht 6 bis 12 Ziffern.")); return; }
-    if (p1 !== p2) { setError(L("The two PINs are not the same.", "Die beiden PINs sind nicht gleich.")); return; }
+    if (p1.length < 6) { setError(t("pc_the_pin_needs_6")); return; }
+    if (p1 !== p2) { setError(t("pc_the_two_pins_are")); return; }
     setBusy(true); setError("");
-    try { await call("set-pin", { pin: p1 }); close(); say(L("PIN saved.", "PIN gespeichert.")); reload(); }
+    try { await call("set-pin", { pin: p1 }); close(); say(t("pc_pin_saved")); reload(); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!await askConfirm({ question: L("Remove the PIN? The child's screen then asks for a Windows administrator password again.", "PIN entfernen? Der Bildschirm des Kindes fragt dann wieder nach einem Windows-Administratorpasswort."),
-      yes: L("Remove the PIN", "PIN entfernen"), no: L("Keep the PIN", "PIN behalten") })) return;
-    try { await call("clear-pin"); say(L("PIN removed.", "PIN entfernt.")); reload(); } catch (e) { say(e.message); }
+    if (!await askConfirm({ question: t("pc_remove_the_pin_the"),
+      yes: t("pc_remove_the_pin"), no: t("pc_keep_the_pin") })) return;
+    try { await call("clear-pin"); say(t("pc_pin_removed")); reload(); } catch (e) { say(e.message); }
   };
 
   return (
     <>
-      <h2>{L("Parent PIN for the child's screen", "Eltern-PIN für den Bildschirm des Kindes")}</h2>
-      <p className="sub">{L("Use it on the child's PC instead of your Windows password. It can only unlock or give more time.", "Nutze sie auf dem PC des Kindes statt deines Windows-Passworts. Sie kann nur entsperren oder mehr Zeit geben.")}</p>
+      <h2>{t("pc_parent_pin_for_the")}</h2>
+      <p className="sub">{t("pc_use_it_on_the")}</p>
       <ul className="list">
-        <Row title={pinSet ? L("A PIN is set", "Eine PIN ist gesetzt") : L("No PIN yet", "Noch keine PIN")}
-          hint={pinSet ? L("The child's screen asks for the PIN, not for a Windows password.", "Der Bildschirm des Kindes fragt nach der PIN, nicht nach einem Windows-Passwort.")
-            : L("Until you set one, the child's screen asks for a Windows administrator password.", "Bis du eine setzt, fragt der Bildschirm des Kindes nach einem Windows-Administratorpasswort.")}>
-          {!open && <button className="btn alt small" onClick={() => setOpen(true)}>{pinSet ? L("Change", "Ändern") : L("Set a PIN", "PIN setzen")}</button>}
-          {pinSet && !open && <button className="btn alt danger small" onClick={remove}>{L("Remove", "Entfernen")}</button>}
+        <Row title={pinSet ? t("pc_a_pin_is_set") : t("pc_no_pin_yet")}
+          hint={pinSet ? t("pc_the_child_s_screen")
+            : t("pc_until_you_set_one")}>
+          {!open && <button className="btn alt small" onClick={() => setOpen(true)}>{pinSet ? t("pc_change") : t("pc_set_a_pin")}</button>}
+          {pinSet && !open && <button className="btn alt danger small" onClick={remove}>{t("pc_remove")}</button>}
         </Row>
       </ul>
       {open && (
         <div className="ask form" style={{ marginTop: 14 }}>
-          <label className="field"><span>{L("New PIN (6 to 12 digits)", "Neue PIN (6 bis 12 Ziffern)")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(digits(e.target.value))} /></label>
-          <label className="field"><span>{L("Repeat the PIN", "PIN wiederholen")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(digits(e.target.value))} /></label>
+          <label className="field"><span>{t("pc_new_pin_6_to")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(digits(e.target.value))} /></label>
+          <label className="field"><span>{t("pc_repeat_the_pin")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(digits(e.target.value))} /></label>
           {error && <p className="err" role="alert">{error}</p>}
           <div className="ask-actions" style={{ justifyContent: "space-between" }}>
-            <button className="btn alt" onClick={close}>{L("Cancel", "Abbrechen")}</button>
-            <button className="btn" disabled={busy || !p1 || !p2} onClick={save}>{busy ? "…" : L("Save PIN", "PIN speichern")}</button>
+            <button className="btn alt" onClick={close}>{t("pc_cancel")}</button>
+            <button className="btn" disabled={busy || !p1 || !p2} onClick={save}>{busy ? "…" : t("pc_save_pin")}</button>
           </div>
         </div>
       )}
@@ -250,7 +250,7 @@ function ParentPinSection({ pinSet, reload, say }) {
 // ---------- protection: the checks, on or off, updates, problem reports, uninstall ----------
 
 // Shown until the program answers; after 10 seconds (or an error) it says so and offers Retry.
-function Loading({ title, error, onRetry }) {
+function Loading({ t, title, error, onRetry }) {
   const [since, setSince] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
@@ -259,61 +259,61 @@ function Loading({ title, error, onRetry }) {
     <div className="view on">
       <h1>{title}</h1>
       <p className="sub" role="status">{slow
-        ? L("GuardianGate on this PC does not answer. Try again, or restart the PC.", "GuardianGate auf diesem PC antwortet nicht. Versuche es nochmal oder starte den PC neu.")
-        : L("Loading…", "Lädt…")}</p>
-      {slow && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => { setSince(Date.now()); setNow(Date.now()); onRetry(); }}>{L("Try again", "Nochmal versuchen")}</button>}
+        ? t("pc_guardiangate_on_this_pc")
+        : t("pc_loading")}</p>
+      {slow && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => { setSince(Date.now()); setNow(Date.now()); onRetry(); }}>{t("pc_try_again")}</button>}
     </div>
   );
 }
 
-export function PcProtection({ say }) {
+export function PcProtection({ t, say }) {
   const [info, reload, error] = useLoad("protection");
-  if (!info) return <Loading title={L("Protection", "Schutz")} error={error} onRetry={reload} />;
+  if (!info) return <Loading t={t} title={t("pc_protection")} error={error} onRetry={reload} />;
 
   const toggle = async () => {
-    if (info.on && !await askConfirm({ question: L("Turn protection off? Until you turn it on again there are no time limits, bedtimes or website rules on this PC.", "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."),
-      yes: L("Turn protection off", "Schutz ausschalten"), no: L("Keep protection on", "Schutz anlassen") })) return;
+    if (info.on && !await askConfirm({ question: t("pc_turn_protection_off_until"),
+      yes: t("pc_turn_protection_off"), no: t("pc_keep_protection_on") })) return;
     try { await call("set-protection", { on: !info.on }); reload(); } catch (e) { say(e.message); }
   };
 
   return (
     <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{L("Protection", "Schutz")}</h1>
+      <h1 style={{ marginBottom: 14 }}>{t("pc_protection")}</h1>
       <ul className="list">
-        {info.checks.map((c) => <Row key={c.text} title={c.text}><span className={"tag" + (c.ok ? "" : " bad")}>{c.ok ? "OK" : L("Check", "Prüfen")}</span></Row>)}
+        {info.checks.map((c) => <Row key={c.text} title={c.text}><span className={"tag" + (c.ok ? "" : " bad")}>{c.ok ? "OK" : t("pc_check")}</span></Row>)}
       </ul>
       <div className="actions" style={{ marginTop: 14 }}>
-        <button className={"btn" + (info.on ? " alt" : "")} onClick={toggle}>{info.on ? L("Turn protection off", "Schutz ausschalten") : L("Turn protection on", "Schutz einschalten")}</button>
-        <button className="btn alt danger" onClick={() => call("open-uninstall")}>{L("Uninstall…", "Deinstallieren…")}</button>
+        <button className={"btn" + (info.on ? " alt" : "")} onClick={toggle}>{info.on ? t("pc_turn_protection_off") : t("pc_turn_protection_on")}</button>
+        <button className="btn alt danger" onClick={() => call("open-uninstall")}>{t("pc_uninstall")}</button>
       </div>
-      <h2>{L("Updates", "Updates")}</h2>
+      <h2>{t("pc_updates")}</h2>
       <ul className="list">
-        <Row title={L("Install updates automatically", "Updates automatisch installieren")} hint={L(`Version ${info.version}. Settings, rules and phones stay as they are; a copy is saved before each update.`, `Version ${info.version}. Einstellungen, Regeln und Handys bleiben; vor jedem Update wird eine Kopie gespeichert.`)}>
+        <Row title={t("pc_install_updates_automatically")} hint={t("pc_version_version_settings_rules", { version: info.version })}>
           <Switch label="updates" on={info.autoUpdate} onChange={async (v) => { await call("set-auto-update", { on: v }); reload(); }} />
         </Row>
       </ul>
-      <h2>{L("After time is up", "Wenn die Zeit um ist")}</h2>
-      <p className="sub">{L("The PC first goes to the sign-in screen; the child's programs stay open there. Saving is not possible while the notice is up.", "Der PC wechselt zuerst zum Anmeldebildschirm; die Programme des Kindes bleiben dort offen. Speichern geht nicht, solange der Hinweis zu sehen ist.")}</p>
+      <h2>{t("pc_after_time_is_up")}</h2>
+      <p className="sub">{t("pc_the_pc_first_goes")}</p>
       <ul className="list">
-        <Row title={L("Close the child's programs (minutes)", "Programme des Kindes schließen (Minuten)")}
+        <Row title={t("pc_close_the_child_s")}
           hint={info.signOutAfterMinutes > 0
-            ? L(`${info.signOutAfterMinutes} minutes after the PC signs out, GuardianGate signs the child out for real. Unsaved work is lost.`, `${info.signOutAfterMinutes} Minuten nach dem Abmelden meldet GuardianGate das Kind wirklich ab. Nicht Gespeichertes geht verloren.`)
-            : L("Never: downloads, games and music keep running behind the sign-in screen.", "Nie: Downloads, Spiele und Musik laufen hinter dem Anmeldebildschirm weiter.")}>
-          <Choice value={info.signOutAfterMinutes} options={[[0, L("Never", "Nie")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
+            ? t("pc_n_minutes_after_the", { n: info.signOutAfterMinutes })
+            : t("pc_never_downloads_games_and")}>
+          <Choice value={info.signOutAfterMinutes} options={[[0, t("pc_never")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
             onChange={async (v) => { try { await call("phone", { type: "set-options", signOutAfterMinutes: v }); reload(); } catch (e) { say(e.message); } }} />
         </Row>
       </ul>
-      <ParentPinSection pinSet={info.pinSet} reload={reload} say={say} />
-      <h2>{L("Problem reports", "Problemberichte")}</h2>
-      <p className="sub">{L("If something goes wrong, GuardianGate writes a short report (no passwords, rules or names).", "Wenn etwas schiefgeht, schreibt GuardianGate einen kurzen Bericht (ohne Passwörter, Regeln oder Namen).")}</p>
+      <ParentPinSection t={t} pinSet={info.pinSet} reload={reload} say={say} />
+      <h2>{t("pc_problem_reports")}</h2>
+      <p className="sub">{t("pc_if_something_goes_wrong")}</p>
       <ul className="list">
         {info.reports.map((r) => (
           <Row key={r.path} title={r.title} hint={r.error}>
-            <button className="btn alt small" onClick={async () => { await call("copy", { text: r.text }); say(L("Report copied.", "Bericht kopiert.")); }}>{L("Copy", "Kopieren")}</button>
-            <button className="btn small" onClick={() => call("report", { text: r.text })}>{L("Report", "Melden")}</button>
+            <button className="btn alt small" onClick={async () => { await call("copy", { text: r.text }); say(t("pc_report_copied")); }}>{t("pc_copy")}</button>
+            <button className="btn small" onClick={() => call("report", { text: r.text })}>{t("pc_report")}</button>
           </Row>
         ))}
-        {info.reports.length === 0 && <Row title={L("No problems so far.", "Bisher keine Probleme.")} />}
+        {info.reports.length === 0 && <Row title={t("pc_no_problems_so_far")} />}
       </ul>
     </div>
   );

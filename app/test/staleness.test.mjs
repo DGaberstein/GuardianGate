@@ -26,9 +26,11 @@ test("only a reachable PC has fresh numbers", () => {
 
 test("old numbers carry the time they are from", () => {
   const seen = new Date(2026, 4, 3, 14, 2).getTime();
-  assert.equal(ageLabel(seen, seen + 5 * 60000), "14:02");
-  assert.equal(ageLabel(new Date(2026, 4, 3, 9, 5).getTime(), seen), "09:05");
-  assert.equal(ageLabel(new Date(2026, 4, 1, 20, 30).getTime(), seen), "1.5. 20:30");
+  assert.equal(ageLabel(seen, seen + 5 * 60000, "de"), "14:02");
+  assert.equal(ageLabel(new Date(2026, 4, 3, 9, 5).getTime(), seen, "en-GB"), "09:05");
+  assert.equal(ageLabel(new Date(2026, 4, 1, 20, 30).getTime(), seen, "de"), "1.5. 20:30");
+  assert.equal(ageLabel(new Date(2026, 4, 1, 20, 30).getTime(), seen, "en-US"), "5/1 20:30"); // the date as the language writes it
+  assert.equal(ageLabel(new Date(2026, 4, 1, 20, 30).getTime(), seen, "en-GB"), "01/05 20:30");
   assert.equal(ageLabel(null, seen), null);
 });
 

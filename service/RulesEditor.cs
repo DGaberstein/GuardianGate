@@ -254,6 +254,29 @@ internal sealed class RulesEditor : FlowLayoutPanel
             KeptOnlyAllowed = !onlyMode && only.Count > 0 ? only : null,
         };
 
+    // The line under the weekly plan, with an example taken from the plan itself.
+    private readonly Label _midnightNote = Ui.Text("", 9f, null, Ui.CardWidth - 40);
+    private void UpdateMidnightNote()
+    {
+        var rule = Txt.S("A bedtime past midnight belongs to the evening it starts on.", "Eine Schlafenszeit über Mitternacht gehört zum Abend, an dem sie beginnt.");
+        _midnightNote.Text = MidnightExample(GetWeek(), Ui.German) is { } example ? rule + " " + example : rule;
+    }
+
+    // "Friday 22:30 to 08:00 also covers Saturday morning." for the first day whose bedtime goes past midnight; null when none does.
+    internal static string? MidnightExample(DayRule[] week, bool german)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(german ? "de-DE" : "en-US");
+        for (var i = 0; i < week.Length; i++)
+        {
+            var d = week[i];
+            if (!d.BedtimeOn || !d.CrossesMidnight) continue;
+            var day = culture.DateTimeFormat.GetDayName(ScheduleText.WeekOrder[i]);
+            var next = culture.DateTimeFormat.GetDayName(ScheduleText.WeekOrder[(i + 1) % 7]);
+            return german ? $"{day} {d.Start:HH\\:mm} bis {d.End:HH\\:mm} gilt auch {next}morgen." : $"{day} {d.Start:HH\\:mm} to {d.End:HH\\:mm} also covers {next} morning.";
+        }
+        return null;
+    }
+
     public RulesEditor()
     {
         FlowDirection = FlowDirection.TopDown; WrapContents = false; AutoSize = true; BackColor = Color.Transparent;
@@ -295,8 +318,14 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var copy = new LinkLabel { Text = Txt.S("Copy Monday to Tuesday–Thursday", "Montag für Dienstag bis Donnerstag übernehmen"), AutoSize = true, LinkColor = Ui.Accent, ActiveLinkColor = Ui.Warm, Margin = new Padding(0, 8, 0, 4) };
         copy.LinkClicked += (_, _) => { var w = GetWeek(); SetWeek(new[] { w[0], w[0], w[0], w[0], w[4], w[5], w[6] }); };
         week.Controls.Add(copy);
-        week.Controls.Add(Ui.Text(Txt.S("A bedtime past midnight belongs to the evening it starts on: Friday 22:00 to 08:00 also covers Saturday morning.",
-                                        "Eine Schlafenszeit über Mitternacht gehört zum Abend, an dem sie beginnt: Freitag 22:00 bis 08:00 gilt auch Samstagmorgen."), 9f, null, Ui.CardWidth - 40));
+        week.Controls.Add(_midnightNote);
+        UpdateMidnightNote();
+        for (var i = 0; i < 7; i++)
+        {
+            _bedOn[i].CheckedChanged += (_, _) => UpdateMidnightNote();
+            _bedFrom[i].SelectedIndexChanged += (_, _) => UpdateMidnightNote();
+            _bedTo[i].SelectedIndexChanged += (_, _) => UpdateMidnightNote();
+        }
         Controls.Add(Ui.Boxed(week));
 
         // Web
@@ -396,7 +425,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var standings = Standings(_exceptionList);
         foreach (var (e, i) in _exceptionList.ToList().Select((e, i) => (e, i)))
         {
-            var when = e.From == e.To ? e.From.ToString("ddd dd.MM.yyyy") : $"{e.From:dd.MM.} – {e.To:dd.MM.yyyy}";
+            var when = Txt.DateRange(e.From, e.To);
             var what = $"{WeekModel.Format(e.Rule.LimitMinutes, Ui.German)} · " + (e.Rule.BedtimeOn ? $"{e.Rule.Start:HH\\:mm}–{e.Rule.End:HH\\:mm}" : Txt.S("no bedtime", "keine Schlafenszeit"));
             var mark = standings[i] switch
             {
@@ -475,7 +504,7 @@ internal sealed class ExceptionDialog : Form
         _note.Box.MaxLength = 60;
 
         var today = DateTime.Today;
-        var dates = Enumerable.Range(0, ScheduleText.MaxExceptionDays).Select(i => (today.AddDays(i).ToString(Ui.German ? "ddd dd.MM.yyyy" : "ddd dd.MM.yyyy"), i)).ToList();
+        var dates = Enumerable.Range(0, ScheduleText.MaxExceptionDays).Select(i => (Txt.Date(DateOnly.FromDateTime(today.AddDays(i))), i)).ToList();
         _from.SetItems(dates); _from.SelectedIndex = 0;
         _to.SetItems(dates); _to.SelectedIndex = 0;
         _from.SelectedIndexChanged += (_, _) => { if (_to.SelectedValue < _from.SelectedValue) _to.SelectValue(_from.SelectedValue); };

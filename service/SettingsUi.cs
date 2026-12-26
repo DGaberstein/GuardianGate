@@ -371,7 +371,7 @@ internal sealed class SettingsForm : ParentWindow
             weekUsed += used; if (used > limit && limit is > 0 and < 1440) overDays++;
             // one list row per day: the day and the time on top, the bar, then the apps
             var inner = Ui.CardWidth - Ui.CardPad * 2;
-            var head = Ui.ListRow(date.ToString("ddd dd.MM."), null,
+            var head = Ui.ListRow(Txt.Date(date), null,
                 new Label { Text = Txt.Minutes(used), AutoSize = true, Font = Ui.Body(10.5f, FontStyle.Bold), ForeColor = used > limit && limit < 1440 ? Ui.Warm : Ui.Fg, Margin = Padding.Empty, BackColor = Color.Transparent },
                 new Label { Text = "/ " + (limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit)), AutoSize = true, Font = Ui.Body(10f), ForeColor = Ui.Muted, Margin = new Padding(4, 1, 0, 0), BackColor = Color.Transparent });
             ((ListRowPanel)head).LastRow = true;
@@ -391,7 +391,7 @@ internal sealed class SettingsForm : ParentWindow
         week.Controls.Add(Ui.Caption(Txt.S("THIS WEEK", "DIESE WOCHE")));
         week.Controls.Add(new DotText { Dot = 5f, Text = DotText.Duration(weekUsed) });
         week.Controls.Add(Ui.Text(Txt.S($"About {Txt.Minutes(weekUsed / 7)} a day", $"Etwa {Txt.Minutes(weekUsed / 7)} am Tag")
-            + (overDays > 0 ? Txt.S($" · over the limit on {overDays} day(s)", $" · an {overDays} Tag(en) über dem Limit") : Txt.S(" · always inside the limit", " · immer im Limit")), 10f, Color.FromArgb(220, 214, 240)));
+            + (overDays > 0 ? Txt.S($" · over the limit on {Txt.Days(overDays)}", $" · an {Txt.Days(overDays)} über dem Limit") : Txt.S(" · always inside the limit", " · immer im Limit")), 10f, Color.FromArgb(220, 214, 240)));
         content.Add(Ui.Boxed(week, GlowTone.Blue));
         content.Add(Ui.Boxed(days));
         ShowPage(content.ToArray());

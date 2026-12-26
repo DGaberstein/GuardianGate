@@ -38,6 +38,16 @@ internal static class Txt
     public static string S(string en, string de) => German ? de : en;
     public static string Minutes(int m) => m >= 60 ? (m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min") : $"{m} min";
     public static string Clock(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
+
+    // "1 day", "2 days" (German in the dative, as in "an 2 Tagen").
+    public static string Days(int n) => Days(n, German);
+    internal static string Days(int n, bool german) => german ? (n == 1 ? "1 Tag" : $"{n} Tagen") : (n == 1 ? "1 day" : $"{n} days");
+
+    // A date as the Windows region writes it, with the short day name: "Fri 12/25/2026", "Fr. 25.12.2026".
+    public static string Date(DateOnly d) => Date(d, CultureInfo.CurrentCulture);
+    internal static string Date(DateOnly d, CultureInfo c) => d.ToString("ddd", c) + " " + d.ToString("d", c);
+    public static string DateRange(DateOnly from, DateOnly to) => DateRange(from, to, CultureInfo.CurrentCulture);
+    internal static string DateRange(DateOnly from, DateOnly to, CultureInfo c) => from == to ? Date(from, c) : $"{Date(from, c)} \u2013 {Date(to, c)}";
 }
 
 // The child's screens use the same look as everything else (see Ui and UiKit.cs).

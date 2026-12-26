@@ -318,7 +318,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   return (
     <>
       <div className="screen">
-        {pc ? <PcHeader t={t} /> : <Header t={t} status={status} />}
+        {pc ? <PcHeader t={t} /> : <Header t={t} lang={lang} status={status} />}
         {!state && (
           <div className="waitbox" role="status">
             <p className="sub">{t(waitText(waited, status.kind, !!pc))}</p>
@@ -327,7 +327,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
         )}
         {state && stale && (
           <p className="sub stale" role="status">
-            {t("as_of", { time: ageLabel(stateAt, now) })}
+            {t("as_of", { time: ageLabel(stateAt, now, lang) })}
             {status.kind !== "connecting" && <>{" · "}{t(waitText(WAIT_MS, status.kind, !!pc))}</>}{" "}
             <button className="linkish" onClick={retry}>{t("retry")}</button>
           </p>
@@ -375,10 +375,10 @@ function PcHeader({ t }) {
   );
 }
 
-function Header({ t, status }) {
+function Header({ t, lang, status }) {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "greet_morning" : hour < 18 ? "greet_afternoon" : "greet_evening";
-  const time = status.lastSeen ? new Date(status.lastSeen).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+  const time = status.lastSeen ? new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(status.lastSeen) : null;
   const text = {
     connecting: t("conn_connecting"),
     online: t("conn_online"),
