@@ -12,6 +12,7 @@ import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 import { ParentRequest } from "./MoreTime.jsx";
 import { WAIT_MS, waitText, ageLabel, isStale } from "./staleness.js";
+import { stripPairHash } from "./pairLink.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 
 // The real parent app: paired with one family PC through the relay.
@@ -69,8 +70,16 @@ export default function Live() {
     return () => document.body.classList.remove("live");
   }, []);
 
+  // Opened from the QR code: ".../app/#pair=CODE.KEY". The key is taken out of the address bar at once, also on a
+  // phone that is already paired; the Pair screen gets what was in it.
+  const [linkAtLoad, setLinkAtLoad] = useState(() => {
+    const found = parsePairLink(location.hash);
+    const rest = stripPairHash(location.hash);
+    if (rest !== location.hash) history.replaceState(null, "", location.pathname + location.search + rest);
+    return found;
+  });
   const [pairing, setPairing] = useState(loadPairing);
-  const unpair = async () => { await disableNotifications(pairing); forgetPairing(); clearLock(); setPairing(null); };
+  const unpair = async () => { await disableNotifications(pairing); forgetPairing(); clearLock(); setLinkAtLoad(null); setPairing(null); };
   // The app lock (Family page): nothing is shown until the code is typed.
   const [locked, setLocked] = useState(() => lockIsSet());
 
@@ -82,19 +91,13 @@ export default function Live() {
           : pairing
           ? <Home key={pairing.phoneToken} t={t} lang={lang} pairing={pairing} onUnpair={unpair}
               appearance={{ themePref, setThemePref, langPref, setLangPref }} onLock={() => setLocked(true)} />
-          : <Pair t={t} onPaired={setPairing} />}
+          : <Pair t={t} fromLink={linkAtLoad} onPaired={(p) => { setLinkAtLoad(null); setPairing(p); }} />}
       </div>
     </section>
   );
 }
 
-function Pair({ t, onPaired }) {
-  // Opened from the QR code: ".../app/#pair=CODE.KEY". The key is taken out of the address bar at once.
-  const [fromLink] = useState(() => {
-    const found = parsePairLink(location.hash);
-    if (found) history.replaceState(null, "", location.pathname + location.search);
-    return found;
-  });
+function Pair({ t, fromLink, onPaired }) {
   const [pasted, setPasted] = useState("");
   const [name, setName] = useState(() => t("pair_name_default"));
   const [busy, setBusy] = useState(false);
@@ -209,7 +212,21 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const setState = (s) => { setStateOnly(s); setStateAt(Date.now()); };
-  const [tab, setTab] = useState("today");
+  const [tab, setTabOnly] = useState("today");
+  // Unsaved input per tab and child (Rules week, Web form), so a tab switch does not drop it.
+  const drafts = useRef(new Map());
+  // Each tab change is a history entry: the phone's back gesture goes back a tab instead of leaving the app.
+  useEffect(() => {
+    history.replaceState({ ...(history.state ?? {}), ggTab: "today" }, "");
+    const back = (e) => setTabOnly(e.state?.ggTab ?? "today");
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const setTab = (id) => {
+    if (id === tab) return;
+    history.pushState({ ggTab: id }, "");
+    setTabOnly(id);
+  };
   const [activeId, setActiveId] = useState(null);
   const [toast, setToast] = useState("");
   const conn = useRef(null);
@@ -307,8 +324,8 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
           </div>
         )}
         {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} say={say} />}
-        {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
-        {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} />}
+        {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} drafts={drafts} />}
+        {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} drafts={drafts} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {tab === "family" && (pc
           ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
@@ -439,9 +456,22 @@ function MinuteSelect({ t, value, onChange, label, disabled }) {
   );
 }
 
-function Rules({ t, lang, kid, send: sendNow }) {
+// Input that is not saved yet, kept in Home's draft store under key, so it survives a tab switch.
+// clear() after a good save: the page then follows the PC again next time it opens.
+function useDraft(drafts, key, init) {
+  const [value, setValue] = useState(() => (drafts?.current.has(key) ? drafts.current.get(key) : init()));
+  const set = (v) => setValue((old) => {
+    const next = typeof v === "function" ? v(old) : v;
+    drafts?.current.set(key, next);
+    return next;
+  });
+  const clear = () => drafts?.current.delete(key);
+  return [value, set, clear];
+}
+
+function Rules({ t, lang, kid, send: sendNow, drafts }) {
   const [send, busy] = useOneSend(sendNow);
-  const [week, setWeek] = useState(() => DAYS.map((d) => ({ ...kid.week[d] })));
+  const [week, setWeek, clearWeek] = useDraft(drafts, "rules:" + kid.childId, () => DAYS.map((d) => ({ ...kid.week[d] })));
   const [adding, setAdding] = useState(false);
   const dayNames = useMemo(() => {
     const f = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
@@ -449,12 +479,15 @@ function Rules({ t, lang, kid, send: sendNow }) {
   }, [lang]);
   const set = (i, patch) => setWeek((w) => w.map((d, j) => (j === i ? { ...d, ...patch } : d)));
 
-  const save = () => send({
-    type: "update-child", childId: kid.childId,
-    week: Object.fromEntries(DAYS.map((d, i) => [d, {
-      limitMinutes: week[i].limitMinutes, bedtimeOn: week[i].bedtimeOn, bedtimeStart: week[i].bedtimeStart, bedtimeEnd: week[i].bedtimeEnd,
-    }])),
-  }, t("t_saved"));
+  const save = async () => {
+    const reply = await send({
+      type: "update-child", childId: kid.childId,
+      week: Object.fromEntries(DAYS.map((d, i) => [d, {
+        limitMinutes: week[i].limitMinutes, bedtimeOn: week[i].bedtimeOn, bedtimeStart: week[i].bedtimeStart, bedtimeEnd: week[i].bedtimeEnd,
+      }])),
+    }, t("t_saved"));
+    if (reply) clearWeek();
+  };
 
   const exceptions = kid.exceptions ?? [];
   const saveExceptions = (list) => send({ type: "update-child", childId: kid.childId, exceptions: list }, t("t_saved"));
@@ -546,20 +579,27 @@ function AddException({ t, start, busy, onAdd, onCancel }) {
   );
 }
 
-function Web({ t, kid, send: sendNow }) {
+function Web({ t, kid, send: sendNow, drafts }) {
   const [send, busy] = useOneSend(sendNow);
-  const w = kid.web ?? {};
-  const [on, setOn] = useState(!!w.on);
-  const [safe, setSafe] = useState(w.safeSearch ?? true);
-  const [priv, setPriv] = useState(w.noPrivateWindows ?? true);
-  const [blocked, setBlocked] = useState((w.blocked ?? []).join("\n"));
-  const [only, setOnly] = useState((w.onlyAllowed ?? []).join("\n"));
-  const [mode, setMode] = useState((w.onlyAllowed ?? []).length > 0 ? "only" : "block");
+  const [form, setForm, clearForm] = useDraft(drafts, "web:" + kid.childId, () => {
+    const w = kid.web ?? {};
+    return {
+      on: !!w.on, safe: w.safeSearch ?? true, priv: w.noPrivateWindows ?? true,
+      blocked: (w.blocked ?? []).join("\n"), only: (w.onlyAllowed ?? []).join("\n"),
+      mode: (w.onlyAllowed ?? []).length > 0 ? "only" : "block",
+    };
+  });
+  const { on, safe, priv, blocked, only, mode } = form;
+  const field = (name) => (v) => setForm((f) => ({ ...f, [name]: v }));
+  const [setOn, setSafe, setPriv, setBlocked, setOnly, setMode] = ["on", "safe", "priv", "blocked", "only", "mode"].map(field);
   const sites = (text) => text.split(/[\s,;]+/).filter(Boolean);
-  const save = () => send({
-    type: "update-child", childId: kid.childId,
-    web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [] },
-  }, t("t_saved"));
+  const save = async () => {
+    const reply = await send({
+      type: "update-child", childId: kid.childId,
+      web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [] },
+    }, t("t_saved"));
+    if (reply) clearForm();
+  };
   return (
     <div className="view on">
       <h1 style={{ marginBottom: 6 }}>{t("web_title", { name: kid.name })}</h1>
