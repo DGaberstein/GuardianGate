@@ -314,7 +314,7 @@ internal sealed class WebWindow : Form
     {
         Wait(() => Loaded.Task.IsCompleted, 20000);
         if (!Loaded.Task.IsCompleted || _view.CoreWebView2 == null) return false;
-        if (click != null) Eval($"[...document.querySelectorAll('.nav button')].find(b => b.textContent.includes({JsonSerializer.Serialize(click)}))?.click()");
+        if (click != null) Eval($"[...document.querySelectorAll('.ph-tabs button')].find(b => b.textContent.includes({JsonSerializer.Serialize(click)}))?.click()");
         if (then != null)
         {
             Wait(() => false, 800);
@@ -322,7 +322,7 @@ internal sealed class WebWindow : Form
         }
         Wait(() => false, 1800);
         if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1")
-            Console.WriteLine("probe " + Eval("JSON.stringify({w: innerWidth, h: innerHeight, dpr: devicePixelRatio, nav: document.querySelector('.nav')?.getBoundingClientRect().width, cls: document.body.className, now: new Date().toString()})", 3000));
+            Console.WriteLine("probe " + Eval("JSON.stringify({w: innerWidth, h: innerHeight, dpr: devicePixelRatio, nav: document.querySelector('.ph-tabs')?.getBoundingClientRect().width, cls: document.body.className, now: new Date().toString()})", 3000));
         for (; _captureStep < CaptureSteps.Length; _captureStep++)
         {
             var png = Picture(_captureStep);

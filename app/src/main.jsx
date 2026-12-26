@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import Live, { PcApp, PhonePreview } from "./Live.jsx";
 import { inPc } from "./pcBridge.js";
-import DotField from "./DotField.jsx";
+import { startPointerGlow } from "./pointerGlow.js";
 import "./style.css";
 
 // "#demo" shows the design preview with sample data; everything else is the real app.
@@ -16,8 +16,10 @@ function Root() {
   }, []);
   // inside the GuardianGate program on the PC: the settings window; "#phone" is the phone layout fed by the
   // program (the preview's "Phone app" window and its pictures)
-  if (inPc()) return <><DotField />{location.hash === "#phone" ? <PhonePreview /> : <PcApp />}</>;
-  return <>{<DotField />}{demo ? <App /> : <Live />}</>;
+  if (inPc()) return location.hash === "#phone" ? <PhonePreview /> : <PcApp />;
+  return demo ? <App /> : <Live />;
 }
 
+// the purple dots of the page follow the mouse
+startPointerGlow();
 createRoot(document.getElementById("root")).render(<Root />);

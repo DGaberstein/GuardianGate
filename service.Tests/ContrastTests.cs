@@ -50,13 +50,33 @@ public class ContrastTests
                 Assert.True(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) >= 9, $"{Path.GetFileName(file)}: {m.Value}");
     }
 
+    // The app's look is design/gg.css (the website's); app/src/style.css only lays the app out. Sizes are written
+    // in rem (16 px) or px, and a size taken from a token (--min-text) counts with the token's value.
     [Fact]
     public void NoAppTextIsSmallerThanTwelvePixels()
     {
-        var css = File.ReadAllText(Repo("app", "src", "style.css"));
-        foreach (Match m in Regex.Matches(css, @"font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px"))
-            Assert.True(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) >= 12, m.Value);
-        // the edge colour of fields, switches and buttons in the app is the same as in the windows
-        Assert.Contains("--edge:#76767c", css);
+        static string Bare(string css) => Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
+        var look = Bare(File.ReadAllText(Repo("design", "gg.css")));
+        var layout = Bare(File.ReadAllText(Repo("app", "src", "style.css")));
+        var tokens = new Dictionary<string, string>();
+        foreach (Match m in Regex.Matches(look, @"--([\w-]+):\s*([^;{}]+);")) tokens.TryAdd(m.Groups[1].Value, m.Groups[2].Value.Trim());
+
+        var found = 0;
+        foreach (var css in new[] { look, layout })
+            foreach (Match m in Regex.Matches(css, @"(?<![\w-])font(?:-size)?\s*:\s*([^;}]+)"))
+            {
+                var value = Regex.Replace(m.Groups[1].Value, @"var\(--([\w-]+)\)", v => tokens.GetValueOrDefault(v.Groups[1].Value, ""));
+                if (value.Trim() == "inherit") continue;
+                // the first size of the value: the size of a font shorthand, the smallest size of a clamp()
+                var size = Regex.Match(value, @"(\d*\.?\d+)(rem|px)\b");
+                Assert.True(size.Success, $"{m.Value}: the size is written in rem or px");
+                var px = double.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture) * (size.Groups[2].Value == "rem" ? 16 : 1);
+                Assert.True(px >= 12, $"{m.Value}: {px} px");
+                found++;
+            }
+        Assert.True(found > 40, $"the sizes were found ({found})");
+        // the edge colour of fields and switches in the app is the same as in the windows
+        Assert.Contains("--edge: #76767c", look);
+        Assert.Equal(Ui.Edge.ToArgb(), ColorTranslator.FromHtml(tokens["edge"]).ToArgb());
     }
 }

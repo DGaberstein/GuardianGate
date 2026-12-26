@@ -489,7 +489,7 @@ public static class PreviewPerf
     // A click on the menu entry: ms until two frames later, and until no entrance is still running.
     private static JsonNode? Tab(WebWindow w, int index)
     {
-        w.Eval("(()=>{window.__gg=null;const b=document.querySelectorAll('.nav button')[" + index + "];if(!b){window.__gg='{}';return}"
+        w.Eval("(()=>{window.__gg=null;const b=document.querySelectorAll('.ph-tabs button')[" + index + "];if(!b){window.__gg='{}';return}"
             + "const t0=performance.now();b.click();requestAnimationFrame(()=>requestAnimationFrame(()=>{const tab=performance.now()-t0;let n=0;"
             + "const settle=()=>{const run=document.getAnimations().filter(a=>a.playState==='running');"
             + "const once=run.filter(a=>a.effect?.getComputedTiming?.().iterations!==Infinity);"
@@ -565,7 +565,7 @@ public static class PreviewPerf
             + "const past=els.filter(e=>e.getBoundingClientRect().right>vw+0.5).length;let font=Infinity;"
             + "for(const e of els)if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())){const f=parseFloat(getComputedStyle(e).fontSize);if(f<font)font=f}"
             + "const small=phone?els.filter(e=>e.matches('button,a.btn,[role=button],select,input')&&e.getBoundingClientRect().height<44).length:null;"
-            + "const sc=document.querySelector('.screen');const over=Math.max(document.documentElement.scrollWidth-vw,sc?sc.scrollWidth-sc.clientWidth:0,0);"
+            + "const sc=document.querySelector('.ph-body');const over=Math.max(document.documentElement.scrollWidth-vw,sc?sc.scrollWidth-sc.clientWidth:0,0);"
             + "const t=[];for(let i=0;i<5;i++){document.body.style.display='none';void document.body.offsetHeight;document.body.style.display='';"
             + "const t0=performance.now();void document.body.offsetHeight;t.push(performance.now()-t0)}t.sort((a,b)=>a-b);"
             + "return JSON.stringify({width:vw,height:innerHeight,overflowPx:over,pastRightEdge:past,minFontPx:font===Infinity?null:font,smallButtons:small,layoutMs:Math.round(t[2]*100)/100})})()";

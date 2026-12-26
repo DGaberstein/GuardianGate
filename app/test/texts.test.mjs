@@ -96,13 +96,20 @@ test("the Phones page explains relay, encryption and the port in plain words", (
 
 test("the menu buttons keep a name and a tooltip when the window is narrow", () => {
   const live = fs.readFileSync(new URL("../src/Live.jsx", import.meta.url), "utf8");
-  const nav = /<nav className="nav"[\s\S]*?<\/nav>/.exec(live)[0];
+  const nav = /<nav className="ph-tabs"[\s\S]*?<\/nav>/.exec(live)[0];
   assert.match(nav, /aria-label=\{t\("nav_label"\)\}/);
   assert.match(nav, /aria-label=\{t\("tab_" \+ id\)/);
   assert.match(nav, /title=\{t\("tab_" \+ id\)\}/);
+  assert.match(nav, /<span>\{t\("tab_" \+ id\)\}<\/span>/);
   for (const lang of ["en", "de"]) assert.ok(LIVE[lang].nav_label);
-  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  // The name of a tab is never removed from the page (display: none takes it from screen readers too): in the
+  // narrow window it is only clipped from sight. The menu's rules are in the app's layout and in the look.
+  const css = ["../src/style.css", "../../design/gg.css"].map((p) => fs.readFileSync(new URL(p, import.meta.url), "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /\.nav button span\{display:none\}/);
+  const tabRules = [...css.matchAll(/([^{}]*\.ph-tabs[^{}]*)\{([^{}]*)\}/g)];
+  assert.ok(tabRules.length > 8, "the menu's rules were found");
+  for (const [, selector, body] of tabRules) assert.doesNotMatch(body, /display:\s*none/, selector.trim());
+  assert.match(css, /body\.pc \.ph-tabs > button > span \{[^}]*clip-path: inset\(50%\)/);
   for (const id of ["today", "rules", "web", "report", "family", "phones", "protection"])
     assert.notEqual(makeLiveT("de")("tab_" + id), "tab_" + id, id);
 });

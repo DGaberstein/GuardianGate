@@ -52,6 +52,13 @@ phones from earlier versions are kept.
   a font from another site.
 - The relay's start page has the website's look: the dot grid, the name in dots, the status with its lamp, dotted
   dividing lines and the dot buttons. Nothing on it glows or moves on its own, and its fonts come from the relay itself.
+- The phone app, the settings window on the PC and the demo have the website's look: the dot grid whose purple dots
+  follow the mouse, the time panel with a bar of dots, dot buttons with one white main action, labels in plain
+  letters and, on the PC, page titles in dot words. The menu stands in the page: at the bottom on a phone, as a
+  column on the left on the PC. Nothing glows or loops, and a page is there at once after a tab change.
+- The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
+  are the same on the website, in the app and in the PC program.
+- With a Windows contrast theme, switches, chosen chips and choices and the open tab can be told apart in the app.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

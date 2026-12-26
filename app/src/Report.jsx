@@ -1,9 +1,12 @@
-import Dots, { dotTime } from "./Dots.jsx";
+import Dots, { Bar, barDots, dotTime } from "./Dots.jsx";
 import { useState, useMemo } from "react";
 import { makeWeek, demoWeekStart } from "./data.js";
+import { State, Switch, Title } from "./Live.jsx";
 
 const DAY = 86400000;
 const sum = (list, pick) => list.reduce((s, x) => s + pick(x), 0);
+// How many dots a day's column and an app's bar have.
+const COLUMN = 10, APP_BAR = 16;
 
 export default function Report({ t, lang, kid, weekly, onWeekly, onTest }) {
   const [week, setWeek] = useState(0);
@@ -32,27 +35,28 @@ export default function Report({ t, lang, kid, weekly, onWeekly, onTest }) {
   const vs = delta === 0 ? t("rep_vs_same") : delta > 0 ? t("rep_vs_up", { n: delta }) : t("rep_vs_down", { n: Math.abs(delta) });
 
   return (
-    <div className="view on report">
-      <h1 style={{ marginBottom: 4 }}>{t("rep_title")}</h1>
-      <p className="sub">{t("rep_for", { name: kid.name, range })}</p>
+    <div className="page">
+      <Title text={t("rep_title")} />
+      <p className="fine">{t("rep_for", { name: kid.name, range })}</p>
       <div className="seg" role="group" aria-label={t("rep_title")}>
         <button aria-pressed={week === 0} onClick={() => setWeek(0)}>{t("rep_w0")}</button>
         <button aria-pressed={week === 1} onClick={() => setWeek(1)}>{t("rep_w1")}</button>
       </div>
 
-      <div className="time" style={{ marginTop: 14 }}>
-        <p>{t("rep_total")}</p>
-        <div className="big"><Dots text={dotTime(total)} label={t.fmt(total)} size={6} /></div>
-        <p>{t("rep_avg", { time: t.fmt(avg) })}</p>
-        {week === 0 && <p className={"delta " + (delta > 0 ? "up" : "down")}>{vs}</p>}
+      <div className="panel screen">
+        <p className="lbl">{t("rep_total")}</p>
+        <Dots text={dotTime(total)} label={t.fmt(total)} className="big big-s" />
+        <p className="hero-line">{t("rep_avg", { time: t.fmt(avg) })}</p>
+        {week === 0 && <p className="hero-line">{vs}</p>}
       </div>
 
-      <h2>{t("rep_days")}</h2>
-      <div className="chart" role="img" aria-label={t("rep_days") + ": " + days.map((d, i) => t("rep_day_aria", { day: dayLong.format(start + i * DAY), used: t.fmt(d.used), limit: t.fmt(d.cap) })).join(", ")}>
+      {/* each day a column of dots; the lit ones are the time used, purple on a day that reached its limit */}
+      <h2 className="lbl">{t("rep_days")}</h2>
+      <div className="panel chart" role="img" aria-label={t("rep_days") + ": " + days.map((d, i) => t("rep_day_aria", { day: dayLong.format(start + i * DAY), used: t.fmt(d.used), limit: t.fmt(d.cap) })).join(", ")}>
         {days.map((d, i) => (
           <div key={i} className="col">
             <div className="plot">
-              <i className={"colbar" + (d.used >= d.cap ? " hit" : "")} style={{ height: (d.used / max) * 100 + "%" }} />
+              <Bar lit={barDots(d.used / max, COLUMN)} count={COLUMN} back={d.used >= d.cap} />
               <b className="capline" style={{ bottom: (d.cap / max) * 100 + "%" }} />
             </div>
             <small>{dayName.format(start + i * DAY)}</small>
@@ -60,44 +64,44 @@ export default function Report({ t, lang, kid, weekly, onWeekly, onTest }) {
           </div>
         ))}
       </div>
-      <p className="legend"><b className="capline inline" /> {t("rep_limit_mark")}</p>
+      <p className="fine"><b className="capline inline" /> {t("rep_limit_mark")}</p>
 
-      <h2>{t("rep_apps")}</h2>
-      <ul className="list apps">
+      <h2 className="lbl">{t("rep_apps")}</h2>
+      <ul className="panel rows">
         {apps.map((a) => (
           <li key={a.app}>
-            <div style={{ flex: 1 }}>
+            <div>
               <b>{a.app}</b>
-              <span className="appbar"><i style={{ width: (a.minutes / topApp) * 100 + "%" }} /></span>
+              <Bar lit={barDots(a.minutes / topApp, APP_BAR)} count={APP_BAR} />
             </div>
-            <span className="tag">{t.fmt(a.minutes)}</span>
+            <span className="pill">{t.fmt(a.minutes)}</span>
           </li>
         ))}
       </ul>
 
-      <h2 style={{ marginTop: 18 }}>{t("rep_habits")}</h2>
-      <ul className="list">
-        <li><div><b>{t("rep_bedtime")}</b></div><span className={"tag" + (bedNights < 5 ? " warn" : "")}>{t("rep_bedtime_val", { n: bedNights })}</span></li>
-        <li><div><b>{t("rep_asks")}</b></div><span className="tag">{t("rep_asks_val", { asked, given })}</span></li>
-        <li><div><b>{t("rep_web")}</b></div><span className={"tag" + (blocks > 0 ? " warn" : "")}>{t("rep_web_val", { n: blocks })}</span></li>
-        <li><div><b>{t("rep_tamper")}</b></div><span className={"tag" + (tamper > 0 ? " bad" : "")}>{tamper ? tamper : t("rep_none")}</span></li>
+      <h2 className="lbl">{t("rep_habits")}</h2>
+      <ul className="panel rows">
+        <li><div><b>{t("rep_bedtime")}</b></div><State kind={bedNights < 5 ? "bed" : "ok"}>{t("rep_bedtime_val", { n: bedNights })}</State></li>
+        <li><div><b>{t("rep_asks")}</b></div><State>{t("rep_asks_val", { asked, given })}</State></li>
+        <li><div><b>{t("rep_web")}</b></div><State kind={blocks > 0 ? "bed" : "ok"}>{t("rep_web_val", { n: blocks })}</State></li>
+        <li><div><b>{t("rep_tamper")}</b></div><State kind={tamper > 0 ? "up" : "ok"}>{tamper ? tamper : t("rep_none")}</State></li>
       </ul>
 
-      <h2 style={{ marginTop: 18 }}>{t("rep_best")}</h2>
+      <h2 className="lbl">{t("rep_best")}</h2>
       <ul className="highlights">
         <li>{t("rep_hl_busy", { day: dayLong.format(start + busiest * DAY), time: t.fmt(days[busiest].used) })}</li>
         <li>{t("rep_hl_bed", { n: bedNights })}</li>
         <li>{t("rep_hl_over", { n: limitDays })}</li>
       </ul>
 
-      <ul className="list" style={{ marginTop: 18 }}>
+      <ul className="panel rows">
         <li>
           <div><b>{t("rep_weekly")}</b><small>{t("rep_weekly_hint")}</small></div>
-          <button className="switch" role="switch" aria-checked={weekly} aria-label={t("rep_weekly")} onClick={() => onWeekly(!weekly)} />
+          <Switch label={t("rep_weekly")} on={weekly} onChange={onWeekly} />
         </li>
       </ul>
-      <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={onTest}>{t("rep_send_test")}</button>
-      <p className="sub" style={{ marginTop: 14, fontSize: 13 }}>{t("rep_demo")}</p>
+      <button className="btn wide" onClick={onTest}>{t("rep_send_test")}</button>
+      <p className="fine">{t("rep_demo")}</p>
     </div>
   );
 }

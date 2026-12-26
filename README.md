@@ -27,6 +27,8 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 | ![Websites](docs/screens/w6-settings-web.png) | ![Pairing a phone](docs/screens/w8-settings-pairing.png) | ![Protection](docs/screens/w5-settings-protection.png) |
 | **Setup** | **The child's PC: time is up** | **The child's window** |
 | ![Setup wizard](docs/screens/1-setup-welcome.png) | ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) |
+| **Phone app: today** | **Phone app: weekly plan** | **Phone app: last 7 days** |
+| ![Phone app, today](docs/screens/p1-phone-today.png) | ![Phone app, weekly plan](docs/screens/p2-phone-rules.png) | ![Phone app, last 7 days](docs/screens/p4-phone-report.png) |
 
 All pictures are made by `GuardianGate.exe --preview-shots docs/screens` with one sample family (Kai and Mia) and a fixed sample date, so a picture only changes when its screen does. `--only <name or group>` takes just the named pictures; nothing appears on the desktop while they are taken. The relay's start page (`r1-relay-start.png`) is written to a file first: `node tools/render-status-page.mjs <file>`, then set `GG_SHOT_RELAY_PAGE` to that file and take `--only relay`.
 

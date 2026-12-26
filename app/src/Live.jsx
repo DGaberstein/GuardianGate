@@ -3,7 +3,8 @@ import { Connection, isInstalledApp, disableNotifications, enableNotifications, 
 import { LANGS, detectLang } from "./i18n.js";
 import { makeLiveT, notifyKey } from "./liveText.js";
 import { useTheme } from "./theme.js";
-import Dots, { dotTime } from "./Dots.jsx";
+import { Bar, barDots } from "./Dots.jsx";
+import DotWords, { Shield, Sign } from "./DotWords.jsx";
 import Hero from "./Hero.jsx";
 import TabIcon from "./TabIcon.jsx";
 import { timeChoices, minuteChoices, equalBedtime } from "./timeField.js";
@@ -23,20 +24,35 @@ const TABS = ["today", "rules", "web", "report", "family"];
 // In the program on the PC: no phone pairing of its own, but the PC's phones and protection.
 const PC_TABS = ["today", "rules", "web", "report", "family", "phones", "protection"];
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
+// What the PC does for a child right now, as the lamp of the status shows it: green, red or orange.
+const LAMP = { Allowed: "ok", OutOfTime: "up", Bedtime: "bed", Locked: "locked" };
+// The dots of a day's bar in the report.
+const DAY_BAR = 24;
 
 // Bedtime field: always 24-hour ("20:30"), whatever the Windows or phone region says. The browser's own time
 // field drops "PM" in a narrow box, so an evening bedtime read like a morning one. A select can never be empty.
 export function TimeField({ value, onChange, disabled, label }) {
   return (
-    <select className="timefield" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <select className="field timefield" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       {timeChoices(value).map((v) => <option key={v} value={v}>{v}</option>)}
     </select>
   );
 }
 
+// The switch is a button that says its state (role="switch"); the look draws it as the website's switch.
 export function Switch({ label, on, onChange, disabled }) {
-  return <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
+  return <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
+}
+
+// A page's title: dot words in the settings window on the PC, plain bold letters on the phone.
+export function Title({ text, pc }) {
+  return pc ? <h1 className="dh pc-title"><DotWords text={text} /></h1> : <h1 className="ph-h">{text}</h1>;
+}
+
+// A status: a small plate with a lamp. kind "ok" is green, "up" and "locked" red, "bed" orange; without a kind
+// the lamp is the purple one.
+export function State({ kind, children }) {
+  return <span className={"state" + (kind ? " st-" + kind : "")}><i className="led" aria-hidden="true" />{children}</span>;
 }
 
 // below: the control sits under the text at full width. For a choice with many options, which beside the text
@@ -69,10 +85,6 @@ export default function Live() {
     document.documentElement.lang = lang === "en" ? "en-GB" : lang;
     localStorage.setItem("gg.lang", langPref);
   }, [lang, langPref]);
-  useEffect(() => {
-    document.body.classList.add("live");
-    return () => document.body.classList.remove("live");
-  }, []);
 
   // Opened from the QR code: ".../app/#pair=CODE.KEY". The key is taken out of the address bar at once, also on a
   // phone that is already paired; the Pair screen gets what was in it.
@@ -88,15 +100,23 @@ export default function Live() {
   const [locked, setLocked] = useState(() => lockIsSet());
 
   return (
-    <section className="livewrap">
-      <div className="phone">
-        {pairing && locked
-          ? <LockScreen t={t} onOpen={() => setLocked(false)} />
-          : pairing
-          ? <Home key={pairing.phoneToken} t={t} lang={lang} pairing={pairing} onUnpair={unpair}
-              appearance={{ themePref, setThemePref, langPref, setLangPref }} onLock={() => setLocked(true)} />
-          : <Pair t={t} fromLink={linkAtLoad} onPaired={(p) => { setLinkAtLoad(null); setPairing(p); }} />}
-      </div>
+    <Frame>
+      {pairing && locked
+        ? <LockScreen t={t} onOpen={() => setLocked(false)} />
+        : pairing
+        ? <Home key={pairing.phoneToken} t={t} lang={lang} pairing={pairing} onUnpair={unpair}
+            appearance={{ themePref, setThemePref, langPref, setLangPref }} onLock={() => setLocked(true)} />
+        : <Pair t={t} fromLink={linkAtLoad} onPaired={(p) => { setLinkAtLoad(null); setPairing(p); }} />}
+    </Frame>
+  );
+}
+
+// The frame around the pages: the website's phone in a desktop browser, the whole screen on a phone, the whole
+// window in the program on the PC (style.css).
+function Frame({ children }) {
+  return (
+    <section className="app">
+      <div className="handy"><div className="ph">{children}</div></div>
     </section>
   );
 }
@@ -118,33 +138,31 @@ function Pair({ t, fromLink, onPaired }) {
   };
 
   return (
-    <div className="screen">
-      <div className="view on pair">
-        <div className="mark" aria-hidden="true">
-          <img src="icon.svg" width="56" height="56" alt="" />
-        </div>
-        <h1>{t("pair_title")}</h1>
-        <p className="sub">{fromLink ? t("pair_ready") : t("pair_intro")}</p>
+    <div className="ph-body">
+      <div className="page pair">
+        <Shield />
+        <h1 className="ph-h">{t("pair_title")}</h1>
+        <p className="fine">{fromLink ? t("pair_ready") : t("pair_intro")}</p>
         <form onSubmit={go}>
           {!fromLink && (
-            <label className="field">
-              <span>{t("pair_paste")}</span>
-              <input value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://…/app/#pair=…"
+            <label className="labelled">
+              <span className="lbl">{t("pair_paste")}</span>
+              <input className="field" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://…/app/#pair=…"
                 autoCapitalize="none" autoComplete="off" spellCheck="false" aria-describedby="pair-error" />
             </label>
           )}
-          <label className="field">
-            <span>{t("pair_name")}</span>
-            <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <label className="labelled">
+            <span className="lbl">{t("pair_name")}</span>
+            <input className="field" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
           </label>
-          {error && <p className="err" id="pair-error" role="alert">{error}</p>}
-          <button className="btn" type="submit" disabled={!link || busy} style={{ width: "100%" }}>
-            {busy ? t("pair_busy") : t("pair_go")}
+          {error && <p className="form-error" id="pair-error" role="alert">{error}</p>}
+          <button className="btn btn-main wide" type="submit" disabled={!link || busy}>
+            <Sign name="link" />{busy ? t("pair_busy") : t("pair_go")}
           </button>
         </form>
-        <p className="sub" style={{ marginTop: 18 }}>{t("pair_secure")}</p>
-        <p className="sub">{t("pair_home")}</p>
-        <a className="demo" href="#demo">{t("pair_demo")}</a>
+        <p className="fine">{t("pair_secure")}</p>
+        <p className="fine">{t("pair_home")}</p>
+        <a className="demo-link" href="#demo">{t("pair_demo")}</a>
       </div>
     </div>
   );
@@ -165,41 +183,40 @@ function LockScreen({ t, onOpen }) {
     } finally { setBusy(false); }
   };
   return (
-    <div className="screen">
-      <div className="view on pair lockscreen">
-        <div className="mark" aria-hidden="true"><img src="icon.svg" width="56" height="56" alt="" /></div>
-        <h1>{t("lock_open_title")}</h1>
-        <p className="sub">{t("lock_open_sub")}</p>
+    <div className="ph-body">
+      <div className="page pair lockscreen">
+        <Shield />
+        <h1 className="ph-h">{t("lock_open_title")}</h1>
+        <p className="fine">{t("lock_open_sub")}</p>
         <form onSubmit={open}>
-          <label className="field">
-            <span>{t("lock_code")}</span>
-            <input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code}
+          <label className="labelled">
+            <span className="lbl">{t("lock_code")}</span>
+            <input className="field code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} maxLength={12} aria-describedby="lock-note" />
           </label>
-          {note && <p className="err" id="lock-note" role="alert">{note}</p>}
-          <button className="btn" type="submit" disabled={busy || !code} style={{ width: "100%" }}>{busy ? "…" : t("lock_open")}</button>
+          {note && <p className="form-error" id="lock-note" role="alert">{note}</p>}
+          <button className="btn btn-main wide" type="submit" disabled={busy || !code}>{busy ? "…" : t("lock_open")}</button>
         </form>
-        <p className="sub">{t("lock_forgot")}</p>
+        <p className="fine">{t("lock_forgot")}</p>
       </div>
     </div>
   );
 }
 
 // Asks for the parent PIN of the PC before a change that takes protection away (appLock.js needsParentPin).
+// A box in the middle of the page over a plain dark veil.
 function PinPrompt({ t, onDone }) {
   const [pin, setPin] = useState("");
   return (
-    <div className="pinsheet" role="dialog" aria-modal="true" aria-labelledby="pin-title">
-      <form onSubmit={(e) => { e.preventDefault(); if (pin.length >= 6) onDone(pin); }}>
-        <h2 id="pin-title">{t("pin_title")}</h2>
-        <p className="sub">{t("pin_sub")}</p>
-        <label className="field">
-          <input className="code" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={12}
-            aria-label={t("pin_title")} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
-        </label>
+    <div className="veil" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+      <form className="panel sheet" onSubmit={(e) => { e.preventDefault(); if (pin.length >= 6) onDone(pin); }}>
+        <h2 id="pin-title" className="ph-h">{t("pin_title")}</h2>
+        <p className="fine">{t("pin_sub")}</p>
+        <input className="field code" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={12}
+          aria-label={t("pin_title")} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
         <div className="actions">
-          <button type="button" className="btn alt" onClick={() => onDone(null)}>{t("cancel")}</button>
-          <button type="submit" className="btn" disabled={pin.length < 6}>{t("pin_ok")}</button>
+          <button type="button" className="btn" onClick={() => onDone(null)}>{t("cancel")}</button>
+          <button type="submit" className="btn btn-main" disabled={pin.length < 6}>{t("pin_ok")}</button>
         </div>
       </form>
     </div>
@@ -233,9 +250,12 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
+  // Only the first page after the start fades in, once; after a tab change a page is there at once.
+  const [firstPage, setFirstPage] = useState(true);
   const setTab = (id) => {
     if (id === tab) return;
     history.pushState({ ggTab: id }, "");
+    setFirstPage(false);
     setTabOnly(id);
   };
   const [activeId, setActiveId] = useState(null);
@@ -309,81 +329,88 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
 
   if (status.kind === "removed") {
     return (
-      <div className="screen"><div className="view on pair">
-        <h1>{t("removed_title")}</h1>
-        <p className="sub">{t("removed_text")}</p>
-        <button className="btn" style={{ width: "100%" }} onClick={onUnpair}>{t("removed_again")}</button>
+      <div className="ph-body"><div className="page pair">
+        <h1 className="ph-h">{t("removed_title")}</h1>
+        <p className="fine">{t("removed_text")}</p>
+        <button className="btn btn-main wide" onClick={onUnpair}>{t("removed_again")}</button>
       </div></div>
     );
   }
 
   const kids = state?.children ?? [];
   const kid = kids.find((k) => k.childId === activeId) ?? kids[0];
-  const color = (k) => COLORS[Math.max(0, kids.indexOf(k)) % COLORS.length];
+  // The children's chips stand in the header, as on the website's phone. The settings window names the child in
+  // the page's title, so it shows them only where there is a choice.
+  const showKids = !["family", "phones", "protection"].includes(tab) && kids.length > (pc ? 1 : 0);
 
   return (
     <>
-      <div className="screen">
-        {pc ? <PcHeader t={t} /> : <Header t={t} lang={lang} status={status} />}
-        {!state && (
-          <div className="waitbox" role="status">
-            <p className="sub">{t(waitText(waited, status.kind, !!pc))}</p>
-            {waited >= WAIT_MS && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={retry}>{t("retry")}</button>}
-          </div>
-        )}
-        {state && stale && (
-          <p className="sub stale" role="status">
-            {t("as_of", { time: ageLabel(stateAt, now, lang) })}
-            {status.kind !== "connecting" && <>{" · "}{t(waitText(WAIT_MS, status.kind, !!pc))}</>}{" "}
-            <button className="linkish" onClick={retry}>{t("retry")}</button>
-          </p>
-        )}
-        {state && kids.length === 0 && <p className="sub">{t("nokids", { pc: state.machine })}</p>}
-        {state && kids.length > 1 && !["family", "phones", "protection"].includes(tab) && (
-          <div className="chips">
-            {kids.map((k) => <button key={k.childId} className="chip" aria-pressed={k === kid} onClick={() => setActiveId(k.childId)}>{k.name}</button>)}
-          </div>
-        )}
-        {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} say={say} />}
-        {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} send={send} say={say} drafts={drafts} onUnsaved={markUnsaved} />}
-        {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} drafts={drafts} onUnsaved={markUnsaved} />}
-        {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
-        {tab === "family" && (pc
-          ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
-          : <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} say={say} onLock={onLock} />)}
-        {pc && tab === "phones" && <PcPhones t={t} say={say} />}
-        {pc && tab === "protection" && <PcProtection t={t} say={say} />}
+      <div className="ph-main">
+        <header className="ph-top">
+          {showKids
+            ? <div className="ph-kids">
+                {kids.map((k) => <button key={k.childId} className="chip" aria-pressed={k === kid} onClick={() => setActiveId(k.childId)}>{k.name}</button>)}
+              </div>
+            : <span className="lbl">{pc ? "GuardianGate" : t(greeting())}</span>}
+          {pc ? <PcVersion t={t} /> : <Online t={t} lang={lang} status={status} />}
+        </header>
+        <div className={"ph-body" + (firstPage ? " enter" : "")}>
+          {!state && (
+            <div className="waitbox" role="status">
+              <p className="fine">{t(waitText(waited, status.kind, !!pc))}</p>
+              {waited >= WAIT_MS && <button className="btn wide" onClick={retry}>{t("retry")}</button>}
+            </div>
+          )}
+          {state && stale && (
+            <p className="fine stale" role="status">
+              <span>
+                {t("as_of", { time: ageLabel(stateAt, now, lang) })}
+                {status.kind !== "connecting" && <>{" · "}{t(waitText(WAIT_MS, status.kind, !!pc))}</>}
+              </span>{" "}
+              <button className="btn btn-quiet btn-small" onClick={retry}>{t("retry")}</button>
+            </p>
+          )}
+          {state && kids.length === 0 && <p className="fine">{t("nokids", { pc: state.machine })}</p>}
+          {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} pc={pc} send={send} say={say} />}
+          {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} pc={pc} send={send} say={say} drafts={drafts} onUnsaved={markUnsaved} />}
+          {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} pc={pc} send={send} drafts={drafts} onUnsaved={markUnsaved} />}
+          {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} pc={pc} send={send} />}
+          {tab === "family" && (pc
+            ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
+            : <Family t={t} lang={lang} state={state} pairing={pairing} onUnpair={onUnpair} appearance={appearance} send={send} say={say} onLock={onLock} />)}
+          {pc && tab === "phones" && <PcPhones t={t} say={say} />}
+          {pc && tab === "protection" && <PcProtection t={t} say={say} />}
+        </div>
       </div>
-      <nav className="nav" aria-label={t("nav_label")}>
+      <nav className="ph-tabs" aria-label={t("nav_label")}>
         {(pc ? PC_TABS : TABS).map((id) => (
           <button key={id} aria-current={tab === id ? "true" : undefined} aria-label={t("tab_" + id) + (tabUnsaved(id) ? ", " + t("unsaved") : "")} title={t("tab_" + id)} onClick={() => setTab(id)}>
             <TabIcon id={id} /><span>{t("tab_" + id)}</span>
-            {tabUnsaved(id) && <i className="unsaved-dot" title={t("unsaved")}><span className="vh">{t("unsaved")}</span></i>}
+            {tabUnsaved(id) && <i className="led unsaved-dot" title={t("unsaved")}><span className="vh">{t("unsaved")}</span></i>}
           </button>
         ))}
       </nav>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className="ph-toast" role="status">{toast}</div>}
       {pinAsk && <PinPrompt t={t} onDone={pinAsk} />}
       <ConfirmHost />
     </>
   );
 }
 
-// The settings window: the program's name and version at the top of every page (PcBridge "pc-info").
-function PcHeader({ t }) {
+// The settings window: the program's version at the top of every page (PcBridge "pc-info").
+function PcVersion({ t }) {
   const [info, setInfo] = useState(null);
   useEffect(() => { call("pc-info").then(setInfo).catch(() => {}); }, []);
-  return (
-    <div className="top pctop">
-      <span className="hello">GuardianGate</span>
-      {info?.version && <span className="tag">{t("pc_version", { v: info.version })}</span>}
-    </div>
-  );
+  return info?.version ? <span className="fine">{t("pc_version", { v: info.version })}</span> : null;
 }
 
-function Header({ t, lang, status }) {
+const greeting = () => {
   const hour = new Date().getHours();
-  const greet = hour < 12 ? "greet_morning" : hour < 18 ? "greet_afternoon" : "greet_evening";
+  return hour < 12 ? "greet_morning" : hour < 18 ? "greet_afternoon" : "greet_evening";
+};
+
+// The phone's header says how the PC is reached; the lamp is green only while it is.
+function Online({ t, lang, status }) {
   const time = status.lastSeen ? new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(status.lastSeen) : null;
   const text = {
     connecting: t("conn_connecting"),
@@ -393,10 +420,9 @@ function Header({ t, lang, status }) {
     offline: t("conn_off"),
   }[status.kind];
   return (
-    <div className="top">
-      <span className="hello">{t(greet)}</span>
-      <span className={"conn" + (status.kind === "online" || status.kind === "home" ? "" : " cloud")} role="status">{text}</span>
-    </div>
+    <span className={"ph-online" + (status.kind === "online" || status.kind === "home" ? "" : " off")} role="status">
+      <i className="led" aria-hidden="true" />{text}
+    </span>
   );
 }
 
@@ -412,13 +438,12 @@ function useOneSend(send) {
   return [run, busy];
 }
 
-function Today({ t, lang, kid, color, send: sendNow, say: sayNow }) {
+function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
   const [send, busy] = useOneSend(sendNow);
   const today = kid.today ?? {};
   const limit = today.limitWithExtraMinutes ?? kid.limitMinutes;
   const unlimited = limit >= 1440;
   const used = kid.usedMinutes;
-  const pct = unlimited ? (used > 0 ? 20 : 0) : Math.min((used / Math.max(limit, 1)) * 100, 100);
   const left = kid.minutesLeft;
   const dayName = new Intl.DateTimeFormat(lang, { weekday: "long" }).format(new Date());
   // Extra time per day has a cap (older PCs do not send it).
@@ -433,46 +458,42 @@ function Today({ t, lang, kid, color, send: sendNow, say: sayNow }) {
     sayNow(added < n ? t("t_extra_part", { n: added, name: kid.name, cap: t.fmt(cap ?? 0) }) : t("t_extra", { n, name: kid.name }));
   };
 
+  const bedtime = today.bedtimeOn && !kid.bedtimeSkipped ? t("bedAt", { from: today.bedtimeStart, to: today.bedtimeEnd }) : kid.bedtimeSkipped ? t("skipBedOn") : t("nobed");
+
+  // The order is the one of the website's phone: the time panel, the status, the lock, more time, bedtime.
   return (
-    <div className="view on">
-      <div className="kid">
-        <div className="avatar" style={{ background: color }}>{kid.name[0]}</div>
-        <div><h1>{kid.name}</h1><small>{t("st_" + kid.status)}</small></div>
-      </div>
+    <div className="page">
+      {/* the phone names the child on the chip in its header */}
+      {pc && <Title pc text={kid.name} />}
       {/* The child asked for more time on the PC: say yes or no here (the PC window too). */}
       <ParentRequest t={t} name={kid.name} req={kid.ask} busy={busy}
         onGive={(n) => send({ type: "answer-ask", childId: kid.childId, minutes: n }, t("t_ask_yes", { n, name: kid.name }))}
         onDeny={() => send({ type: "answer-ask", childId: kid.childId, minutes: 0 }, t("t_ask_no", { name: kid.name }))} />
-      <Hero pill={t("timeLeftCap")} left={left} used={used} limit={unlimited ? 0 : limit} label={t.fmt(left)} low={!unlimited && left <= 10}
-        caption={t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) })}
+      <Hero pill={t("timeLeftCap")} left={left} limit={unlimited ? 0 : limit} label={t.fmt(left)} low={!unlimited && left <= 10}
+        caption={t("usedOf", { used: t.fmt(used), limit: unlimited ? t("nolimit") : t.fmt(limit) }) + " · " + bedtime}
         stats={[{ value: t.fmt(used), label: t("statUsed") }, { value: unlimited ? "–" : t.fmt(limit), label: t("statLimit") },
           { value: today.bedtimeOn && !kid.bedtimeSkipped ? today.bedtimeStart : "–", label: t("statBed") }]} />
-      <div className="hero-note">
-        <p>
-          {today.bedtimeOn && !kid.bedtimeSkipped ? t("bedAt", { from: today.bedtimeStart, to: today.bedtimeEnd }) : kid.bedtimeSkipped ? t("skipBedOn") : t("nobed")}
-          {" · "}
-          {today.source === "exception" ? t("src_exception", { note: today.note || "–" }) : t("src_week", { day: dayName })}
-        </p>
+      <div className="today-state">
+        <State kind={LAMP[kid.status]}>{t("st_" + kid.status)}</State>
+        <p className="fine">{today.source === "exception" ? t("src_exception", { note: today.note || "–" }) : t("src_week", { day: dayName })}</p>
       </div>
-      <div className="actions">
-        <button className={"btn" + (kid.locked ? " locked" : "")} disabled={busy}
-          onClick={() => send({ type: "update-child", childId: kid.childId, locked: !kid.locked }, t(kid.locked ? "t_unlocked" : "t_locked", { name: kid.name }))}>
-          {kid.locked ? t("unlock") : t("lock")}
-        </button>
-      </div>
-      <h2>{t("more")}</h2>
-      <div className="seg" role="group" aria-label={t("more")}>
+      <button className="btn btn-main wide" disabled={busy}
+        onClick={() => send({ type: "update-child", childId: kid.childId, locked: !kid.locked }, t(kid.locked ? "t_unlocked" : "t_locked", { name: kid.name }))}>
+        <Sign name={kid.locked ? "key" : "lock"} />{kid.locked ? t("unlock") : t("lock")}
+      </button>
+      <h2 className="lbl">{t("more")}</h2>
+      <div className="adds" role="group" aria-label={t("more")}>
         {[15, 30, 60].map((n) => (
-          <button key={n} disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
+          <button key={n} className="btn" disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
         ))}
       </div>
       {cap != null && (
-        <p className="sub" style={{ marginTop: 8 }}>
+        <p className="fine">
           {atCap ? t("extra_full", { cap: t.fmt(cap) }) : t("extra_today", { n: t.fmt(extraToday), cap: t.fmt(cap) })}
         </p>
       )}
       {today.bedtimeOn && (
-        <button className="btn alt" style={{ width: "100%", marginTop: 16 }} disabled={busy}
+        <button className="btn wide" disabled={busy}
           onClick={() => send({ type: "update-child", childId: kid.childId, skipBedtimeTonight: !kid.bedtimeSkipped },
             kid.bedtimeSkipped ? t("t_unskip") : t("t_skip", { name: kid.name }))}>
           {kid.bedtimeSkipped ? t("undoSkip") : t("skipBed")}
@@ -488,9 +509,9 @@ const minutesLabel = (t, m) => (m >= 1440 ? t("nolimit") : t.fmt(m));
 function SaveButton({ t, busy, unsaved, onClick }) {
   return (
     <>
-      {unsaved && <p className="unsaved" role="status"><i className="unsaved-dot" aria-hidden="true" />{t("unsaved")}</p>}
-      <button className={"btn" + (unsaved ? " is-unsaved" : "")} style={{ width: "100%", marginTop: unsaved ? 6 : 12 }} disabled={busy} onClick={onClick}>
-        {unsaved && <i className="unsaved-dot" aria-hidden="true" />}{t("save")}
+      {unsaved && <p className="unsaved" role="status"><i className="led" aria-hidden="true" />{t("unsaved")}</p>}
+      <button className="btn btn-main wide" disabled={busy} onClick={onClick}>
+        {unsaved && <i className="led" aria-hidden="true" />}{t("save")}
       </button>
     </>
   );
@@ -499,7 +520,7 @@ function SaveButton({ t, busy, unsaved, onClick }) {
 function MinuteSelect({ t, value, onChange, label, disabled }) {
   // A stored value between the steps stays as it is (no silent rounding on Save).
   return (
-    <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+    <select className="field" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
       {minuteChoices(value).map((m) => <option key={m} value={m}>{minutesLabel(t, m)}</option>)}
     </select>
   );
@@ -523,7 +544,7 @@ function useDraft(drafts, key, init) {
 // fingerprint of the plan (rulesRev; older PCs send none).
 const rulesDraft = (kid) => ({ days: DAYS.map((d) => ({ ...kid.week[d] })), base: { ...kid.week }, rev: kid.rulesRev });
 
-function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
+function Rules({ t, lang, kid, pc, send: sendNow, say, drafts, onUnsaved }) {
   const [send, busy] = useOneSend(sendNow);
   const [draft, setDraft, resetDraft] = useDraft(drafts, "rules:" + kid.childId, () => rulesDraft(kid));
   const week = draft.days;
@@ -563,20 +584,21 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
   const fmtDate = (s) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(Date.parse(s + "T00:00:00Z"));
 
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 6 }}>{t("rules_title", { name: kid.name })}</h1>
-      <h2>{t("week")}</h2>
-      <p className="sub">{t("week_sub")}</p>
-      <ul className="list days">
+    <div className="page">
+      <Title pc={pc} text={t("rules_title", { name: kid.name })} />
+      <h2 className="lbl">{t("week")}</h2>
+      <p className="fine">{t("week_sub")}</p>
+      {/* A row of the plan is one line where the page is wide, two on a phone (style.css, .days). */}
+      <ul className="panel rows days">
         <li className="dayhead" aria-hidden="true">
-          <b>{t("col_day")}</b>
-          <div className="dayrow"><span>{t("col_time")}</span><span>{t("bedtime")}</span><span>{t("exc_from")}</span><span>{t("exc_to")}</span></div>
+          <b>{t("col_day")}</b><span>{t("col_time")}</span><span>{t("bedtime")}</span><span>{t("exc_from")}</span><span>{t("exc_to")}</span>
         </li>
         {week.map((d, i) => (
           <li key={DAYS[i]}>
             <b>{dayNames[i]}</b>
-            <div className="dayrow">
-              <MinuteSelect t={t} value={d.limitMinutes} label={dayNames[i]} onChange={(m) => set(i, { limitMinutes: m })} />
+            <MinuteSelect t={t} value={d.limitMinutes} label={dayNames[i]} onChange={(m) => set(i, { limitMinutes: m })} />
+            <div className="bedrow">
+              <span className="bedlbl" aria-hidden="true">{t("statBed")}</span>
               <Switch label={t("bedtime")} on={d.bedtimeOn} onChange={(v) => set(i, { bedtimeOn: v })} />
               <TimeField label={t("exc_from")} value={d.bedtimeStart} disabled={!d.bedtimeOn} onChange={(v) => set(i, { bedtimeStart: v })} />
               <TimeField label={t("exc_to")} value={d.bedtimeEnd} disabled={!d.bedtimeOn} onChange={(v) => set(i, { bedtimeEnd: v })} />
@@ -584,13 +606,13 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
           </li>
         ))}
       </ul>
-      <button className="linkish" onClick={() => setWeek((w) => [w[0], { ...w[0] }, { ...w[0] }, { ...w[0] }, ...w.slice(4)])}>{t("copyMon")}</button>
+      <button className="btn btn-quiet btn-small" onClick={() => setWeek((w) => [w[0], { ...w[0] }, { ...w[0] }, { ...w[0] }, ...w.slice(4)])}>{t("copyMon")}</button>
       <SaveButton t={t} busy={busy} unsaved={unsaved} onClick={save} />
 
       {kid.extraCapMinutes != null && (
         <>
-          <h2 style={{ marginTop: 26 }}>{t("extra_head")}</h2>
-          <ul className="list">
+          <h2 className="lbl">{t("extra_head")}</h2>
+          <ul className="panel rows">
             <Row title={t("extra_cap")} hint={t("extra_cap_hint")}>
               <MinuteSelect t={t} value={kid.extraCapMinutes} label={t("extra_cap")} disabled={busy}
                 onChange={(m) => send({ type: "update-child", childId: kid.childId, extraCapMinutes: m }, t("t_saved"))} />
@@ -599,21 +621,21 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
         </>
       )}
 
-      <h2 style={{ marginTop: 26 }}>{t("exc")}</h2>
-      <p className="sub">{t("exc_sub")}</p>
-      <ul className="list">
+      <h2 className="lbl">{t("exc")}</h2>
+      <p className="fine">{t("exc_sub")}</p>
+      <ul className="panel rows">
         {exceptions.length === 0 && <li><small>{t("exc_none")}</small></li>}
         {exceptions.map((e, i) => (
           <Row key={e.from + i} title={e.from === e.to ? fmtDate(e.from) : `${fmtDate(e.from)} – ${fmtDate(e.to)}`}
             hint={[minutesLabel(t, e.rule.limitMinutes), e.rule.bedtimeOn ? `${e.rule.bedtimeStart}–${e.rule.bedtimeEnd}` : t("nobed"), e.note].filter(Boolean).join(" · ")}>
-            <button className="linkish" disabled={busy} onClick={() => saveExceptions(exceptions.filter((_, j) => j !== i))}>{t("remove")}</button>
+            <button className="btn btn-quiet btn-small" disabled={busy} onClick={() => saveExceptions(exceptions.filter((_, j) => j !== i))}>{t("remove")}</button>
           </Row>
         ))}
       </ul>
       {adding
         ? <AddException t={t} start={week[0]} busy={busy} onCancel={() => setAdding(false)}
             onAdd={async (ex) => { if (await saveExceptions([...exceptions, ex])) setAdding(false); }} />
-        : <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => setAdding(true)}>{t("exc_add")}</button>}
+        : <button className="btn wide" onClick={() => setAdding(true)}>{t("exc_add")}</button>}
     </div>
   );
 }
@@ -630,25 +652,25 @@ function AddException({ t, start, busy, onAdd, onCancel }) {
   const sameTimes = equalBedtime({ bedtimeOn: bed, bedtimeStart: bedStart, bedtimeEnd: bedEnd });
   const valid = from && to && to >= from && to >= today && !sameTimes;
   return (
-    <div className="card">
+    <div className="panel form">
       <div className="grid2">
-        <label className="field"><span>{t("exc_from")}</span><input type="date" value={from} min={today} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
-        <label className="field"><span>{t("exc_to")}</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="labelled"><span className="lbl">{t("exc_from")}</span><input className="field" type="date" value={from} min={today} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
+        <label className="labelled"><span className="lbl">{t("exc_to")}</span><input className="field" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
       </div>
-      <label className="field"><span>{t("exc_time")}</span><MinuteSelect t={t} value={minutes} label={t("exc_time")} onChange={setMinutes} /></label>
-      <div className="field"><span>{t("exc_bed")}</span>
-        <div className="dayrow">
+      <label className="labelled"><span className="lbl">{t("exc_time")}</span><MinuteSelect t={t} value={minutes} label={t("exc_time")} onChange={setMinutes} /></label>
+      <div className="labelled"><span className="lbl">{t("exc_bed")}</span>
+        <div className="bedrow">
           <Switch label={t("exc_bed")} on={bed} onChange={setBed} />
           <TimeField value={bedStart} disabled={!bed} onChange={setBedStart} label={t("exc_from")} />
           <TimeField value={bedEnd} disabled={!bed} onChange={setBedEnd} label={t("exc_to")} />
         </div>
       </div>
-      {sameTimes && <p className="err" role="alert">{t("err_same_bedtime")}</p>}
-      <label className="field"><span>{t("exc_note")}</span><input value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} /></label>
+      {sameTimes && <p className="form-error" role="alert">{t("err_same_bedtime")}</p>}
+      <label className="labelled"><span className="lbl">{t("exc_note")}</span><input className="field" value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="actions">
-        <button className="btn" disabled={!valid || busy}
+        <button className="btn btn-main" disabled={!valid || busy}
           onClick={() => onAdd({ from, to, note: note.trim() || null, rule: { limitMinutes: minutes, bedtimeOn: bed, bedtimeStart: bedStart, bedtimeEnd: bedEnd } })}>{t("exc_save")}</button>
-        <button className="btn alt" onClick={onCancel}>{t("cancel")}</button>
+        <button className="btn" onClick={onCancel}>{t("cancel")}</button>
       </div>
     </div>
   );
@@ -663,7 +685,7 @@ const webForm = (kid) => {
   };
 };
 
-function Web({ t, kid, send: sendNow, drafts, onUnsaved }) {
+function Web({ t, kid, pc, send: sendNow, drafts, onUnsaved }) {
   const [send, busy] = useOneSend(sendNow);
   const [form, setForm, clearForm] = useDraft(drafts, "web:" + kid.childId, () => webForm(kid));
   const unsaved = JSON.stringify(form) !== JSON.stringify(webForm(kid));
@@ -683,27 +705,25 @@ function Web({ t, kid, send: sendNow, drafts, onUnsaved }) {
     if (reply) clearForm(after ? webForm(after) : form);
   };
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 6 }}>{t("web_title", { name: kid.name })}</h1>
-      <p className="sub">{t("web_sub")}</p>
-      <ul className="list">
+    <div className="page">
+      <Title pc={pc} text={t("web_title", { name: kid.name })} />
+      <p className="fine">{t("web_sub")}</p>
+      <ul className="panel rows">
         <Row title={t("web_on")}><Switch label={t("web_on")} on={on} onChange={setOn} /></Row>
         <Row title={t("web_safe")} hint={t("web_safe_hint")}><Switch label={t("web_safe")} on={safe} onChange={setSafe} disabled={!on} /></Row>
         <Row title={t("web_priv")} hint={t("web_priv_hint")}><Switch label={t("web_priv")} on={priv} onChange={setPriv} disabled={!on} /></Row>
       </ul>
-      <div style={{ marginTop: 14 }}>
-        <Choice value={mode} onChange={setMode} options={[["block", t("web_mode_block")], ["only", t("web_mode_only")]]} />
-      </div>
+      <Choice value={mode} onChange={setMode} options={[["block", t("web_mode_block")], ["only", t("web_mode_only")]]} />
       {mode === "block" ? (
-        <label className="field" style={{ marginTop: 10 }}>
-          <span>{t("web_block")}</span>
-          <textarea rows={5} value={blocked} disabled={!on} onChange={(e) => setBlocked(e.target.value)} placeholder="tiktok.com" spellCheck="false" autoCapitalize="none" />
+        <label className="labelled">
+          <span className="lbl">{t("web_block")}</span>
+          <textarea className="field" rows={5} value={blocked} disabled={!on} onChange={(e) => setBlocked(e.target.value)} placeholder="tiktok.com" spellCheck="false" autoCapitalize="none" />
           <small>{t("web_block_hint")}</small>
         </label>
       ) : (
-        <label className="field" style={{ marginTop: 10 }}>
-          <span>{t("web_only")}</span>
-          <textarea rows={5} value={only} disabled={!on} onChange={(e) => setOnly(e.target.value)} placeholder="wikipedia.org" spellCheck="false" autoCapitalize="none" />
+        <label className="labelled">
+          <span className="lbl">{t("web_only")}</span>
+          <textarea className="field" rows={5} value={only} disabled={!on} onChange={(e) => setOnly(e.target.value)} placeholder="wikipedia.org" spellCheck="false" autoCapitalize="none" />
           <small>{t("web_only_hint")}</small>
         </label>
       )}
@@ -712,7 +732,7 @@ function Web({ t, kid, send: sendNow, drafts, onUnsaved }) {
   );
 }
 
-function Report({ t, lang, kid, send }) {
+function Report({ t, lang, kid, pc, send }) {
   const [report, setReport] = useState(null);
   useEffect(() => {
     let live = true;
@@ -724,12 +744,12 @@ function Report({ t, lang, kid, send }) {
   const days = report ? [...report.days].reverse() : [];
   const total = days.reduce((s, d) => s + d.usedMinutes, 0);
   return (
-    <div className="view on report">
-      <h1 style={{ marginBottom: 4 }}>{t("rep_live_title")}</h1>
-      <p className="sub">{t("rep_live_sub", { name: kid.name })}</p>
-      {!report && <p className="sub">{t("waiting")}</p>}
-      {report && total === 0 && <p className="sub">{t("rep_none")}</p>}
-      <ul className="list">
+    <div className="page">
+      <Title pc={pc} text={t("rep_live_title")} />
+      <p className="fine">{t("rep_live_sub", { name: kid.name })}</p>
+      {!report && <p className="fine">{t("waiting")}</p>}
+      {report && total === 0 && <p className="fine">{t("rep_none")}</p>}
+      {days.length > 0 && <ul className="panel rows">
         {days.map((d) => {
           const e = d.events ?? {};
           const notes = [
@@ -742,21 +762,20 @@ function Report({ t, lang, kid, send }) {
             e["signed-out"] && t("ev_signedout"),
           ].filter(Boolean);
           const unlimited = d.limitMinutes >= 1440;
-          const pct = unlimited ? (d.usedMinutes ? 20 : 0) : Math.min(100, (d.usedMinutes / Math.max(1, d.limitMinutes)) * 100);
+          // the day's bar: the lit dots are the share of the limit that was used; purple when it was more
+          const share = unlimited ? (d.usedMinutes ? 0.2 : 0) : Math.min(1, d.usedMinutes / Math.max(1, d.limitMinutes));
           return (
             <li key={d.date} className="repday">
-              <div style={{ width: "100%" }}>
-                <div className="repline"><b>{day.format(Date.parse(d.date + "T00:00:00Z"))}</b>
-                  <span className="tag">{t.fmt(d.usedMinutes)} / {unlimited ? t("nolimit") : t.fmt(d.limitMinutes)}</span></div>
-                <div className="bar"><i className={!unlimited && d.usedMinutes > d.limitMinutes ? "over" : ""} style={{ width: pct + "%" }} /></div>
-                {(d.apps.length > 0 || notes.length > 0) && (
-                  <small>{[...d.apps.slice(0, 3).map((a) => `${a.app} ${t.fmt(a.minutes)}`), ...notes].join(" · ")}</small>
-                )}
-              </div>
+              <div className="day-top"><b>{day.format(Date.parse(d.date + "T00:00:00Z"))}</b>
+                <small>{t.fmt(d.usedMinutes)} / {unlimited ? t("nolimit") : t.fmt(d.limitMinutes)}</small></div>
+              <Bar lit={barDots(share, DAY_BAR)} count={DAY_BAR} back={!unlimited && d.usedMinutes > d.limitMinutes} />
+              {(d.apps.length > 0 || notes.length > 0) && (
+                <p className="fine">{[...d.apps.slice(0, 3).map((a) => `${a.app} ${t.fmt(a.minutes)}`), ...notes].join(" · ")}</p>
+              )}
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </div>
   );
 }
@@ -766,7 +785,7 @@ const ALERT_KINDS = ["ask", "time-up", "bedtime", "got-around", "wrong-password"
 function Notifications({ t, lang, pairing, send }) {
   const supported = notificationsSupported();
   if (isInstalledApp() && !supported) {
-    return (<><h2 style={{ marginTop: 18 }}>{t("ntf_title")}</h2><p className="sub">{t("ntf_native")}</p></>);
+    return (<><h2 className="lbl">{t("ntf_title")}</h2><p className="fine">{t("ntf_native")}</p></>);
   }
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -794,18 +813,18 @@ function Notifications({ t, lang, pairing, send }) {
 
   return (
     <>
-      <h2 style={{ marginTop: 18 }}>{t("ntf_title")}</h2>
-      <p className="sub">{supported ? t("ntf_sub") : t("ntf_ios")}</p>
-      {supported && !on && <button className="btn" style={{ width: "100%" }} disabled={busy} onClick={turnOn}>{t("ntf_on")}</button>}
-      {note && <p className="err" role="alert">{note}</p>}
+      <h2 className="lbl">{t("ntf_title")}</h2>
+      <p className="fine">{supported ? t("ntf_sub") : t("ntf_ios")}</p>
+      {supported && !on && <button className="btn btn-main wide" disabled={busy} onClick={turnOn}>{t("ntf_on")}</button>}
+      {note && <p className="form-error" role="alert">{note}</p>}
       {on && (
         <>
-          <ul className="list">
+          <ul className="panel rows">
             {ALERT_KINDS.map((k) => (
               <Row key={k} title={t("ntfk_" + k)}><Switch label={t("ntfk_" + k)} on={!!kinds?.includes(k)} onChange={(v) => flip(k, v)} disabled={!kinds} /></Row>
             ))}
           </ul>
-          <button className="btn alt" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={turnOff}>{t("ntf_off")}</button>
+          <button className="btn wide" disabled={busy} onClick={turnOff}>{t("ntf_off")}</button>
         </>
       )}
     </>
@@ -829,27 +848,27 @@ function AppLock({ t, say, onLock }) {
   };
   return (
     <>
-      <h2 style={{ marginTop: 18 }}>{t("lock_title")}</h2>
-      <p className="sub">{t("lock_sub")}</p>
+      <h2 className="lbl">{t("lock_title")}</h2>
+      <p className="fine">{t("lock_sub")}</p>
       {editing ? (
-        <form className="lockform" onSubmit={save}>
-          <label className="field"><span>{t("lock_code")}</span>
-            <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={code} onChange={(e) => setCode(digits(e.target.value))} /></label>
-          <label className="field"><span>{t("lock_again")}</span>
-            <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={again} onChange={(e) => setAgain(digits(e.target.value))} /></label>
-          {note && <p className="err" role="alert">{note}</p>}
+        <form className="panel form" onSubmit={save}>
+          <label className="labelled"><span className="lbl">{t("lock_code")}</span>
+            <input className="field" type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={code} onChange={(e) => setCode(digits(e.target.value))} /></label>
+          <label className="labelled"><span className="lbl">{t("lock_again")}</span>
+            <input className="field" type="password" inputMode="numeric" autoComplete="new-password" maxLength={12} value={again} onChange={(e) => setAgain(digits(e.target.value))} /></label>
+          {note && <p className="form-error" role="alert">{note}</p>}
           <div className="actions">
-            <button type="submit" className="btn" disabled={!validCode(code)}>{t("save")}</button>
-            <button type="button" className="btn alt" onClick={() => { setEditing(false); setNote(""); }}>{t("cancel")}</button>
+            <button type="submit" className="btn btn-main" disabled={!validCode(code)}>{t("save")}</button>
+            <button type="button" className="btn" onClick={() => { setEditing(false); setNote(""); }}>{t("cancel")}</button>
           </div>
         </form>
       ) : isSet ? (
         <div className="actions">
-          <button className="btn" onClick={onLock}>{t("lock_now")}</button>
-          <button className="btn alt" onClick={() => { clearLock(); setIsSet(false); say(t("lock_removed")); }}>{t("lock_off")}</button>
+          <button className="btn btn-main" onClick={onLock}><Sign name="lock" />{t("lock_now")}</button>
+          <button className="btn" onClick={() => { clearLock(); setIsSet(false); say(t("lock_removed")); }}>{t("lock_off")}</button>
         </div>
       ) : (
-        <button className="btn alt" style={{ width: "100%" }} onClick={() => setEditing(true)}>{t("lock_set")}</button>
+        <button className="btn wide" onClick={() => setEditing(true)}>{t("lock_set")}</button>
       )}
     </>
   );
@@ -858,15 +877,15 @@ function AppLock({ t, say, onLock }) {
 function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLock }) {
   const { themePref, setThemePref, langPref, setLangPref } = appearance;
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{t("familyTitle")}</h1>
-      <ul className="list">
-        <Row title={t("fam_pc")} hint={state?.machine ?? "–"}><span className="tag">Windows</span></Row>
-        <Row title={t("fam_phone")} hint={pairing.name}><span className="tag">{t("admin")}</span></Row>
+    <div className="page">
+      <Title text={t("familyTitle")} />
+      <ul className="panel rows">
+        <Row title={t("fam_pc")} hint={state?.machine ?? "–"}><span className="pill">Windows</span></Row>
+        <Row title={t("fam_phone")} hint={pairing.name}><span className="pill">{t("admin")}</span></Row>
       </ul>
-      <h2 style={{ marginTop: 18 }}>{t("fam_kids")}</h2>
-      <ul className="list">
-        {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
+      <h2 className="lbl">{t("fam_kids")}</h2>
+      <ul className="panel rows">
+        {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="pill">{t("child")}</span></Row>)}
         {state?.signOutAfterMinutes != null && (
           <Row below title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")}>
             <Choice value={state.signOutAfterMinutes} options={[[0, t("fam_never")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
@@ -874,23 +893,23 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLo
           </Row>
         )}
       </ul>
-      <p className="sub" style={{ marginTop: 10 }}>{t("fam_add")}</p>
+      <p className="fine">{t("fam_add")}</p>
       {state && (
         <>
-          <h2 style={{ marginTop: 18 }}>{t("dns_title")}</h2>
-          <p className="sub">{t("dns_sub")}</p>
+          <h2 className="lbl">{t("dns_title")}</h2>
+          <p className="fine">{t("dns_sub")}</p>
           <Choice value={state.dnsFilter ?? "off"} onChange={(level) => send({ type: "set-dns", level }, t("t_saved"))}
             options={[["off", t("dns_off")], ["malware", t("dns_malware")], ["family", t("dns_family")]]} />
-          <h2 style={{ marginTop: 18 }}>{t("lan_title")}</h2>
-          <p className="sub">{state.localLink ? (isInstalledApp() ? t("lan_on_app") : t("lan_on_web")) : t("lan_off")}</p>
+          <h2 className="lbl">{t("lan_title")}</h2>
+          <p className="fine">{state.localLink ? (isInstalledApp() ? t("lan_on_app") : t("lan_on_web")) : t("lan_off")}</p>
         </>
       )}
       <Notifications t={t} lang={lang} pairing={pairing} send={send} />
       <AppLock t={t} say={say} onLock={onLock} />
-      <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
-      <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
+      <h2 className="lbl">{t("appearance")}</h2>
+      <p className="fine">{t("language")}</p>
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
-      <button className="btn alt danger" style={{ width: "100%", marginTop: 22 }}
+      <button className="btn btn-danger wide unpair"
         onClick={async () => { if (await askConfirm({ question: t("unpair_sure"), yes: t("unpair_yes"), no: t("unpair_no") })) onUnpair(); }}>{t("unpair")}</button>
     </div>
   );
@@ -902,13 +921,11 @@ export function PcApp() {
   const lang = detectLang(langPref);
   const t = useMemo(() => makeLiveT(lang), [lang]);
   useEffect(() => { document.documentElement.lang = lang === "en" ? "en-GB" : lang; localStorage.setItem("gg.lang", langPref); }, [lang, langPref]);
-  useEffect(() => { document.body.classList.add("live", "pc"); return () => document.body.classList.remove("live", "pc"); }, []);
+  useEffect(() => { document.body.classList.add("pc"); return () => document.body.classList.remove("pc"); }, []);
   return (
-    <section className="livewrap">
-      <div className="phone">
-        <Home t={t} lang={lang} pc appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
-      </div>
-    </section>
+    <Frame>
+      <Home t={t} lang={lang} pc appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
+    </Frame>
   );
 }
 
@@ -919,17 +936,11 @@ export function PhonePreview() {
   const lang = detectLang(langPref);
   const t = useMemo(() => makeLiveT(lang), [lang]);
   useEffect(() => { document.documentElement.lang = lang === "en" ? "en-GB" : lang; localStorage.setItem("gg.lang", langPref); }, [lang, langPref]);
-  useEffect(() => {
-    document.body.classList.remove("pc");
-    document.body.classList.add("live");
-    return () => document.body.classList.remove("live");
-  }, []);
+  useEffect(() => { document.body.classList.remove("pc"); }, []);
   return (
-    <section className="livewrap">
-      <div className="phone">
-        <Home t={t} lang={lang} pcData pairing={{ name: t("pair_name_default") }} onUnpair={() => {}} onLock={() => {}}
-          appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
-      </div>
-    </section>
+    <Frame>
+      <Home t={t} lang={lang} pcData pairing={{ name: t("pair_name_default") }} onUnpair={() => {}} onLock={() => {}}
+        appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
+    </Frame>
   );
 }

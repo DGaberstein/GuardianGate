@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { call } from "./pcBridge.js";
-import { Row, Switch, Choice } from "./Live.jsx";
+import { Row, Switch, Choice, Title, State } from "./Live.jsx";
+import { Sign } from "./DotWords.jsx";
 import { LANGS } from "./i18n.js";
 import { waitText } from "./staleness.js";
 import { askConfirm } from "./Confirm.jsx";
@@ -30,29 +31,29 @@ export function PcChildren({ t, state, appearance, send, say }) {
     await send({ type: "unlink", childId: k.childId }, t("pc_name_removed", { name: k.name }));
   };
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{t("pc_children")}</h1>
-      <ul className="list">
+    <div className="page">
+      <Title pc text={t("pc_children")} />
+      <ul className="panel rows">
         {kids.map((k) => (
           <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}>
-            <button className="btn alt danger small" onClick={() => remove(k)}>{t("pc_remove")}</button>
+            <button className="btn btn-danger btn-small" onClick={() => remove(k)}>{t("pc_remove")}</button>
           </Row>
         ))}
         {kids.length === 0 && <Row title={t("pc_no_child_yet")} hint={t("pc_add_your_child_s")} />}
       </ul>
       {adding
         ? <AddChild t={t} onDone={(name) => { setAdding(false); if (name) say(t("pc_name_added", { name })); send({ type: "get-state" }); }} />
-        : <button className="btn" style={{ width: "100%", marginTop: 14 }} onClick={() => setAdding(true)}>{t("pc_add_a_child")}</button>}
+        : <button className="btn btn-main wide" onClick={() => setAdding(true)}>{t("pc_add_a_child")}</button>}
       {state && (
         <>
-          <h2>{t("dns_title")}</h2>
-          <p className="sub">{t("dns_sub")}</p>
+          <h2 className="lbl">{t("dns_title")}</h2>
+          <p className="fine">{t("dns_sub")}</p>
           <Choice value={state.dnsFilter ?? "off"} onChange={(level) => send({ type: "set-dns", level }, t("t_saved"))}
             options={[["off", t("dns_off")], ["malware", t("dns_malware")], ["family", t("dns_family")]]} />
         </>
       )}
-      <h2>{t("appearance")}</h2>
-      <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
+      <h2 className="lbl">{t("appearance")}</h2>
+      <p className="fine">{t("language")}</p>
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
     </div>
   );
@@ -86,25 +87,25 @@ function AddChild({ t, onDone }) {
   };
 
   return (
-    <div className="ask form" style={{ marginTop: 14 }}>
-      <h3>{t("pc_add_a_child_2")}</h3>
+    <div className="panel form">
+      <h3 className="ph-h">{t("pc_add_a_child_2")}</h3>
       <div className="seg">
         <button aria-pressed={mode === "pick"} onClick={() => setMode("pick")}>{t("pc_existing_account")}</button>
         <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>{t("pc_new_account")}</button>
       </div>
       {mode === "pick" ? (
         <>
-          {!accounts && <p className="sub">{t("pc_loading_the_accounts")}</p>}
-          {accounts?.length === 0 && <p className="sub">{t("pc_there_is_no_other")}</p>}
+          {!accounts && <p className="fine">{t("pc_loading_the_accounts")}</p>}
+          {accounts?.length === 0 && <p className="fine">{t("pc_there_is_no_other")}</p>}
           <div className="accounts">
             {accounts?.map((a) => (
-              <button key={a.sid} className="acct" aria-pressed={pick === a.sid} onClick={() => setPick(a.sid)}>
+              <button key={a.sid} className="chip acct" aria-pressed={pick === a.sid} onClick={() => setPick(a.sid)}>
                 {a.name}<small>{a.isAdmin ? t("pc_administrator") : t("pc_standard_account")}</small>
               </button>
             ))}
           </div>
           {chosen?.isAdmin && (
-            <ul className="list" style={{ marginTop: 12 }}>
+            <ul className="rows inset">
               <Row title={t("pc_make_it_a_standard")} hint={t("pc_recommended_an_administrator_could")}>
                 <Switch label="standard" on={standard} onChange={setStandard} />
               </Row>
@@ -113,15 +114,15 @@ function AddChild({ t, onDone }) {
         </>
       ) : (
         <>
-          <label className="field"><span>{t("pc_name_shown_on_the")}</span><input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="field"><span>{t("pc_password_empty_for_none")}</span><input type="password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
-          <label className="field"><span>{t("pc_repeat_the_password")}</span><input type="password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
+          <label className="labelled"><span className="lbl">{t("pc_name_shown_on_the")}</span><input className="field" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="labelled"><span className="lbl">{t("pc_password_empty_for_none")}</span><input className="field" type="password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
+          <label className="labelled"><span className="lbl">{t("pc_repeat_the_password")}</span><input className="field" type="password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
         </>
       )}
-      {error && <p className="err" role="alert">{error}</p>}
-      <div className="ask-actions" style={{ justifyContent: "space-between" }}>
-        <button className="btn alt" onClick={() => onDone(null)}>{t("pc_cancel")}</button>
-        <button className="btn" disabled={busy || (mode === "pick" ? !pick : !name.trim())} onClick={add}>{t("pc_add")}</button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="actions apart">
+        <button className="btn" onClick={() => onDone(null)}>{t("pc_cancel")}</button>
+        <button className="btn btn-main" disabled={busy || (mode === "pick" ? !pick : !name.trim())} onClick={add}>{t("pc_add")}</button>
       </div>
     </div>
   );
@@ -155,36 +156,36 @@ export function PcPhones({ t, say }) {
   const copy = async () => { await call("copy", { text: pairing.link }); say(t("pc_link_copied_send_it")); };
 
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{t("pc_phones")}</h1>
-      <p className="sub">{t("pc_a_paired_phone_sees")}</p>
-      {info && <p className="sub">{t("pc_words_relay", { port: info.port })}</p>}
-      {error && <p className="err">{error}</p>}
-      <ul className="list">
-        {info?.phones?.map((p) => (
+    <div className="page">
+      <Title pc text={t("pc_phones")} />
+      <p className="fine">{t("pc_a_paired_phone_sees")}</p>
+      {info && <p className="fine">{t("pc_words_relay", { port: info.port })}</p>}
+      {error && <p className="form-error">{error}</p>}
+      {info && <ul className="panel rows">
+        {info.phones?.map((p) => (
           <Row key={p.id} title={p.name} hint={p.last ?? p.paired}>
-            {p.onRelay !== false && <span className={"tag" + (p.online ? "" : " warn")}>{p.online ? "Online" : "Offline"}</span>}
-            <button className="btn alt danger small" onClick={() => remove(p)}>{t("pc_remove")}</button>
+            {p.onRelay !== false && <State kind={p.online ? "ok" : "bed"}>{p.online ? "Online" : "Offline"}</State>}
+            <button className="btn btn-danger btn-small" onClick={() => remove(p)}>{t("pc_remove")}</button>
           </Row>
         ))}
-        {info && !info.phones?.length && <Row title={t("pc_no_phone_yet")} hint={info.note} />}
-      </ul>
+        {!info.phones?.length && <Row title={t("pc_no_phone_yet")} hint={info.note} />}
+      </ul>}
       {pairing ? (
-        <div className="pairbox">
+        <div className="panel pairbox">
           <img src={pairing.qr} alt={t("pc_qr_code_to_pair")} width="220" height="220" />
           <div>
-            <p className="sub">{t("pc_scan_it_with_the")}</p>
-            <p className="code">{pairing.code}</p>
-            <button className="btn alt" onClick={copy}>{t("pc_copy_link")}</button>
+            <p className="fine">{t("pc_scan_it_with_the")}</p>
+            <p className="paircode">{pairing.code}</p>
+            <button className="btn" onClick={copy}><Sign name="link" />{t("pc_copy_link")}</button>
           </div>
         </div>
       ) : (
-        <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy} onClick={pair}>{busy ? "…" : t("pc_pair_a_phone")}</button>
+        <button className="btn btn-main wide" disabled={busy} onClick={pair}><Sign name="phone" />{busy ? "…" : t("pc_pair_a_phone")}</button>
       )}
       {info && (
         <>
-          <h2>{t("pc_direct_link_on_the")}</h2>
-          <ul className="list">
+          <h2 className="lbl">{t("pc_direct_link_on_the")}</h2>
+          <ul className="panel rows">
             <Row title={t("pc_allow_the_direct_link")} hint={t("pc_for_the_installed_phone", { port: info.port })}>
               <Switch label="lan" on={info.localLink} onChange={async (v) => { await call("set-local-link", { on: v }); reload(); }} />
             </Row>
@@ -222,24 +223,24 @@ function ParentPinSection({ t, pinSet, reload, say }) {
 
   return (
     <>
-      <h2>{t("pc_parent_pin_for_the")}</h2>
-      <p className="sub">{t("pc_use_it_on_the")}</p>
-      <ul className="list">
+      <h2 className="lbl">{t("pc_parent_pin_for_the")}</h2>
+      <p className="fine">{t("pc_use_it_on_the")}</p>
+      <ul className="panel rows">
         <Row title={pinSet ? t("pc_a_pin_is_set") : t("pc_no_pin_yet")}
           hint={pinSet ? t("pc_the_child_s_screen")
             : t("pc_until_you_set_one")}>
-          {!open && <button className="btn alt small" onClick={() => setOpen(true)}>{pinSet ? t("pc_change") : t("pc_set_a_pin")}</button>}
-          {pinSet && !open && <button className="btn alt danger small" onClick={remove}>{t("pc_remove")}</button>}
+          {!open && <button className="btn btn-small" onClick={() => setOpen(true)}>{pinSet ? t("pc_change") : t("pc_set_a_pin")}</button>}
+          {pinSet && !open && <button className="btn btn-danger btn-small" onClick={remove}>{t("pc_remove")}</button>}
         </Row>
       </ul>
       {open && (
-        <div className="ask form" style={{ marginTop: 14 }}>
-          <label className="field"><span>{t("pc_new_pin_6_to")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(digits(e.target.value))} /></label>
-          <label className="field"><span>{t("pc_repeat_the_pin")}</span><input type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(digits(e.target.value))} /></label>
-          {error && <p className="err" role="alert">{error}</p>}
-          <div className="ask-actions" style={{ justifyContent: "space-between" }}>
-            <button className="btn alt" onClick={close}>{t("pc_cancel")}</button>
-            <button className="btn" disabled={busy || !p1 || !p2} onClick={save}>{busy ? "…" : t("pc_save_pin")}</button>
+        <div className="panel form">
+          <label className="labelled"><span className="lbl">{t("pc_new_pin_6_to")}</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" value={p1} onChange={(e) => setP1(digits(e.target.value))} /></label>
+          <label className="labelled"><span className="lbl">{t("pc_repeat_the_pin")}</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" value={p2} onChange={(e) => setP2(digits(e.target.value))} /></label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="actions apart">
+            <button className="btn" onClick={close}>{t("pc_cancel")}</button>
+            <button className="btn btn-main" disabled={busy || !p1 || !p2} onClick={save}>{busy ? "…" : t("pc_save_pin")}</button>
           </div>
         </div>
       )}
@@ -256,12 +257,12 @@ function Loading({ t, title, error, onRetry }) {
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
   const slow = !!error || waitText(now - since, "offline", true) !== "waiting";
   return (
-    <div className="view on">
-      <h1>{title}</h1>
-      <p className="sub" role="status">{slow
+    <div className="page">
+      <Title pc text={title} />
+      <p className="fine" role="status">{slow
         ? t("pc_guardiangate_on_this_pc")
         : t("pc_loading")}</p>
-      {slow && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => { setSince(Date.now()); setNow(Date.now()); onRetry(); }}>{t("pc_try_again")}</button>}
+      {slow && <button className="btn wide" onClick={() => { setSince(Date.now()); setNow(Date.now()); onRetry(); }}>{t("pc_try_again")}</button>}
     </div>
   );
 }
@@ -277,24 +278,24 @@ export function PcProtection({ t, say }) {
   };
 
   return (
-    <div className="view on">
-      <h1 style={{ marginBottom: 14 }}>{t("pc_protection")}</h1>
-      <ul className="list">
-        {info.checks.map((c) => <Row key={c.text} title={c.text}><span className={"tag" + (c.ok ? "" : " bad")}>{c.ok ? "OK" : t("pc_check")}</span></Row>)}
+    <div className="page">
+      <Title pc text={t("pc_protection")} />
+      <ul className="panel rows">
+        {info.checks.map((c) => <Row key={c.text} title={c.text}><State kind={c.ok ? "ok" : "up"}>{c.ok ? "OK" : t("pc_check")}</State></Row>)}
       </ul>
-      <div className="actions" style={{ marginTop: 14 }}>
-        <button className={"btn" + (info.on ? " alt" : "")} onClick={toggle}>{info.on ? t("pc_turn_protection_off") : t("pc_turn_protection_on")}</button>
-        <button className="btn alt danger" onClick={() => call("open-uninstall")}>{t("pc_uninstall")}</button>
+      <div className="actions">
+        <button className={"btn" + (info.on ? "" : " btn-main")} onClick={toggle}>{info.on ? t("pc_turn_protection_off") : t("pc_turn_protection_on")}</button>
+        <button className="btn btn-danger" onClick={() => call("open-uninstall")}>{t("pc_uninstall")}</button>
       </div>
-      <h2>{t("pc_updates")}</h2>
-      <ul className="list">
+      <h2 className="lbl">{t("pc_updates")}</h2>
+      <ul className="panel rows">
         <Row title={t("pc_install_updates_automatically")} hint={t("pc_version_version_settings_rules", { version: info.version })}>
           <Switch label="updates" on={info.autoUpdate} onChange={async (v) => { await call("set-auto-update", { on: v }); reload(); }} />
         </Row>
       </ul>
-      <h2>{t("pc_after_time_is_up")}</h2>
-      <p className="sub">{t("pc_the_pc_first_goes")}</p>
-      <ul className="list">
+      <h2 className="lbl">{t("pc_after_time_is_up")}</h2>
+      <p className="fine">{t("pc_the_pc_first_goes")}</p>
+      <ul className="panel rows">
         <Row below title={t("pc_close_the_child_s")}
           hint={info.signOutAfterMinutes > 0
             ? t("pc_n_minutes_after_the", { n: info.signOutAfterMinutes })
@@ -304,13 +305,13 @@ export function PcProtection({ t, say }) {
         </Row>
       </ul>
       <ParentPinSection t={t} pinSet={info.pinSet} reload={reload} say={say} />
-      <h2>{t("pc_problem_reports")}</h2>
-      <p className="sub">{t("pc_if_something_goes_wrong")}</p>
-      <ul className="list">
+      <h2 className="lbl">{t("pc_problem_reports")}</h2>
+      <p className="fine">{t("pc_if_something_goes_wrong")}</p>
+      <ul className="panel rows">
         {info.reports.map((r) => (
           <Row key={r.path} title={r.title} hint={r.error}>
-            <button className="btn alt small" onClick={async () => { await call("copy", { text: r.text }); say(t("pc_report_copied")); }}>{t("pc_copy")}</button>
-            <button className="btn small" onClick={() => call("report", { text: r.text })}>{t("pc_report")}</button>
+            <button className="btn btn-small" onClick={async () => { await call("copy", { text: r.text }); say(t("pc_report_copied")); }}>{t("pc_copy")}</button>
+            <button className="btn btn-main btn-small" onClick={() => call("report", { text: r.text })}>{t("pc_report")}</button>
           </Row>
         ))}
         {info.reports.length === 0 && <Row title={t("pc_no_problems_so_far")} />}

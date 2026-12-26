@@ -1,23 +1,5 @@
-// Big numbers as dots, like an LED board: the same 5 by 7 letters as on the PC (DotText in the PC program).
-// Real dots (not a pattern laid over text), so they stay sharp and easy to read; each dot lights up in turn.
-const GLYPHS = {
-  "0": [" ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### "],
-  "1": ["  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### "],
-  "2": [" ### ", "#   #", "    #", "   # ", "  #  ", " #   ", "#####"],
-  "3": ["#####", "   # ", "  #  ", "   # ", "    #", "#   #", " ### "],
-  "4": ["   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # "],
-  "5": ["#####", "#    ", "#### ", "    #", "    #", "#   #", " ### "],
-  "6": ["  ## ", " #   ", "#    ", "#### ", "#   #", "#   #", " ### "],
-  "7": ["#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   "],
-  "8": [" ### ", "#   #", "#   #", " ### ", "#   #", "#   #", " ### "],
-  "9": [" ### ", "#   #", "#   #", " ####", "    #", "   # ", " ##  "],
-  ":": [" ", " ", "#", " ", "#", " ", " "],
-  h: ["    ", "#   ", "#   ", "### ", "#  #", "#  #", "#  #"],
-  m: ["     ", "     ", "     ", "#### ", "# # #", "# # #", "# # #"],
-  "+": ["     ", "  #  ", "  #  ", "#####", "  #  ", "  #  ", "     "],
-  "-": ["     ", "     ", "     ", "#####", "     ", "     ", "     "],
-  " ": ["  ", "  ", "  ", "  ", "  ", "  ", "  "],
-};
+import { DotRows } from "./DotWords.jsx";
+import { dotWords } from "./dotGlyphs.js";
 
 // "1h45m"; under an hour "25m".
 export const dotTime = (minutes) => {
@@ -25,21 +7,24 @@ export const dotTime = (minutes) => {
   return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m` : `${m}m`;
 };
 
-export default function Dots({ text, label, size = 7 }) {
-  const cell = 10; // one dot every 10 units; the dot is 6.4 wide
-  const shapes = [...String(text)].map((c) => GLYPHS[c] || GLYPHS[" "]);
-  const cols = shapes.reduce((n, s) => n + s[0].length + 1, 0) - 1;
-  const dots = [];
-  let x = 0;
-  shapes.forEach((s) => {
-    s.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === "#") dots.push([x + c, r]); }));
-    x += s[0].length + 1;
-  });
+// A number in dots, like an LED board: real dots in the letters of the titles (dotGlyphs.js), the same as on
+// the PC. How tall it is comes from where it stands (className "big", or --dh of the place around it).
+export default function Dots({ text, label, className }) {
   return (
-    <svg className="dots" viewBox={`0 0 ${cols * cell} ${7 * cell}`} style={{ height: size * 7 * 1.55 }} role="img" aria-label={label || text}>
-      {dots.map(([cx, cy], i) => (
-        <circle key={`${cx}-${cy}`} cx={cx * cell + cell / 2} cy={cy * cell + cell / 2} r={3.2} style={{ "--i": i }} />
-      ))}
-    </svg>
+    <span className={"dots" + (className ? " " + className : "")} role="img" aria-label={label || text}>
+      {dotWords(text).map((rows, i) => <DotRows key={i} rows={rows} className="dw" />)}
+    </span>
+  );
+}
+
+// How many of a bar's dots are lit for a share from 0 to 1. Any share above nothing lights one dot.
+export const barDots = (share, count) => (share > 0 ? Math.min(count, Math.max(1, Math.round(share * count))) : 0);
+
+// A bar of dots: `lit` of `count` are on. `back` draws the lit ones purple (little time left, or over the limit).
+export function Bar({ lit, count = 24, back = false }) {
+  return (
+    <div className="bar" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => <i key={i} className={i < lit ? (back ? "on back" : "on") : undefined} />)}
+    </div>
   );
 }

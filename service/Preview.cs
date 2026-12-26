@@ -302,7 +302,7 @@ public static class Preview
                 (null, "w1-settings-today", null), ("Rules", "w2-settings-rules", null), (Txt.S("Week", "Woche"), "w3-settings-report", null),
                 ("Phones", "w4-settings-phones", null), ("Protection", "w5-settings-protection", null), ("Web", "w6-settings-web", null),
                 (Txt.S("Family", "Familie"), "w7-settings-family", null),
-                ("Phones", "w8-settings-pairing", "document.querySelector('.view.on > .btn:last-of-type')?.click()"),
+                ("Phones", "w8-settings-pairing", "document.querySelector('.page > .btn-main')?.click()"),
             }, () => new WebWindow("GuardianGate") { Quiet = true });
             // the same window made narrow, about the width of a phone: the menu shows icons only
             Web("web-narrow", new (string?, string, string?)[] { (Txt.S("Today", "Heute"), "w9-settings-narrow", null) },

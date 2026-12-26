@@ -198,6 +198,12 @@ button.chip:active { border-color: #fff; color: #fff; }
 .switch:active .sw { border-color: #fff; }
 .switch input:focus-visible + .sw { outline: 2px dotted var(--accent-hi); outline-offset: 3px; }
 .switch small { display: block; font-size: .875rem; color: var(--soft); }
+/* Difference 5: where the app's switch is a button of its own (role="switch") and not a label around a hidden
+   box, the button is the track (.sw, .sw.on) and answers to the pointer as the label does. */
+button.sw { flex: none; padding: 0; cursor: pointer; }
+@media (hover: hover) { button.sw:not(.on):hover { border-color: var(--edge-hi); } }
+button.sw:active { border-color: #fff; }
+button.sw[disabled] { opacity: .45; cursor: default; }
 
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
 .seg > * { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 7px; background: none; color: var(--soft); font: 600 .8125rem/1.2 var(--body); text-align: center; overflow-wrap: anywhere; hyphens: auto; }
@@ -229,8 +235,11 @@ button.chip:active { border-color: #fff; color: #fff; }
 @media (hover: hover) { .field:hover { border-color: var(--edge-hi); } }
 .field::placeholder { color: #7d7d85; }
 .field[aria-invalid="true"] { border-color: var(--bad); }
+/* A field that cannot be used now is dimmed as a button is: soft letters and a faint edge. */
+.field[disabled] { border-color: var(--line2); color: var(--soft); opacity: 1; }
 textarea.field { padding-block: 11px; line-height: 1.4; resize: vertical; }
 select.field { cursor: pointer; }
+select.field[disabled] { cursor: default; }
 .form-error { grid-column: 1 / -1; color: var(--bad); }
 
 /* The bar of dots. Difference 3: the dot of the minute that is running does not blink. */
@@ -325,4 +334,13 @@ html { --rule: repeating-linear-gradient(90deg, rgba(255, 255, 255, .3) 0 2px, t
   .btn { text-shadow: none; }
   .btn::before, .btn::after { display: none; }
   .btn-main { border-width: 3px; }
+  /* The product's working controls, which the website only shows as pictures: what is on, chosen or open is
+     said with the system's highlight, and the knob of a switch can be seen. A chosen chip or choice sets its
+     own colours (forced-color-adjust), or the plate the browser lays behind every text would hide its letters. */
+  .chip[aria-pressed="true"], .chip.on, .seg [aria-pressed="true"], .seg .on { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
+  .switch input:checked + .sw, .sw.on { background: Highlight; border-color: Highlight; }
+  .sw::after { background: CanvasText; }
+  .switch input:checked + .sw::after, .sw.on::after { background: HighlightText; }
+  .bar i { background: GrayText; }
+  .bar i.back, .ph-tabs [aria-current]::before, .ph-tabs .on::before, .ph-tabs .led { background: Highlight; }
 }
