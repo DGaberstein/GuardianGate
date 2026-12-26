@@ -373,10 +373,20 @@ internal sealed class RulesEditor : FlowLayoutPanel
         _exceptionRows.Controls.Clear();
         if (_exceptionList.Count == 0) _exceptionRows.Controls.Add(Ui.Text(Txt.S("None planned.", "Keine geplant."), 10f, Ui.Muted));
         var rows = new List<Control>();
-        foreach (var e in _exceptionList.ToList())
+        // In the order they were added: where two overlap, the later one counts, and the rows say so.
+        var standings = Standings(_exceptionList);
+        foreach (var (e, i) in _exceptionList.ToList().Select((e, i) => (e, i)))
         {
             var when = e.From == e.To ? e.From.ToString("ddd dd.MM.yyyy") : $"{e.From:dd.MM.} – {e.To:dd.MM.yyyy}";
             var what = $"{WeekModel.Format(e.Rule.LimitMinutes, Ui.German)} · " + (e.Rule.BedtimeOn ? $"{e.Rule.Start:HH\\:mm}–{e.Rule.End:HH\\:mm}" : Txt.S("no bedtime", "keine Schlafenszeit"));
+            var mark = standings[i] switch
+            {
+                ExceptionStanding.Counts => Txt.S("counts where it overlaps an earlier one", "gilt, wo es sich mit einem früheren überschneidet"),
+                ExceptionStanding.PartlyReplaced => Txt.S("partly replaced by a later one", "teils durch ein späteres ersetzt"),
+                ExceptionStanding.Replaced => Txt.S("replaced by a later one, does not count", "durch ein späteres ersetzt, gilt nicht"),
+                _ => null,
+            };
+            if (mark != null) what += " · " + mark;
             var remove = Ui.SmallButton(Txt.S("Remove", "Entfernen"));
             remove.ForeColor = Ui.Danger;
             var item = e;
@@ -395,9 +405,35 @@ internal sealed class RulesEditor : FlowLayoutPanel
         using var dlg = new ExceptionDialog(GetWeek()[0]);
         if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
         if (_exceptionList.Count >= ScheduleText.MaxExceptions) return;
-        _exceptionList.Add(dlg.Result!);
-        _exceptionList = _exceptionList.OrderBy(x => x.From).ToList();
+        _exceptionList = Added(_exceptionList, dlg.Result!);
         ShowExceptions();
+    }
+
+    // A new exception goes last: the one added last counts where days overlap (RuleEngine.RuleFor), so the list
+    // must keep that order. It used to be sorted by date here, which changed which one counted.
+    internal static List<DayException> Added(List<DayException> list, DayException e) => list.Append(e).ToList();
+
+    internal enum ExceptionStanding { Alone, Counts, PartlyReplaced, Replaced }
+
+    // For each exception, in list order: replaced (on every day or some days) by one added later, counting over an
+    // earlier one where they overlap, or on its own.
+    internal static ExceptionStanding[] Standings(IReadOnlyList<DayException> list)
+    {
+        static bool Overlap(DayException a, DayException b) => a.From <= b.To && b.From <= a.To;
+        var result = new ExceptionStanding[list.Count];
+        for (var i = 0; i < list.Count; i++)
+        {
+            var e = list[i];
+            var later = list.Skip(i + 1).Where(x => Overlap(x, e)).ToList();
+            if (later.Count > 0)
+            {
+                var all = true;
+                for (var d = e.From; d <= e.To && all; d = d.AddDays(1)) all = later.Any(x => x.From <= d && d <= x.To);
+                result[i] = all ? ExceptionStanding.Replaced : ExceptionStanding.PartlyReplaced;
+            }
+            else result[i] = list.Take(i).Any(x => Overlap(x, e)) ? ExceptionStanding.Counts : ExceptionStanding.Alone;
+        }
+        return result;
     }
 }
 

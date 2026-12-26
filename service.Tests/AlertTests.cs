@@ -25,6 +25,19 @@ public class AlertQueueTests
     }
 
     [Fact]
+    public void ANewLimitAfterMoreTimeGivesANewTimeUpAlert()
+    {
+        var a = new Alerts();
+        a.Raise(AlertKinds.TimeUp, "kai", onceKey: "60");
+        a.Raise(AlertKinds.TimeUp, "kai", onceKey: "60");
+        a.Raise(AlertKinds.TimeUp, "kai", onceKey: "75"); // 15 minutes more were given and are used up
+        Assert.Equal(2, Drain(a).Count);
+        var link = new ChildLink("kai", "Kai", "S-1", 60);
+        var day = new DateOnly(2026, 11, 9);
+        var more = RuleEngine.AddExtra(link, day, 15, out _);
+        Assert.NotEqual(RulesWorker.AlertKey(link, day), RulesWorker.AlertKey(more, day));
+    }
+    [Fact]
     public void ParentPasswordUseIsAlwaysSent()
     {
         var a = new Alerts();

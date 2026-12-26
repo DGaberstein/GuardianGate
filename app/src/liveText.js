@@ -84,6 +84,7 @@ export const LIVE = {
     err_other: "That did not work: {e}",
     err_clock: "The PC did not take it: this phone's clock is off. Set the date and time to automatic and try again.",
     err_changed: "Rules were changed on another device. Check and save again.",
+    err_pc_problem: "Something went wrong on the PC. A problem report was written (Settings, Protection).",
 
     rules_title: "Rules for {name}",
     week: "Weekly plan",
@@ -267,6 +268,7 @@ export const LIVE = {
     err_other: "Das hat nicht geklappt: {e}",
     err_clock: "Der PC hat es nicht angenommen: Die Uhr dieses Handys geht falsch. Stelle Datum und Uhrzeit auf automatisch und versuche es nochmal.",
     err_changed: "Die Regeln wurden auf einem anderen Gerät geändert. Prüfe sie und speichere nochmal.",
+    err_pc_problem: "Auf dem PC ist etwas schiefgegangen. Ein Problembericht wurde geschrieben (Einstellungen, Schutz).",
 
     rules_title: "Regeln für {name}",
     week: "Wochenplan",

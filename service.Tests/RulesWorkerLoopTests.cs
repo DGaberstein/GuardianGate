@@ -96,6 +96,27 @@ public class RulesWorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public void TwoSessionsOfOneChildCountTheTimeOnce()
+    {
+        _host.SessionList.Add(new UserSession(Session + 1, "Kai", "PC", Kai, Active: true));
+        RunUntil(10, windowInFront: false);
+        Assert.Equal(15, _usage.Get(Kai, Day));
+        Assert.Equal(15, _activity.Get(Kai, Day)!.AppSeconds.Values.Sum());
+    }
+
+    [Fact]
+    public void TimeUpAgainAfterMoreTimeIsToldAgain()
+    {
+        OutOfTime();
+        TickAt(TimeSpan.FromSeconds(5));
+        Assert.Single(AlertsSent(), a => a.Kind == AlertKinds.TimeUp);
+        _store.Update(s => s with { Links = s.Links.Select(l => RuleEngine.AddExtra(l, Day, 15, out _)).ToList() });
+        TickAt(TimeSpan.FromSeconds(10)); // allowed again for 15 minutes
+        _usage.Add(Kai, Day, 15 * 60);
+        TickAt(TimeSpan.FromSeconds(15));
+        Assert.Single(AlertsSent(), a => a.Kind == AlertKinds.TimeUp);
+    }
+    [Fact]
     public void WithoutTheNoticeTheChildIsSentAwayAfterTheGrace()
     {
         OutOfTime();

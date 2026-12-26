@@ -284,6 +284,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
         : e.message === "wrong-pin" || e.message === "pin-required"
           ? (e.reply?.waitSeconds > 0 ? t("err_pin_wait", { n: e.reply.waitSeconds }) : t("err_wrong_pin"))
         : e.message === "changed" ? t("err_changed")
+        : e.message === "pc-problem" ? t("err_pc_problem")
         : e.message === "pc-only" ? t("err_pc_only") : t("err_other", { e: e.message }));
       // The rules were changed elsewhere: drop this page's edits, load the plan again and show it afresh.
       if (e.message === "changed") {

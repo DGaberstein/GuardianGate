@@ -25,6 +25,8 @@ CrashLog.Install(
     : !args.Contains("--run") && !WindowsServiceHelpers.IsWindowsService() ? "setup"
     : "service",
     showDialog: !args.Contains(RulesWorker.ChildWindowArgument) && !args.Contains(SetupActions.TrayArgument));
+// Reports leave out every account name and child name on this PC, not only the current user's.
+CrashLog.NameSource = CrashLog.LocalNames;
 
 if (args.Length > 0 && Cli.Commands.Contains(args[0]))
 {

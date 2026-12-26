@@ -16,11 +16,14 @@ public class CommandHandler
     private readonly ParentTries _tries = new();
     // True for the settings window on the PC itself. Some options may only be changed there, not from a phone.
     private readonly bool _pcWindow;
+    // Writes a problem report (CrashLog.Write; tests pass their own).
+    private readonly Action<Exception, string> _problem;
 
     public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null,
-        Func<string, DateOnly, DayActivity?>? activity = null, bool pcWindow = false)
+        Func<string, DateOnly, DayActivity?>? activity = null, bool pcWindow = false, Action<Exception, string>? problem = null)
     {
         _pcWindow = pcWindow;
+        _problem = problem ?? ((ex, where) => CrashLog.Write(ex, where));
         _store = store; _accounts = accounts; _usedSeconds = usedSeconds; _now = now ?? (() => DateTime.Now); _activity = activity ?? ((_, _) => null);
     }
 
@@ -300,10 +303,10 @@ public class CommandHandler
         }
         catch (Exception ex)
         {
-            // Anything else (a file that cannot be written, ...): the phone hears what went wrong instead of
-            // waiting in vain, and a problem report is written.
-            CrashLog.Write(ex, "phone command " + type);
-            return Error("PC: " + ex.GetType().Name + ": " + ex.Message);
+            // Anything else (a file that cannot be written, ...): the phone hears that something went wrong instead
+            // of waiting in vain, and a problem report is written. The raw error text (paths, names) stays on the PC.
+            _problem(ex, "phone command " + type);
+            return Error("pc-problem");
         }
         return Error("unknown type");
     }

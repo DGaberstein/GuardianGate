@@ -183,9 +183,11 @@ public class RulesWorker : BackgroundService
                 catch (Exception ex) { ChildProblem(link, day, ex, "web rules"); }
             }
 
+            // Time counts once per child and tick, also when the child has two sessions open at once.
+            var counted = false;
             foreach (var session in sessions.Where(s => s.Sid == link.Sid))
             {
-                try { Enforce(link, session, day, now, elapsed, ChildSessions.SignOutAfterMinutes(settings)); }
+                try { Enforce(link, session, day, now, elapsed, ChildSessions.SignOutAfterMinutes(settings), ref counted); }
                 catch (Exception ex) { ChildProblem(link, day, ex, "rules"); }
             }
         }
@@ -233,13 +235,14 @@ public class RulesWorker : BackgroundService
         _host.ProblemReport(ex, where + " for one child");
     }
 
-    private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed, int signOutAfter)
+    private void Enforce(ChildLink link, UserSession session, DateOnly day, DateTime now, int elapsed, int signOutAfter, ref bool counted)
     {
         var used = _usage.Get(link.Sid, day);
         var app = _children.CurrentApp(session.Id, link.Sid, now);
         // Time only counts while the PC is allowed: the minutes on the "time is up" screen are not use.
-        if (RuleEngine.CountsAsUse(session) && RuleEngine.Evaluate(link, used, now) == Verdict.Allowed)
+        if (!counted && RuleEngine.CountsAsUse(session) && RuleEngine.Evaluate(link, used, now) == Verdict.Allowed)
         {
+            counted = true;
             used = _usage.Add(link.Sid, day, elapsed);
             _activity.AddApp(link.Sid, day, app ?? "Unknown", elapsed);
         }
@@ -265,7 +268,7 @@ public class RulesWorker : BackgroundService
         var verdict = RuleEngine.Evaluate(link, used, now);
         if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
         if (!_children.BlockedSince.ContainsKey(session.Id) && verdict != Verdict.Locked)
-            _alerts.Raise(verdict == Verdict.Bedtime ? AlertKinds.Bedtime : AlertKinds.TimeUp, link.Sid);
+            _alerts.Raise(verdict == Verdict.Bedtime ? AlertKinds.Bedtime : AlertKinds.TimeUp, link.Sid, onceKey: AlertKey(link, day));
         // After two rounds on the notice today the parent wait is short (ChildSessions.ParentWaitFor).
         if (_children.KeepWhileBlocked(session.Id, link.Sid, now, RoundsToday(link.Sid, day))) return;
 
@@ -276,6 +279,10 @@ public class RulesWorker : BackgroundService
         _host.Disconnect(session.Id);
         _children.Unblocked(session.Id);
     }
+
+    // The once-a-day key of the time-up and bedtime alerts: the day's limit with extra time. More time given after the
+    // first alert gives a new key, so the parent hears again when that time is up too.
+    internal static string AlertKey(ChildLink link, DateOnly day) => RuleEngine.LimitMinutes(link, day).ToString();
 
     // Times the child was sent to the sign-in screen today, whether the wait ran out or the notice was got around.
     private int RoundsToday(string sid, DateOnly day)

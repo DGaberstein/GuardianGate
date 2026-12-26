@@ -41,12 +41,13 @@ public class Alerts
 
     public ChannelReader<Alert> Reader => _queue.Reader;
 
-    // Time up, bedtime and got-around are raised at most once per child, kind and day.
-    public void Raise(string kind, string childSid, string? detail = null, bool oncePerDay = true)
+    // Time up, bedtime and got-around are raised at most once per child, kind and day. onceKey makes it once per
+    // child, kind, day and that key: time up and bedtime pass the day's limit, so after more time a new end is told.
+    public void Raise(string kind, string childSid, string? detail = null, bool oncePerDay = true, string? onceKey = null)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         if (today != _day) { _sentToday.Clear(); _day = today; }
-        if (oncePerDay && !_sentToday.TryAdd($"{kind}|{childSid}", 0)) return;
+        if (oncePerDay && !_sentToday.TryAdd($"{kind}|{childSid}|{onceKey}", 0)) return;
         _queue.Writer.TryWrite(new Alert(kind, childSid, detail, DateTime.UtcNow));
     }
 

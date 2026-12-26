@@ -6,8 +6,8 @@ using System.Windows.Forms;
 namespace GuardianGate.Service;
 
 // When something goes wrong, GuardianGate writes a short problem report: version, Windows version, where it
-// happened and the error. No passwords, rules or names: the user's name, the PC's name and the profile folder
-// are replaced before anything is written. The parent can copy it and open an issue on GitHub.
+// happened and the error. No passwords, rules or names: the user's name, the PC's name, every account and child's
+// name and the profile folder are replaced before anything is written. The parent can copy it and open an issue on GitHub.
 public static class CrashLog
 {
     public const string IssueUrl = "https://github.com/DGaberstein/GuardianGate/issues/new/choose";
@@ -67,16 +67,43 @@ public static class CrashLog
         return Redact(sb.ToString());
     }
 
-    // Takes out what could identify the family: the profile folder, the user's name and the PC's name.
+    // Every local account name and every child's name, read when a report is written (Program.cs sets it).
+    public static Func<IEnumerable<string?>>? NameSource { get; set; }
+
+    // The names on this PC: the Windows accounts and the children's names in the settings (when this program may read them).
+    public static IEnumerable<string?> LocalNames()
+    {
+        var names = new List<string?>();
+        try { names.AddRange(new AccountService().ListAccounts().Select(a => a.Name)); } catch (Exception) { }
+        try { names.AddRange(new SettingsStore().Load().Links.Select(l => l.ChildName)); } catch (Exception) { }
+        return names;
+    }
+
+    // Takes out what could identify the family: the profile folder, the user's name, the PC's name and every name
+    // from NameSource.
     public static string Redact(string text)
+    {
+        IEnumerable<string?> names = Array.Empty<string?>();
+        try { names = NameSource?.Invoke() ?? names; } catch (Exception) { }
+        return Redact(text, names);
+    }
+
+    public static string Redact(string text, IEnumerable<string?> names)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
         foreach (var (value, mark) in new[] { (Environment.UserName, "<user>"), (Environment.MachineName, "<pc>") })
-            if (value.Length >= 3) text = System.Text.RegularExpressions.Regex.Replace(text, $@"\b{System.Text.RegularExpressions.Regex.Escape(value)}\b", mark,
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (value.Length >= 3) text = Replace(text, value, mark);
+        // Longest first, so "Anna Maria" goes before "Anna". Two letters are enough for a child's name.
+        foreach (var name in names.Select(n => n?.Trim()).Where(n => n is { Length: >= 2 }).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n!.Length))
+            text = Replace(text, name!, "<name>");
         return text;
     }
+
+    // Whole words only, also for names that start or end with a sign.
+    private static string Replace(string text, string value, string mark) =>
+        System.Text.RegularExpressions.Regex.Replace(text, $@"(?<!\w){System.Text.RegularExpressions.Regex.Escape(value)}(?!\w)", mark,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static string SafeVersion() { try { return SetupActions.Version; } catch (Exception) { return "?"; } }
 

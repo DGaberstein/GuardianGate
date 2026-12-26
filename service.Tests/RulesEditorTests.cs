@@ -24,6 +24,31 @@ public class RulesEditorTests
     }
 
     [Fact]
+    public void ExceptionsStayInAddedOrderSoTheLastAddedCounts()
+    {
+        var holiday = new DayException(new DateOnly(2099, 12, 20), new DateOnly(2099, 12, 31), new DayRule(240, false), "Holiday");
+        var exam = new DayException(new DateOnly(2099, 12, 22), new DateOnly(2099, 12, 22), new DayRule(30, true), "Exam");
+        var list = RulesEditor.Added(new() { exam }, holiday); // the holiday was added after the exam day
+        Assert.Equal(new[] { exam, holiday }, list);
+        var link = new ChildLink("kai", "Kai", "S-1-5-21-5", 120) with { Exceptions = list };
+        Assert.Equal(240, RuleEngine.RuleFor(link, new DateOnly(2099, 12, 22)).LimitMinutes);
+        Assert.Equal(new[] { RulesEditor.ExceptionStanding.Replaced, RulesEditor.ExceptionStanding.Counts }, RulesEditor.Standings(list));
+
+        using var editor = new RulesEditor();
+        editor.Load(link);
+        Assert.Equal(new[] { exam, holiday }, editor.Apply(link).Exceptions);
+    }
+
+    [Fact]
+    public void APartlyCoveredExceptionIsMarked()
+    {
+        var a = new DayException(new DateOnly(2099, 12, 20), new DateOnly(2099, 12, 24), new DayRule(240, false));
+        var b = new DayException(new DateOnly(2099, 12, 23), new DateOnly(2099, 12, 27), new DayRule(60, false));
+        var c = new DayException(new DateOnly(2099, 11, 1), new DateOnly(2099, 11, 1), new DayRule(60, false));
+        Assert.Equal(new[] { RulesEditor.ExceptionStanding.PartlyReplaced, RulesEditor.ExceptionStanding.Counts, RulesEditor.ExceptionStanding.Alone },
+            RulesEditor.Standings(new[] { a, b, c }));
+    }
+    [Fact]
     public void AllowOnlyModeIsKept()
     {
         var link = new ChildLink("kai", "Kai", "S-1-5-21-5", 120, Web: new WebFilterSettings(Blocked: new() { "tiktok.com" }, OnlyAllowed: new() { "school.edu", "wikipedia.org" }));

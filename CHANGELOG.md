@@ -41,6 +41,9 @@ phones from earlier versions are kept.
 - The last good rules are kept and used when the settings file is damaged; the parent is told.
 - One child's problem does not stop the rules for the others. Every program that saves the settings takes the same lock.
 - Fields written by a newer version are kept by an older one.
+- A second "time is up" alert comes after more time was given; time counts once when a child has two sessions.
+- Problem reports leave out every account and child name, and the phone gets no raw error text.
+- The older settings window keeps days with other rules in the order they were added and marks the one that counts.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and
