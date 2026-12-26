@@ -5,6 +5,18 @@ using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
+// The WCAG contrast ratio of two colours (1 to 21): 3 is needed for edges of controls, 4.5 for text.
+internal static class Contrast
+{
+    public static double Ratio(Color a, Color b)
+    {
+        static double Channel(int v) { var c = v / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        var (la, lb) = (Luminance(a), Luminance(b));
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+}
+
 // The look of every GuardianGate screen: near-black glass, cards that glow in soft colour gradients, white pill
 // buttons for the main action and dark pills for the rest, big numbers drawn as dots. Every control has a hover,
 // a pressed state and a visible focus ring, and changes animate.
@@ -312,7 +324,7 @@ internal sealed class RoundButton : Button
             using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
             if (!light && !Quiet && Enabled)
             {
-                using var pen = new Pen(Anim.Blend(Ui.Border, Ui.BorderHover, h));
+                using var pen = new Pen(Anim.Blend(Ui.Edge, Ui.EdgeHover, h));
                 g.DrawPath(pen, path);
             }
         }
@@ -382,7 +394,8 @@ internal sealed class Toggle : CheckBox
         using (var path = Anim.Rounded(track, 12))
         {
             using (var b = new SolidBrush(color)) g.FillPath(b, path);
-            using var edge = new Pen(Anim.Alpha(Color.White, (int)(30 * (1 - _pos))));
+            // the off switch keeps a clear edge (3:1 against the card); the on switch is filled
+            using var edge = new Pen(Anim.Alpha(Anim.Blend(Ui.Edge, Ui.EdgeHover, _hover.Value), (int)(255 * (1 - _pos))));
             g.DrawPath(edge, path);
         }
         var knob = new RectangleF(track.X + 3 + 18 * _pos, track.Y + 3, 18, 18);
@@ -423,7 +436,7 @@ internal sealed class Radio : RadioButton
         Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var y = (Height - 20) / 2f;
-        var ring = Checked ? Ui.Fg : Anim.Blend(Ui.BorderHover, Ui.Muted, _hover.Value);
+        var ring = Checked ? Ui.Fg : Anim.Blend(Ui.Edge, Ui.EdgeHover, _hover.Value);
         using (var fill = new SolidBrush(Anim.Blend(Ui.Raised, Anim.Lighter(Ui.Raised, 0.08f), _hover.Value))) g.FillEllipse(fill, 2, y, 20, 20);
         using (var pen = new Pen(ring, 1.6f)) g.DrawEllipse(pen, 2, y, 20, 20);
         if (Checked) using (var dot = new SolidBrush(Ui.Fg)) g.FillEllipse(dot, 7, y + 5, 10, 10);
@@ -497,7 +510,7 @@ internal sealed class ChoiceBox : Control
         var h = _open ? 1 : _hover.Value;
         var fill = Anim.Blend(Ui.Raised, Anim.Lighter(Ui.Raised, 0.07f), h);
         var focus = Focused && ShowFocusCues;
-        var border = focus ? Ui.Accent : Anim.Blend(Ui.Border, Ui.BorderHover, h);
+        var border = focus ? Ui.Accent : Anim.Blend(Ui.Edge, Ui.EdgeHover, h);
         if (!Enabled) fill = Anim.Blend(fill, Ui.Bg, 0.5f);
         using (var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 12))
         {
@@ -582,7 +595,7 @@ internal sealed class Field : Panel
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 12);
         using (var b = new SolidBrush(BackColor)) g.FillPath(b, path);
-        var border = _focused ? Ui.Accent : Anim.Blend(Ui.Border, Ui.BorderHover, _hover.Value);
+        var border = _focused ? Ui.Accent : Anim.Blend(Ui.Edge, Ui.EdgeHover, _hover.Value);
         using var p = new Pen(border, _focused ? 2f : 1f);
         g.DrawPath(p, path);
     }

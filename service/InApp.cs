@@ -81,7 +81,7 @@ internal static class InApp
             Button Make(string label, DialogResult result, bool main)
             {
                 var b = Ui.Button(label, main);
-                if (main && _warn && result == DialogResult.Yes) { b.BackColor = Ui.Danger; b.ForeColor = Color.White; }
+                if (main && _warn && result == DialogResult.Yes) { b.BackColor = Ui.Danger; b.ForeColor = Ui.OnDanger; }
                 b.Margin = new Padding(8, 0, 0, 0);
                 b.Click += (_, _) => { DialogResult = result; Close(); };
                 return b;

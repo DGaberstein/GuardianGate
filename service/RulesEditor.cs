@@ -12,8 +12,10 @@ internal static class Ui
     public static readonly Color Bg = Color.FromArgb(6, 6, 7);              // the page
     public static readonly Color Surface = Color.FromArgb(17, 17, 19);      // cards
     public static readonly Color Raised = Color.FromArgb(29, 29, 32);       // dark buttons, fields
-    public static readonly Color Border = Color.FromArgb(40, 40, 44);
+    public static readonly Color Border = Color.FromArgb(40, 40, 44);       // cards
     public static readonly Color BorderHover = Color.FromArgb(78, 78, 84);
+    public static readonly Color Edge = Color.FromArgb(118, 118, 124);      // fields, switches, dark buttons: 3:1 or more
+    public static readonly Color EdgeHover = Color.FromArgb(160, 160, 166);
     public static readonly Color Divider = Color.FromArgb(32, 32, 36);
     public static readonly Color Fg = Color.FromArgb(242, 242, 242);        // text
     public static readonly Color Muted = Color.FromArgb(150, 150, 156);     // small text
@@ -25,6 +27,7 @@ internal static class Ui
     public static readonly Color WarmSoft = Color.FromArgb(40, 30, 66);
     public static readonly Color Danger = Color.FromArgb(255, 107, 125); // removing things
     public static readonly Color DangerSoft = Color.FromArgb(58, 22, 32);
+    public static readonly Color OnDanger = Color.FromArgb(6, 6, 7);        // dark text on the light danger fill
     public static readonly Color Deep = Color.FromArgb(0, 0, 0);            // the full-screen notice
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
@@ -51,7 +54,7 @@ internal static class Ui
     // A small grey caption above a group ("Morning" in the phone app): small, light, spaced.
     public static Label Caption(string text) => new()
     {
-        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(8.5f), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent,
+        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9f), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent,
     };
 
     // A pill button: white with dark text for the main action, dark glass for the others.
@@ -97,7 +100,7 @@ internal static class Ui
     public static Button SmallButton(string text, bool primary = false)
     {
         var b = Button(text, primary);
-        b.Font = Mono(8.5f);
+        b.Font = Mono(9f);
         b.Padding = new Padding(14, 2, 14, 2);
         b.MinimumSize = new Size(0, 32);
         b.Margin = new Padding(8, 0, 0, 0);
@@ -121,7 +124,7 @@ internal static class Ui
     // A small pill. ok = green, warn = amber, bad = red, info = violet.
     public static Label Tag(string text, string kind = "ok") => new PillLabel
     {
-        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(8f), Padding = new Padding(10, 5, 10, 5), Margin = new Padding(8, 0, 0, 0),
+        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9f), Padding = new Padding(10, 5, 10, 5), Margin = new Padding(8, 0, 0, 0),
         Fill = kind switch { "warn" => WarmSoft, "bad" => DangerSoft, "info" => AccentSoft, _ => GoodSoft },
         ForeColor = kind switch { "warn" => Warm, "bad" => Ui.Danger, "info" => Accent, _ => Good },
     };

@@ -822,7 +822,7 @@ internal sealed class UninstallForm : ParentWindow
              keep, log);
         FormClosed += (_, _) => { if (_uninstalled) SetupActions.RemoveProgramFolderLater(); };
         var go = Ui.Button(Txt.S("Uninstall", "Deinstallieren"), primary: true);
-        go.BackColor = Ui.Danger; go.FlatAppearance.BorderColor = Ui.Danger;
+        go.BackColor = Ui.Danger; go.ForeColor = Ui.OnDanger; go.FlatAppearance.BorderColor = Ui.Danger;
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
         cancel.Click += (_, _) => Close();
         go.Click += async (_, _) =>
