@@ -38,6 +38,13 @@ internal static class Txt
     public static string S(string en, string de) => German ? de : en;
     public static string Minutes(int m) => m >= 60 ? (m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min") : $"{m} min";
     public static string Clock(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
+    // The countdown with its unit, for the notice and screen readers: "2:45 min".
+    public static string Countdown(int seconds) => Countdown(seconds, German);
+    internal static string Countdown(int seconds, bool german) => Clock(seconds) + (german ? " Min." : " min");
+    // What the time bar says to a screen reader: "25 minutes left".
+    public static string MinutesLeft(int minutes) => MinutesLeft(minutes, German);
+    internal static string MinutesLeft(int minutes, bool german) => minutes <= 0 ? (german ? "Keine Zeit mehr" : "No time left")
+        : minutes == 1 ? (german ? "Noch 1 Minute" : "1 minute left") : german ? $"Noch {minutes} Minuten" : $"{minutes} minutes left";
 
     // "1 day", "2 days" (German in the dative, as in "an 2 Tagen").
     public static string Days(int n) => Days(n, German);
@@ -173,6 +180,7 @@ internal sealed class TimeBar : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         Size = new Size(width, 7); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
+        AccessibleRole = AccessibleRole.ProgressBar; AccessibleName = Txt.S("Time left today", "Heute noch übrig");
         GlowClock.Watch(this); // the colours flow
     }
 
@@ -180,6 +188,7 @@ internal sealed class TimeBar : Control
     {
         var part = limit <= 0 ? 1f : Math.Clamp(left / (float)limit, 0f, 1f);
         _low = left <= 10;
+        AccessibleDescription = Txt.MinutesLeft(left);
         if (_part < 0) { _part = part; Invalidate(); return; }
         if (Math.Abs(part - _part) < 0.002f) { Invalidate(); return; }
         var from = _part;
@@ -438,9 +447,10 @@ internal sealed class AskArea : Section
         }, "homework", _width);
         var note = new Field(Math.Min(420, _width)) { Margin = new Padding(0, 0, 0, 14) };
         note.Box.MaxLength = 80;
+        note.Box.AccessibleName = Txt.S("Note to your parent (optional)", "Notiz an deine Eltern (optional)");
         note.Box.PlaceholderText = Txt.S("Add a note (optional)", "Notiz hinzufügen (optional)");
         var message = Look.Label("", 10, Ui.Danger, width: _width);
-        message.Visible = false;
+        message.Visible = false; message.AccessibleRole = AccessibleRole.Alert;
         message.TextChanged += (_, _) => message.Visible = message.Text != "";
         var cancel = Look.Button(Txt.S("Cancel", "Abbrechen"));
         var send = Look.Button(Txt.S("Send to my parent", "An meine Eltern senden"), primary: true);
@@ -556,7 +566,7 @@ internal sealed class ParentPanel : Section
         _password.Height = 38;
         _who.Width = _password.Width = Math.Min(400, width - 16);
         _who.Margin = new Padding(0, 0, 0, 12);
-        _message.Visible = false;
+        _message.Visible = false; _message.AccessibleRole = AccessibleRole.Alert;
         _message.TextChanged += (_, _) => _message.Visible = _message.Text != "";
 
         var cancel = Look.Button(Txt.S("Cancel", "Abbrechen"));
@@ -591,6 +601,7 @@ internal sealed class ParentPanel : Section
     private void SetMode(bool pin)
     {
         _pinMode = pin;
+        _password.Box.AccessibleName = pin ? Txt.S("Parent PIN", "Eltern-PIN") : Txt.S("Password of the parent account", "Passwort des Eltern-Kontos");
         _intro.Text = pin
             ? Txt.S("Type the parent PIN to unlock or give more time.", "Die Eltern-PIN eingeben, um zu entsperren oder mehr Zeit zu geben.")
             : Txt.S("Sign in with a parent account to unlock or give more time.", "Mit einem Eltern-Konto anmelden, um zu entsperren oder mehr Zeit zu geben.");
@@ -742,6 +753,11 @@ internal static class ChildForms
 // in big dots, "Ask for more time" (when the day's time ran out) and the parent sign-in on a glass card.
 internal sealed class BlockScreen
 {
+    // The line under the countdown dots; it starts with the unit, so the notice reads "2:45 min until this PC signs out".
+    internal static string CountdownLine(bool german) => german
+        ? "Min. bis der PC sich abmeldet, wenn kein Elternteil entsperrt."
+        : "min until this PC signs out, unless a parent unlocks it.";
+
     private readonly ServiceLink _service;
     private readonly Action _changed;
     private readonly List<Form> _forms = new();
@@ -916,7 +932,7 @@ internal sealed class BlockScreen
         Tick();
         _dots!.Visible = seconds != null;
         _countdown!.Text = seconds != null
-            ? Txt.S("until this PC signs out, unless a parent unlocks it.", "bis der PC sich abmeldet, wenn kein Elternteil entsperrt.") + "\n"
+            ? CountdownLine(Ui.German) + "\n"
               + ProgramsText(s["signOutAfterMinutes"]?.GetValue<int>() ?? ChildSessions.DefaultSignOutAfterMinutes)
             : "";
         _verdict = verdict;
@@ -1048,8 +1064,9 @@ internal sealed class BlockScreen
     private void Tick()
     {
         if (_dots == null) return;
-        var text = _deadline is DateTime d ? Txt.Clock(Math.Max(0, (int)Math.Ceiling((d - DateTime.Now).TotalSeconds))) : "";
-        if (_dots.Text != text) _dots.Text = text;
+        var left = _deadline is DateTime d ? Math.Max(0, (int)Math.Ceiling((d - DateTime.Now).TotalSeconds)) : (int?)null;
+        var text = left is int l ? Txt.Clock(l) : "";
+        if (_dots.Text != text) { _dots.Text = text; _dots.AccessibleName = left is int n ? Txt.Countdown(n) : ""; }
     }
 
     // Shows the finished screens with a short fade.
@@ -1354,7 +1371,7 @@ internal sealed class WarningToast : Form
         _dots = dots; _title = title; _body = body; _accent = accent; _urgent = urgent;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
         BackColor = Ui.Bg; Size = new Size(Anim.S(420), Anim.S(112)); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
-        AccessibleName = $"{title}. {body}";
+        AccessibleName = $"{title}. {body}"; AccessibleRole = AccessibleRole.Alert; // read out by screen readers
         _tick.Tick += (_, _) =>
         {
             if (!_hover) _left -= _tick.Interval;

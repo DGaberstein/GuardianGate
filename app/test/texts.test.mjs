@@ -79,3 +79,16 @@ test("the Phones page explains relay, encryption and the port in plain words", (
     assert.match(LIVE[lang].pc_words_relay, /{port}/);
   }
 });
+
+test("the menu buttons keep a name and a tooltip when the window is narrow", () => {
+  const live = fs.readFileSync(new URL("../src/Live.jsx", import.meta.url), "utf8");
+  const nav = /<nav className="nav"[\s\S]*?<\/nav>/.exec(live)[0];
+  assert.match(nav, /aria-label=\{t\("nav_label"\)\}/);
+  assert.match(nav, /aria-label=\{t\("tab_" \+ id\)/);
+  assert.match(nav, /title=\{t\("tab_" \+ id\)\}/);
+  for (const lang of ["en", "de"]) assert.ok(LIVE[lang].nav_label);
+  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.nav button span\{display:none\}/);
+  for (const id of ["today", "rules", "web", "report", "family", "phones", "protection"])
+    assert.notEqual(makeLiveT("de")("tab_" + id), "tab_" + id, id);
+});

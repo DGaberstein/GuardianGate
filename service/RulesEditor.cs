@@ -8,27 +8,32 @@ namespace GuardianGate.Service;
 // mono capitals, dot-grid cards and dot bars. See UiKit.cs for the controls.
 internal static class Ui
 {
+    // With the Windows high-contrast setting on, the screens use the system colours instead of the palette.
+    public static readonly bool HighContrast = ReadHighContrast();
+    private static bool ReadHighContrast() { try { return SystemInformation.HighContrast; } catch (Exception) { return false; } }
+    internal static Color For(bool highContrast, Color normal, Color system) => highContrast ? system : normal;
+
     // Dot-matrix: black, white and one purple accent.
-    public static readonly Color Bg = Color.FromArgb(6, 6, 7);              // the page
-    public static readonly Color Surface = Color.FromArgb(17, 17, 19);      // cards
-    public static readonly Color Raised = Color.FromArgb(29, 29, 32);       // dark buttons, fields
-    public static readonly Color Border = Color.FromArgb(40, 40, 44);       // cards
-    public static readonly Color BorderHover = Color.FromArgb(78, 78, 84);
-    public static readonly Color Edge = Color.FromArgb(118, 118, 124);      // fields, switches, dark buttons: 3:1 or more
-    public static readonly Color EdgeHover = Color.FromArgb(160, 160, 166);
-    public static readonly Color Divider = Color.FromArgb(32, 32, 36);
-    public static readonly Color Fg = Color.FromArgb(242, 242, 242);        // text
-    public static readonly Color Muted = Color.FromArgb(150, 150, 156);     // small text
-    public static readonly Color Accent = Color.FromArgb(160, 118, 255);      // the purple: focus, highlights
-    public static readonly Color AccentSoft = Color.FromArgb(40, 30, 66);
-    public static readonly Color Good = Color.FromArgb(242, 242, 242);
-    public static readonly Color GoodSoft = Color.FromArgb(36, 36, 40);
-    public static readonly Color Warm = Color.FromArgb(160, 118, 255);
-    public static readonly Color WarmSoft = Color.FromArgb(40, 30, 66);
-    public static readonly Color Danger = Color.FromArgb(255, 107, 125); // removing things
-    public static readonly Color DangerSoft = Color.FromArgb(58, 22, 32);
-    public static readonly Color OnDanger = Color.FromArgb(6, 6, 7);        // dark text on the light danger fill
-    public static readonly Color Deep = Color.FromArgb(0, 0, 0);            // the full-screen notice
+    public static readonly Color Bg = For(HighContrast, Color.FromArgb(6, 6, 7), SystemColors.Window);              // the page
+    public static readonly Color Surface = For(HighContrast, Color.FromArgb(17, 17, 19), SystemColors.Window);      // cards
+    public static readonly Color Raised = For(HighContrast, Color.FromArgb(29, 29, 32), SystemColors.Control);       // dark buttons, fields
+    public static readonly Color Border = For(HighContrast, Color.FromArgb(40, 40, 44), SystemColors.WindowText);       // cards
+    public static readonly Color BorderHover = For(HighContrast, Color.FromArgb(78, 78, 84), SystemColors.Highlight);
+    public static readonly Color Edge = For(HighContrast, Color.FromArgb(118, 118, 124), SystemColors.WindowText);      // fields, switches, dark buttons: 3:1 or more
+    public static readonly Color EdgeHover = For(HighContrast, Color.FromArgb(160, 160, 166), SystemColors.Highlight);
+    public static readonly Color Divider = For(HighContrast, Color.FromArgb(32, 32, 36), SystemColors.WindowText);
+    public static readonly Color Fg = For(HighContrast, Color.FromArgb(242, 242, 242), SystemColors.WindowText);        // text
+    public static readonly Color Muted = For(HighContrast, Color.FromArgb(150, 150, 156), SystemColors.WindowText);     // small text
+    public static readonly Color Accent = For(HighContrast, Color.FromArgb(160, 118, 255), SystemColors.Highlight);      // the purple: focus, highlights
+    public static readonly Color AccentSoft = For(HighContrast, Color.FromArgb(40, 30, 66), SystemColors.Window);
+    public static readonly Color Good = For(HighContrast, Color.FromArgb(242, 242, 242), SystemColors.WindowText);
+    public static readonly Color GoodSoft = For(HighContrast, Color.FromArgb(36, 36, 40), SystemColors.Window);
+    public static readonly Color Warm = For(HighContrast, Color.FromArgb(160, 118, 255), SystemColors.Highlight);
+    public static readonly Color WarmSoft = For(HighContrast, Color.FromArgb(40, 30, 66), SystemColors.Window);
+    public static readonly Color Danger = For(HighContrast, Color.FromArgb(255, 107, 125), SystemColors.Highlight); // removing things
+    public static readonly Color DangerSoft = For(HighContrast, Color.FromArgb(58, 22, 32), SystemColors.Window);
+    public static readonly Color OnDanger = For(HighContrast, Color.FromArgb(6, 6, 7), SystemColors.HighlightText);        // dark text on the light danger fill
+    public static readonly Color Deep = For(HighContrast, Color.FromArgb(0, 0, 0), SystemColors.Window);            // the full-screen notice
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
     internal static readonly string Family = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";

@@ -348,9 +348,9 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
         {pc && tab === "phones" && <PcPhones t={t} say={say} />}
         {pc && tab === "protection" && <PcProtection t={t} say={say} />}
       </div>
-      <nav className="nav">
+      <nav className="nav" aria-label={t("nav_label")}>
         {(pc ? PC_TABS : TABS).map((id) => (
-          <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}>
+          <button key={id} aria-current={tab === id ? "true" : undefined} aria-label={t("tab_" + id) + (tabUnsaved(id) ? ", " + t("unsaved") : "")} title={t("tab_" + id)} onClick={() => setTab(id)}>
             <TabIcon id={id} /><span>{t("tab_" + id)}</span>
             {tabUnsaved(id) && <i className="unsaved-dot" title={t("unsaved")}><span className="vh">{t("unsaved")}</span></i>}
           </button>

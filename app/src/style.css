@@ -473,7 +473,8 @@ body.pc .view{max-width:760px;margin:0 auto}
 body.pc h1{font-size:34px}
 body.pc .hero{margin:0 0 18px}
 body.pc .toast{bottom:24px}
-@media(max-width:820px){body.pc .nav{width:68px}body.pc .nav button span{display:none}body.pc .screen{padding:24px 22px 50px}}
+/* narrow window: icons only; the names stay for screen readers (visually hidden) and as tooltips (title) */
+@media(max-width:820px){body.pc .nav{width:68px}body.pc .nav button span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.pc .screen{padding:24px 22px 50px}}
 .btn.small{padding:8px 12px;font-size:12px;margin-left:8px}
 .pairbox{display:flex;gap:22px;align-items:center;margin-top:16px;padding:18px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
 .pairbox img{border-radius:12px;background:#fff;padding:8px;flex:none}
