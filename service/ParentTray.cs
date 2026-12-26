@@ -36,7 +36,8 @@ public static class ParentTray
 
         public TrayApp()
         {
-            var menu = new ContextMenuStrip();
+            var menu = new ContextMenuStrip { ShowImageMargin = false }; // no line of it has a sign or a tick
+            MenuLook.Apply(menu);
             menu.Items.Add(_state);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Txt.S("Open GuardianGate settings", "GuardianGate-Einstellungen öffnen"), null, (_, _) => OpenSettings());

@@ -69,6 +69,8 @@ phones from earlier versions are kept.
   bar. The child's window, the warning note and the notice are built from the same parts.
 - The purple dots behind a page follow the pointer without a timer, so an open window that is left alone does no
   work for them.
+- The menus of the two icons beside the clock, the parent's and the child's, have the same dark look as the lists
+  of choices.
 - With Windows animations turned off, the PC program shows every change at once.
 - A name with an "&" is shown as typed in a choice list and beside a switch.
 

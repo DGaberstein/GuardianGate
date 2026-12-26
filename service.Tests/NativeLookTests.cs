@@ -162,6 +162,15 @@ public class NativeLookTests
         var kit = Source("UiKit.cs");
         Assert.Matches(@"(?m)^internal sealed class MenuLook\b", kit); // on its own, not inside the choice box
         Assert.Contains("MenuLook.Apply(menu, Font);", kit);          // the list of a choice box uses it
+        // and so do the menus of the two icons beside the clock: the parent's and the child's
+        Assert.Contains("MenuLook.Apply(menu);", Source("ParentTray.cs"));
+        Assert.Contains("MenuLook.Apply(_tray.ContextMenuStrip);", Source("ChildWindow.cs"));
+        // no menu is left with Windows' look: wherever one is made, it gets this one
+        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service"), "*.cs"))
+        {
+            var text = File.ReadAllText(file);
+            Assert.True(Regex.Matches(text, @"new ContextMenuStrip\b").Count == Regex.Matches(text, @"MenuLook\.Apply\(").Count, Path.GetFileName(file));
+        }
     }
 
     // The page's scroll thumb in its strip: 4 px of room at each end, never shorter than 36 px.
