@@ -42,6 +42,11 @@ export const LIVE = {
 
     nokids: "No child is linked on {pc} yet. Add one on the PC: Start menu, GuardianGate.",
     waiting: "Waiting for the PC…",
+    wait_pcoff: "The PC is off or has no internet.",
+    wait_off: "No connection. Check this phone's internet.",
+    wait_pc: "GuardianGate on this PC does not answer. Try again, or restart the PC.",
+    as_of: "As of {time}",
+    retry: "Try again",
     st_Allowed: "Can use the PC",
     st_OutOfTime: "Time is up for today",
     st_Bedtime: "Bedtime",
@@ -219,6 +224,11 @@ export const LIVE = {
 
     nokids: "Auf {pc} ist noch kein Kind verknüpft. Füge eins am PC hinzu: Startmenü, GuardianGate.",
     waiting: "Warte auf den PC…",
+    wait_pcoff: "Der PC ist aus oder hat kein Internet.",
+    wait_off: "Keine Verbindung. Prüfe das Internet dieses Handys.",
+    wait_pc: "GuardianGate auf diesem PC antwortet nicht. Versuche es nochmal oder starte den PC neu.",
+    as_of: "Stand {time}",
+    retry: "Nochmal versuchen",
     st_Allowed: "Darf den PC nutzen",
     st_OutOfTime: "Die Zeit für heute ist um",
     st_Bedtime: "Schlafenszeit",

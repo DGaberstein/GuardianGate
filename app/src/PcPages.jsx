@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { call } from "./pcBridge.js";
 import { Row, Switch, Choice } from "./Live.jsx";
 import { LANGS } from "./i18n.js";
+import { waitText } from "./staleness.js";
 
 // The pages only the program on the PC has: the children's Windows accounts, the paired phones and protection.
 // Everything they change goes through the program (call), which checks it and does it as the administrator.
@@ -244,9 +245,26 @@ function ParentPinSection({ pinSet, reload, say }) {
 
 // ---------- protection: the checks, on or off, updates, problem reports, uninstall ----------
 
+// Shown until the program answers; after 10 seconds (or an error) it says so and offers Retry.
+function Loading({ title, error, onRetry }) {
+  const [since, setSince] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const slow = !!error || waitText(now - since, "offline", true) !== "waiting";
+  return (
+    <div className="view on">
+      <h1>{title}</h1>
+      <p className="sub" role="status">{slow
+        ? L("GuardianGate on this PC does not answer. Try again, or restart the PC.", "GuardianGate auf diesem PC antwortet nicht. Versuche es nochmal oder starte den PC neu.")
+        : L("Loading…", "Lädt…")}</p>
+      {slow && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={() => { setSince(Date.now()); setNow(Date.now()); onRetry(); }}>{L("Try again", "Nochmal versuchen")}</button>}
+    </div>
+  );
+}
+
 export function PcProtection({ say }) {
-  const [info, reload] = useLoad("protection");
-  if (!info) return <div className="view on"><h1>{L("Protection", "Schutz")}</h1><p className="sub">…</p></div>;
+  const [info, reload, error] = useLoad("protection");
+  if (!info) return <Loading title={L("Protection", "Schutz")} error={error} onRetry={reload} />;
 
   const toggle = async () => {
     if (info.on && !confirm(L("Turn protection off? Until you turn it on again there are no time limits, bedtimes or website rules on this PC.", "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."))) return;

@@ -11,6 +11,7 @@ import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 import { ParentRequest } from "./MoreTime.jsx";
+import { WAIT_MS, waitText, ageLabel, isStale } from "./staleness.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 
 // The real parent app: paired with one family PC through the relay.
@@ -202,7 +203,12 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   // Set while the PIN prompt is open: the function that gets the typed PIN (or null for Cancel).
   const [pinAsk, setPinAsk] = useState(null);
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
-  const [state, setState] = useState(null);
+  const [state, setStateOnly] = useState(null);
+  // When the numbers on the page came from the PC, and when the app started waiting (Retry starts again).
+  const [stateAt, setStateAt] = useState(null);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const setState = (s) => { setStateOnly(s); setStateAt(Date.now()); };
   const [tab, setTab] = useState("today");
   const [activeId, setActiveId] = useState(null);
   const [toast, setToast] = useState("");
@@ -220,6 +226,16 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
     return () => c.close();
   }, [pairing, pc]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+  // A clock for the waiting text and the "as of" line; only runs while there is no answer or the numbers are old.
+  const hasState = !!state;
+  const stale = isStale(status.kind);
+  useEffect(() => {
+    if (hasState && !stale) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasState, stale]);
+  const retry = () => { setStartedAt(Date.now()); setNow(Date.now()); conn.current?.retry?.(); };
+  const waited = now - startedAt;
 
   const say = (text) => {
     setToast(text);
@@ -271,7 +287,19 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
     <>
       <div className="screen">
         {!pc && <Header t={t} status={status} />}
-        {!state && <p className="sub">{t("waiting")}</p>}
+        {!state && (
+          <div className="waitbox" role="status">
+            <p className="sub">{t(waitText(waited, status.kind, !!pc))}</p>
+            {waited >= WAIT_MS && <button className="btn alt" style={{ width: "100%", marginTop: 12 }} onClick={retry}>{t("retry")}</button>}
+          </div>
+        )}
+        {state && stale && (
+          <p className="sub stale" role="status">
+            {t("as_of", { time: ageLabel(stateAt, now) })}
+            {status.kind !== "connecting" && <>{" · "}{t(waitText(WAIT_MS, status.kind, !!pc))}</>}{" "}
+            <button className="linkish" onClick={retry}>{t("retry")}</button>
+          </p>
+        )}
         {state && kids.length === 0 && <p className="sub">{t("nokids", { pc: state.machine })}</p>}
         {state && kids.length > 1 && !["family", "phones", "protection"].includes(tab) && (
           <div className="chips">

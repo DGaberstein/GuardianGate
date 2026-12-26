@@ -188,10 +188,13 @@ export class Connection {
     if (this.closed) return;
     this.onStatus("connecting", this.lastSeen);
     if (isInstalledApp()) {
-      for (const url of this.pairing.lan ?? []) {
-        const ws = await tryOpen(url, 2500);
-        if (ws) { this.attach(ws, "home"); return; }
-      }
+      this.opening = true;
+      try {
+        for (const url of this.pairing.lan ?? []) {
+          const ws = await tryOpen(url, 2500);
+          if (ws) { this.attach(ws, "home"); return; }
+        }
+      } finally { this.opening = false; }
     }
     const url = this.pairing.relay.replace(/^http/, "ws") + `/family/${this.pairing.family}/phone`;
     this.attach(new WebSocket(url, ["gg.v1", "auth." + this.pairing.phoneToken]), "relay");
@@ -208,7 +211,7 @@ export class Connection {
       if (this.closed) return;
       if (e.code === 4001 || e.code === 4002) { this.closed = true; this.onStatus("removed"); return; }
       this.onStatus("offline", this.lastSeen);
-      setTimeout(() => this.open(), this.delay);
+      this.reopen = setTimeout(() => this.open(), this.delay);
       this.delay = Math.min(this.delay * 2, 30000);
     };
   }
@@ -274,6 +277,19 @@ export class Connection {
         .then((e) => ws.send(JSON.stringify(this.via === "home" ? { from: this.pairing.phoneId, e } : { e })))
         .catch(() => { clearTimeout(timer); this.pending.delete(reqId); reject(new Error("offline")); });
     });
+  }
+
+  // The Retry button: ask the PC again, or open a new connection at once when there is none.
+  retry() {
+    if (this.closed) return;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) { this.request({ type: "get-state" }).catch(() => {}); return; }
+    if (this.opening) return; // still trying the home addresses
+    clearTimeout(this.reopen);
+    this.delay = 1000;
+    const old = this.ws;
+    if (old) { old.onclose = null; old.close(); }
+    this.failAll("offline");
+    this.open();
   }
 
   failAll(reason) {

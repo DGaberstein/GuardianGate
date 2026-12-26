@@ -36,18 +36,31 @@ export class PcConnection {
     this.onStatus = onStatus;
     this.onState = onState;
     this.closed = false;
-    onStatus("online", Date.now());
-    const tick = () => { if (!this.closed) this.request({ type: "get-state" }).catch(() => {}); };
-    tick();
-    this.timer = setInterval(tick, 4000);
+    this.lastSeen = null;
+    onStatus("connecting", null);
+    this.tick = () => { if (!this.closed) this.request({ type: "get-state" }).catch(() => {}); };
+    this.tick();
+    this.timer = setInterval(this.tick, 4000);
   }
 
+  // "online" after a good answer to get-state, "offline" after a failed one (GuardianGate does not answer).
   async request(message) {
-    const reply = await call("phone", message);
+    let reply;
+    try { reply = await call("phone", message); }
+    catch (e) {
+      if (message.type === "get-state" && !this.closed) this.onStatus("offline", this.lastSeen);
+      throw e;
+    }
     if (reply?.type === "error") throw new Error(reply.error || "error");
-    if (reply?.type === "state") this.onState(reply);
+    if (reply?.type === "state") {
+      this.lastSeen = Date.now();
+      this.onStatus("online", this.lastSeen);
+      this.onState(reply);
+    }
     return reply;
   }
+
+  retry() { this.tick(); }
 
   close() { this.closed = true; clearInterval(this.timer); }
 }
