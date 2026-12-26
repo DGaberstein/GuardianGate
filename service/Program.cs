@@ -17,7 +17,7 @@ CrashLog.Install(
     args.Length > 0 && Cli.Commands.Contains(args[0]) ? "command line"
     : args.Contains(RulesWorker.ChildWindowArgument) ? "child window"
     : args.Contains(SetupActions.TrayArgument) ? "tray"
-    : args.Contains("--preview") || args.Contains("--preview-shots") ? "preview"
+    : args.Contains("--preview") || args.Contains("--preview-shots") || args.Contains("--preview-perf") ? "preview"
     : args.Contains("--self-update") ? "update"
     : args.Contains("--uninstall") ? "uninstall"
     : args.Contains("--cleanup") ? "cleanup"
@@ -46,6 +46,15 @@ if (args.Length > 0 && args[0] == "--preview-shots")
     if (args.Length == 2) return Preview.Shots(args[1]);
     if (args.Length == 4 && args[2] == "--only") return Preview.Shots(args[1], args[3]);
     Console.WriteLine("usage: --preview-shots <folder> [--only picture,group,...]");
+    return 2;
+}
+if (args.Length > 0 && args[0] == "--preview-perf")
+{
+    // measures window start, page changes, idle cost and sizes with sample data; nothing appears on the desktop
+    AttachConsole(-1);
+    if (args.Length == 2) return PreviewPerf.Run(args[1], PreviewPerf.DefaultRuns);
+    if (args.Length == 4 && args[2] == "--runs" && int.TryParse(args[3], out var runs) && runs > 0) return PreviewPerf.Run(args[1], runs);
+    Console.WriteLine("usage: --preview-perf <out.json> [--runs N]");
     return 2;
 }
 if (args.Contains("--self-update")) return SetupActions.IsAdmin ? Updater.SelfUpdate() : 1; // started by the service for an update

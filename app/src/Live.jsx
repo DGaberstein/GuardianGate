@@ -256,6 +256,8 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   // A clock for the waiting text and the "as of" line; only runs while there is no answer or the numbers are old.
   const hasState = !!state;
+  // Once, when the first numbers are on the page: the measuring run (--preview-perf) reads this mark.
+  useEffect(() => { if (hasState) performance.mark("gg-first-state"); }, [hasState]);
   const stale = isStale(status.kind);
   useEffect(() => {
     if (hasState && !stale) return undefined;

@@ -112,6 +112,9 @@ internal sealed class WebWindow : Form
         }
     }
 
+    // A script the page runs before its own (the measuring run counts the page's timers with it).
+    public string? FirstScript { get; init; }
+
     protected override bool ShowWithoutActivation => _quiet;
     protected override CreateParams CreateParams
     {
@@ -151,6 +154,7 @@ internal sealed class WebWindow : Form
             var env = await CoreWebView2Environment.CreateAsync(null, data, options);
             await _view.EnsureCoreWebView2Async(env);
             if (Preview.Shooting) await _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Preview.ClockScript(Preview.SampleNow));
+            if (FirstScript != null) await _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(FirstScript);
         }
         catch (Exception ex)
         {
