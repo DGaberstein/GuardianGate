@@ -92,8 +92,8 @@ jobs:
         working-directory: app
       - run: npm ci --no-audit --no-fund
         working-directory: relay
-      - name: Relay logic test (limits, push services, unused families; fake Durable Objects)
-        run: node relay/test/room.test.mjs
+      - name: Logic tests of the app, the tools and the relay (the relay with fake Durable Objects)
+        run: node --test "app/test/*.test.mjs" "tools/test/*.test.mjs" "relay/test/*.test.mjs"
       - name: Relay smoke test
         working-directory: relay
         run: |
