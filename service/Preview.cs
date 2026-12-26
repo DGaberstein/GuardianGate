@@ -38,6 +38,42 @@ public static class Preview
         f.Load += (_, _) => f.Location = OffScreen;
     }
 
+    // A picture of a window as the screen shows it. Windows draws the controls of one parent into a picture from the
+    // front to the back, so a control that lies over another one would end up under it. Each such control is drawn
+    // once more, in the screen's order, where its parents let it be seen.
+    internal static Bitmap Picture(Control window)
+    {
+        var bmp = new Bitmap(window.Width, window.Height);
+        window.DrawToBitmap(bmp, new Rectangle(0, 0, window.Width, window.Height));
+        using var g = Graphics.FromImage(bmp);
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; // a copy, dot for dot
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        DrawInFront(window, g, window.Parent?.PointToScreen(window.Location) ?? window.Location, new Rectangle(0, 0, window.Width, window.Height));
+        return bmp;
+    }
+
+    private static void DrawInFront(Control parent, Graphics g, Point origin, Rectangle seen)
+    {
+        var inside = parent.RectangleToScreen(parent.ClientRectangle);
+        inside.Offset(-origin.X, -origin.Y);
+        seen.Intersect(inside);
+        if (seen.IsEmpty) return;
+        var children = parent.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 0 && c.Height > 0).ToList(); // the first is in front
+        for (var i = children.Count - 1; i >= 0; i--)
+        {
+            var c = children[i];
+            if (children.Skip(i + 1).Any(behind => behind.Bounds.IntersectsWith(c.Bounds)))
+            {
+                var at = parent.PointToScreen(c.Location);
+                using var part = new Bitmap(c.Width, c.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                c.DrawToBitmap(part, new Rectangle(0, 0, c.Width, c.Height));
+                g.SetClip(seen);
+                g.DrawImage(part, new Rectangle(at.X - origin.X, at.Y - origin.Y, c.Width, c.Height), 0, 0, c.Width, c.Height, GraphicsUnit.Pixel);
+                g.ResetClip();
+            }
+            DrawInFront(c, g, origin, seen);
+        }
+    }
     private delegate IntPtr CbtProc(int code, IntPtr w, IntPtr l);
     private static CbtProc? _noActivate; // kept, so the hook stays alive
     [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int kind, CbtProc proc, IntPtr module, uint thread);
@@ -189,7 +225,7 @@ public static class Preview
     }
 
     // Draws the main screens into PNG files (for documentation and review), without showing them on screen.
-    // While taking screenshots, glows stand still and the clock is the sample moment (the same picture every time).
+    // While taking screenshots nothing moves (Anim.Motion) and the clock is the sample moment (the same picture every time).
     public static bool Shooting { get; private set; }
 
     // only: picture names and group names, comma separated ("w1-settings-today,notes"); without it every picture.
@@ -220,8 +256,7 @@ public static class Preview
                 Settle();
                 before?.Invoke();
                 Settle();
-                using var bmp = new Bitmap(f.Width, f.Height);
-                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                using var bmp = Picture(f);
                 bmp.Save(Path.Combine(outDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 done++;
             }
@@ -352,8 +387,7 @@ public static class Preview
                 Settle(40);
                 // the quiet notice is one window of 1280 x 800, off the desktop
                 var main = Application.OpenForms.Cast<Form>().Last(f => f.Text == "GuardianGate" && f.FormBorderStyle == FormBorderStyle.None);
-                using var bmp = new Bitmap(main.Width, main.Height);
-                main.DrawToBitmap(bmp, new Rectangle(0, 0, main.Width, main.Height));
+                using var bmp = Picture(main);
                 bmp.Save(Path.Combine(outDir, file + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 done++;
                 bs.Hide();
@@ -468,8 +502,7 @@ internal sealed class PreviewLauncher : ParentWindow
             (Txt.S("Phone app", "Handy-App"), Txt.S("The parent's phone app with the sample family, in a window the size of a phone.", "Die Handy-App der Eltern mit der Beispielfamilie, in einem Fenster so groß wie ein Handy."), ShowPhone),
         };
         var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(700, 0), WrapContents = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 0) };
-        var tones = new[] { GlowTone.Violet, GlowTone.Blue, GlowTone.Pink, GlowTone.Red, GlowTone.Teal, GlowTone.Gold, GlowTone.Violet };
-        for (var i = 0; i < screens.Length; i++) grid.Controls.Add(new ClickCard(screens[i].Label, screens[i].Hint, screens[i].Open) { Tone = tones[i % tones.Length] });
+        foreach (var screen in screens) grid.Controls.Add(new ClickCard(screen.Label, screen.Hint, screen.Open));
         ShowPage(Ui.Heading(Txt.S("See every screen", "Alle Bildschirme ansehen"), 20f),
              Ui.Notice(Txt.S("Sample children (Kai and Mia). Needs no administrator rights, installs nothing; buttons that would change the PC only say what they would do.",
                              "Beispielkinder (Kai und Mia). Braucht keine Administratorrechte, installiert nichts; Knöpfe, die den PC ändern würden, sagen nur, was sie tun würden."), warning: false),

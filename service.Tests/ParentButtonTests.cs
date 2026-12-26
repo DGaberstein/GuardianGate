@@ -12,7 +12,7 @@ public class ParentButtonTests
     {
         using var b = Look.ParentButton();
         Assert.False(b.Quiet); // filled at rest, not only under the mouse
-        Assert.Equal(Ui.Raised, b.BackColor);
+        Assert.Equal(Ui.Panel, b.BackColor); // the dark panel every button has, with the dots on it
         Assert.True(Contrast.Ratio(b.ForeColor, b.BackColor) >= 4.5, $"{Contrast.Ratio(b.ForeColor, b.BackColor):0.00}");
         Assert.True(b.MinimumSize.Height >= 44); // as easy to hit as "Ask for more time"
     }

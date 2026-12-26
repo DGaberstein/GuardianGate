@@ -159,7 +159,7 @@ internal sealed class CrashDialog : Form
         Text = Txt.S("GuardianGate problem report", "GuardianGate-Problembericht");
         var box = new Field(520, multiline: true, height: 220);
         box.Box.ReadOnly = true;
-        box.Box.Font = new Font("Consolas", 9f);
+        box.Box.Font = Ui.Mono(9f, FontStyle.Regular);
         box.Box.Text = report.Replace("\r\n", "\n").Replace("\n", "\r\n");
         var note = Ui.Notice(Txt.S("Nothing is sent by itself. The report has no passwords, rules or names.", "Nichts wird von selbst gesendet. Der Bericht enthält keine Passwörter, Regeln oder Namen."), warning: false, width: 520);
         var copy = Ui.Button(Txt.S("Copy", "Kopieren"));

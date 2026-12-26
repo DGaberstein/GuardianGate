@@ -61,6 +61,14 @@ phones from earlier versions are kept.
 - With a Windows contrast theme, switches, chosen chips and choices and the open tab can be told apart in the app.
 - A page opens at its top after a tab change, also when the page before was scrolled down. A phone held sideways
   shows the app over the whole screen instead of a small phone drawn on it.
+- Setup, uninstall, the older settings window, their dialogs, the questions and the problem report have the
+  website's look too. Their colours, sizes and fonts come from `design/gg.css`. Buttons are dot panels whose dots
+  light from the left when pointed at, with one white main action. Switches, fields, choices and menus are drawn as
+  the website's, a status has a small lamp, dividing lines are rows of dots and labels are in plain letters. Behind
+  the page is the website's dot grid, and a long page has a thin thumb at its right edge in place of Windows' scroll
+  bar. The child's window, the warning note and the notice are built from the same parts.
+- With Windows animations turned off, the PC program shows every change at once.
+- A name with an "&" is shown as typed in a choice list and beside a switch.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

@@ -4,8 +4,9 @@ using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
-// The look of every screen: dot-matrix. Black, white and one purple; titles and numbers in dots, labels in
-// mono capitals, dot-grid cards and dot bars. See UiKit.cs for the controls.
+// The look of every screen is the website's (design/gg.css): an LED dot display on near-black, white dots, one
+// purple. The colours, sizes and fonts come from DesignTokens, which is made from that stylesheet. See UiKit.cs for
+// the controls.
 internal static class Ui
 {
     // With the Windows high-contrast setting on, the screens use the system colours instead of the palette.
@@ -13,66 +14,74 @@ internal static class Ui
     private static bool ReadHighContrast() { try { return SystemInformation.HighContrast; } catch (Exception) { return false; } }
     internal static Color For(bool highContrast, Color normal, Color system) => highContrast ? system : normal;
 
-    // Dot-matrix: black, white and one purple accent.
-    public static readonly Color Bg = For(HighContrast, Color.FromArgb(6, 6, 7), SystemColors.Window);              // the page
-    public static readonly Color Surface = For(HighContrast, Color.FromArgb(17, 17, 19), SystemColors.Window);      // cards
-    public static readonly Color Raised = For(HighContrast, Color.FromArgb(29, 29, 32), SystemColors.Control);       // dark buttons, fields
-    public static readonly Color Border = For(HighContrast, Color.FromArgb(40, 40, 44), SystemColors.WindowText);       // cards
-    public static readonly Color BorderHover = For(HighContrast, Color.FromArgb(78, 78, 84), SystemColors.Highlight);
-    public static readonly Color Edge = For(HighContrast, Color.FromArgb(118, 118, 124), SystemColors.WindowText);      // fields, switches, dark buttons: 3:1 or more
-    public static readonly Color EdgeHover = For(HighContrast, Color.FromArgb(160, 160, 166), SystemColors.Highlight);
-    public static readonly Color Divider = For(HighContrast, Color.FromArgb(32, 32, 36), SystemColors.WindowText);
-    public static readonly Color Fg = For(HighContrast, Color.FromArgb(242, 242, 242), SystemColors.WindowText);        // text
-    public static readonly Color Muted = For(HighContrast, Color.FromArgb(150, 150, 156), SystemColors.WindowText);     // small text
-    public static readonly Color Accent = For(HighContrast, Color.FromArgb(160, 118, 255), SystemColors.Highlight);      // the purple: focus, highlights
-    public static readonly Color AccentSoft = For(HighContrast, Color.FromArgb(40, 30, 66), SystemColors.Window);
-    public static readonly Color Good = For(HighContrast, Color.FromArgb(242, 242, 242), SystemColors.WindowText);
-    public static readonly Color GoodSoft = For(HighContrast, Color.FromArgb(36, 36, 40), SystemColors.Window);
-    public static readonly Color Warm = For(HighContrast, Color.FromArgb(160, 118, 255), SystemColors.Highlight);
-    public static readonly Color WarmSoft = For(HighContrast, Color.FromArgb(40, 30, 66), SystemColors.Window);
-    public static readonly Color Danger = For(HighContrast, Color.FromArgb(255, 107, 125), SystemColors.Highlight); // removing things
-    public static readonly Color DangerSoft = For(HighContrast, Color.FromArgb(58, 22, 32), SystemColors.Window);
-    public static readonly Color OnDanger = For(HighContrast, Color.FromArgb(6, 6, 7), SystemColors.HighlightText);        // dark text on the light danger fill
-    public static readonly Color Deep = For(HighContrast, Color.FromArgb(0, 0, 0), SystemColors.Window);            // the full-screen notice
+    // Every colour is a token of the stylesheet. The three lines are white at the stylesheet's strengths.
+    public static readonly Color Bg = For(HighContrast, DesignTokens.Bg, SystemColors.Window);               // --bg: the page
+    public static readonly Color Surface = For(HighContrast, DesignTokens.Surface, SystemColors.Window);     // --surface: panels
+    public static readonly Color Raised = For(HighContrast, DesignTokens.Raised, SystemColors.Control);      // --raised: a status, a pressed panel
+    public static readonly Color RaisedHi = For(HighContrast, DesignTokens.RaisedHi, SystemColors.Control);  // --raised-hi: a switch that is off, the line of a menu under the pointer
+    public static readonly Color Panel = For(HighContrast, DesignTokens.Deep, SystemColors.Window);          // --deep: the panel of a button and of a field; the dark letters on a light panel
+    public static readonly Color Screen = For(HighContrast, DesignTokens.Screen, SystemColors.Window);       // --screen: the full-screen notice, the veil behind a question
+    public static readonly Color Border = For(HighContrast, Color.FromArgb(DesignTokens.LineAlpha, Color.White), SystemColors.WindowText);        // --line: the edge of a panel
+    public static readonly Color BorderHover = For(HighContrast, Color.FromArgb(DesignTokens.Line2Alpha, Color.White), SystemColors.WindowText);  // --line2: the edge of a button, a status, a question
+    public static readonly Color BorderStrong = For(HighContrast, Color.FromArgb(DesignTokens.Line3Alpha, Color.White), SystemColors.Highlight);  // --line3: the edge of what is pointed at
+    public static readonly Color Edge = For(HighContrast, DesignTokens.Edge, SystemColors.WindowText);       // --edge: fields, switches, choices: 3:1 or more
+    public static readonly Color EdgeHover = For(HighContrast, DesignTokens.EdgeHi, SystemColors.Highlight); // --edge-hi: the same edge while it is pointed at
+    public static readonly Color Divider = For(HighContrast, Color.FromArgb(DesignTokens.LineAlpha, Color.White), SystemColors.WindowText);       // --line: a plain dividing line
+    public static readonly Color Fg = For(HighContrast, DesignTokens.Ink, SystemColors.WindowText);          // --ink: titles, labels, what is chosen
+    public static readonly Color BodyFg = For(HighContrast, DesignTokens.Text, SystemColors.WindowText);     // --text: running text
+    public static readonly Color Muted = For(HighContrast, DesignTokens.Soft, SystemColors.WindowText);      // --soft: small text
+    public static readonly Color Accent = For(HighContrast, DesignTokens.Accent, SystemColors.Highlight);    // --accent: the purple
+    public static readonly Color AccentHi = For(HighContrast, DesignTokens.AccentHi, SystemColors.Highlight); // --accent-hi: the focus ring, links
+    public static readonly Color Good = For(HighContrast, DesignTokens.Good, SystemColors.WindowText);       // --good, --warm and --bad are for the lamp of a status and for errors
+    public static readonly Color Warm = For(HighContrast, DesignTokens.Warm, SystemColors.Highlight);        // --warm
+    public static readonly Color Danger = For(HighContrast, DesignTokens.Bad, SystemColors.Highlight);       // --bad: removing things, errors
+    public static readonly Color OnDanger = For(HighContrast, DesignTokens.Deep, SystemColors.HighlightText); // the dark letters on the danger fill
+    public static readonly Color Dot = For(HighContrast, Color.White, SystemColors.WindowText);              // a lit dot: words in dots, the bar (the stylesheet writes #fff)
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
-    internal static readonly string Family = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
-    private static readonly string Heavy = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Display Semib") ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold";
+    // White at a strength from 0 to 255, as the stylesheet's rules write their dots and lines (rgba(255, 255, 255, .3)).
+    internal static Color White(int alpha) => For(HighContrast, Color.FromArgb(alpha, Color.White), SystemColors.WindowText);
+
+    // The first font of a list that is on this PC (the last one of the list when none is).
+    internal static string FirstInstalled(IReadOnlyList<string> wanted, Func<string, bool> installed) => wanted.FirstOrDefault(installed) ?? wanted[^1];
+    private static readonly HashSet<string> Installed = new(FontFamily.Families.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
+
+    // The website's two fonts when they are installed, else the next ones of the stylesheet's lists: Segoe UI for
+    // the text, Cascadia Mono or Consolas for codes.
+    internal static readonly string Family = FirstInstalled(DesignTokens.BodyFonts, Installed.Contains);
+    private static readonly string MonoFamily = FirstInstalled(DesignTokens.MonoFonts, Installed.Contains);
 
     public static Font Body(float size = 10f, FontStyle style = FontStyle.Regular) => new(Family, size, style);
-    private static readonly string MonoFamily = FontFamily.Families.Any(f => f.Name == "Cascadia Mono") ? "Cascadia Mono" : "Consolas";
-    // The small capitals of the dot-matrix look: buttons, captions, tags.
+    // Codes, what is typed into a field, and the problem report are in the mono font, as on the website.
     public static Font Mono(float size = 9f, FontStyle style = FontStyle.Bold) => new(MonoFamily, size, style);
-    public static Font Display(float size) => new(Heavy, size, FontStyle.Regular);
+    // Names and questions: the body font in bold.
+    public static Font Display(float size) => new(Family, size, FontStyle.Bold);
 
-    // Page titles in dots; smaller headings in mono capitals.
+    // Page titles are drawn in dots; the smaller headings of a panel are plain bold letters.
     public static Label Heading(string text, float size = 18f) => size >= 17f
-        ? new DotLabel { Text = text, Dot = size * 0.15f, ForeColor = Fg, Margin = new Padding(0, 2, 0, 12), MaximumSize = new Size(CardWidth + 60, 0) }
-        : new Label { Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(size * 0.82f), ForeColor = Fg, Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent };
+        ? new DotLabel { Text = text, Dot = size * 0.13f, ForeColor = Dot, Margin = new Padding(0, 2, 0, 12), MaximumSize = new Size(CardWidth + 60, 0) }
+        : new Label { Text = text, AutoSize = true, Font = Body(Math.Max(9.75f, size * 0.8f), FontStyle.Bold), ForeColor = Fg, Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent, UseMnemonic = false };
 
+    // Running text is --text; the small lines (hints, notes) are --soft.
     public static Label Text(string text, float size = 10f, Color? color = null, int width = 580) => new()
     {
-        Text = text, AutoSize = true, Font = Body(size), ForeColor = color ?? Muted, MaximumSize = new Size(width, 0),
+        Text = text, AutoSize = true, Font = Body(size), ForeColor = color ?? (size >= 10.5f ? BodyFg : Muted), MaximumSize = new Size(width, 0),
         Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent, UseMnemonic = false,
     };
 
-    // A small grey caption above a group ("Morning" in the phone app): small, light, spaced.
+    // A small label above a group ("This week"): bold, soft, in plain letters (.lbl).
     public static Label Caption(string text) => new()
     {
-        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9f), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent,
+        Text = text, AutoSize = true, Font = Body(9.75f, FontStyle.Bold), ForeColor = Muted, Margin = new Padding(0, 4, 0, 6), BackColor = Color.Transparent, UseMnemonic = false,
     };
 
-    // A pill button: white with dark text for the main action, dark glass for the others.
-    public static Button Button(string text, bool primary = false)
+    // A button (.btn): a dark dot panel with a thin edge; the one main action is the light panel with dark letters.
+    public static Button Button(string text, bool primary = false) => new RoundButton
     {
-        var b = new RoundButton
-        {
-            Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9.5f), Radius = 12,
-            Padding = new Padding(18, 8, 18, 8), Margin = new Padding(0, 0, 10, 0), MinimumSize = new Size(0, 42),
-            BackColor = primary ? Fg : Raised, ForeColor = primary ? Bg : Fg, UseVisualStyleBackColor = false,
-        };
-        return b;
-    }
+        Text = text, AutoSize = true, Font = Body(10.5f, FontStyle.Bold),
+        Padding = new Padding(18, 8, 18, 8), Margin = new Padding(0, 0, 10, 0), MinimumSize = new Size(0, 48),
+        BackColor = primary ? Fg : Panel, ForeColor = primary ? Panel : Fg, UseVisualStyleBackColor = false,
+    };
 
     public static FlowLayoutPanel Column(int width = 660) => new()
     {
@@ -86,8 +95,8 @@ internal static class Ui
     public const int CardWidth = 600;
     public const int CardPad = 22;
 
-    // A glass card around some content (with a tone, a glowing one). A plain panel ignores Padding for its contents,
-    // so the content is placed by hand.
+    // A panel around some content (with a tone, a display with its dot field). A plain panel ignores Padding for its
+    // contents, so the content is placed by hand.
     public static Panel Boxed(Control content, GlowTone? tone = null)
     {
         var card = new CardPanel
@@ -95,24 +104,25 @@ internal static class Ui
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Tone = tone,
             Padding = new Padding(CardPad, 20, CardPad, 20), Margin = new Padding(0, 6, 0, 12), MinimumSize = new Size(CardWidth, 0),
         };
+        content.Margin = Padding.Empty; // so every card is exactly as wide as the others
         content.Location = new Point(card.Padding.Left, card.Padding.Top);
         if (content is FlowLayoutPanel f) f.MaximumSize = new Size(CardWidth - CardPad * 2, 0);
         card.Controls.Add(content);
         return card;
     }
 
-    // A small pill for actions inside a list row (Remove, Copy).
+    // A smaller button for actions inside a list row (Remove, Copy).
     public static Button SmallButton(string text, bool primary = false)
     {
         var b = Button(text, primary);
-        b.Font = Mono(9f);
-        b.Padding = new Padding(14, 2, 14, 2);
-        b.MinimumSize = new Size(0, 32);
+        b.Font = Body(9.75f, FontStyle.Bold);
+        b.Padding = new Padding(12, 2, 12, 2);
+        b.MinimumSize = new Size(0, 36);
         b.Margin = new Padding(8, 0, 0, 0);
         return b;
     }
 
-    // A quieter button for things that remove something.
+    // A button for things that remove something: red letters on the dark panel (.btn-danger).
     public static Button RemoveButton(string text)
     {
         var b = Button(text);
@@ -120,28 +130,28 @@ internal static class Ui
         return b;
     }
 
+    // A note set apart by a frame of dots: a purple lamp for information, an orange one for a warning.
     public static Label Notice(string text, bool warning, int width = CardWidth) => new NoticeLabel
     {
-        MaximumSize = new Size(width, 0), Text = text, AutoSize = true, Font = Body(10f), Padding = new Padding(32, 11, 16, 11),
-        Tint = warning ? Warm : Accent, ForeColor = Fg, Margin = new Padding(0, 4, 0, 12),
+        MaximumSize = new Size(width, 0), Text = text, AutoSize = true, Font = Body(10f), Padding = new Padding(36, 13, 18, 13),
+        Tint = warning ? Warm : Accent, ForeColor = BodyFg, Margin = new Padding(0, 4, 0, 12),
     };
 
-    // A small pill. ok = green, warn = amber, bad = red, info = violet.
+    // A status (.state): a small plate with a lamp. ok = green, warn = orange, bad = red, info = purple.
     public static Label Tag(string text, string kind = "ok") => new PillLabel
     {
-        Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, Font = Mono(9f), Padding = new Padding(10, 5, 10, 5), Margin = new Padding(8, 0, 0, 0),
-        Fill = kind switch { "warn" => WarmSoft, "bad" => DangerSoft, "info" => AccentSoft, _ => GoodSoft },
-        ForeColor = kind switch { "warn" => Warm, "bad" => Ui.Danger, "info" => Accent, _ => Good },
+        Text = text, AutoSize = true, Font = Body(9.75f, FontStyle.Bold), ForeColor = Fg, Padding = new Padding(12 + PillLabel.LampRoom, 6, 12, 6), Margin = new Padding(8, 0, 0, 0),
+        Lamp = kind switch { "warn" => Warm, "bad" => Ui.Danger, "info" => Accent, _ => Good },
     };
 
-    // One row of a list: title (and a small line under it) on the left, something on the right, a faint line under it.
+    // One row of a list: title (and a small line under it) on the left, something on the right, the dotted line under it.
     public static Control ListRow(string title, string? small = null, params Control[] right)
     {
         var row = new ListRowPanel { Width = CardWidth - CardPad * 2 };
         var left = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
-        left.Controls.Add(new Label { Text = title, AutoSize = true, Font = Body(10.5f, FontStyle.Bold), ForeColor = Fg, Margin = Padding.Empty, MaximumSize = new Size(CardWidth - 230, 0), BackColor = Color.Transparent });
+        left.Controls.Add(new Label { Text = title, AutoSize = true, Font = Body(10.5f, FontStyle.Bold), ForeColor = Fg, Margin = Padding.Empty, MaximumSize = new Size(CardWidth - 230, 0), BackColor = Color.Transparent, UseMnemonic = false });
         if (!string.IsNullOrEmpty(small))
-            left.Controls.Add(new Label { Text = small, AutoSize = true, Font = Body(9.5f), ForeColor = Muted, Margin = new Padding(0, 3, 0, 0), MaximumSize = new Size(CardWidth - 230, 0), BackColor = Color.Transparent });
+            left.Controls.Add(new Label { Text = small, AutoSize = true, Font = Body(9.5f), ForeColor = Muted, Margin = new Padding(0, 3, 0, 0), MaximumSize = new Size(CardWidth - 230, 0), BackColor = Color.Transparent, UseMnemonic = false });
         var side = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, BackColor = Color.Transparent, Margin = Padding.Empty };
         side.Controls.AddRange(right);
         row.Controls.Add(left);
@@ -150,11 +160,11 @@ internal static class Ui
         return row;
     }
 
-    // A check line ("Protection is on") as a list row with an OK or Check tag.
+    // A check line ("Protection is on") as a list row with an OK or Check status.
     public static Control CheckRow(bool ok, string text) =>
         ListRow(text, null, Tag(ok ? "OK" : Txt.S("Check", "Prüfen"), ok ? "ok" : "bad"));
 
-    // Rows in one glass card.
+    // Rows in one panel.
     public static Control List(IEnumerable<Control> rows, int width = CardWidth, GlowTone? tone = null)
     {
         var list = rows.ToList();
@@ -176,7 +186,8 @@ internal static class Ui
     // and Cancel on the left of the main button, as in the main windows.
     public static void Dialog(Form f, string title, Control body, Button main, Button cancel)
     {
-        // Inside the app, like the question card: no Windows frame, rounded, the window behind dimmed.
+        // Inside the app, like the question card: no Windows frame, a panel with a thin line, the window behind it
+        // under a dark veil (the web pages' .sheet over .veil).
         f.FormBorderStyle = FormBorderStyle.None; f.MaximizeBox = f.MinimizeBox = false; f.StartPosition = FormStartPosition.Manual;
         f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.BackColor = Surface; f.ForeColor = Fg; f.Font = Body(); f.Padding = new Padding(0, 0, 28, 24);
         f.ShowInTaskbar = false; f.Icon = Logo.Icon; f.KeyPreview = true;
@@ -184,10 +195,10 @@ internal static class Ui
         Anim.ScaleTree(f);
         cancel.DialogResult = DialogResult.Cancel;
         var col = Column(560);
-        col.Controls.AddRange(new Control[] { Heading(title, 13f), body });
+        col.Controls.AddRange(new Control[] { Heading(title, 16f), body });
         col.Location = new Point(28, 24);
         // Cancel on the left edge, the main button on the right edge
-        var buttons = new Panel { Height = 44, BackColor = Color.Transparent, Margin = new Padding(0, 16, 0, 0) };
+        var buttons = new Panel { Height = 48, BackColor = Color.Transparent, Margin = new Padding(0, 16, 0, 0) };
         buttons.Controls.Add(cancel); buttons.Controls.Add(main);
         col.Controls.Add(buttons);
         f.Controls.Add(col);
@@ -202,15 +213,15 @@ internal static class Ui
             var owner = f.Owner;
             if (owner != null && owner.Visible)
             {
-                veil = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, BackColor = Color.Black, Opacity = 0.55, Bounds = owner.Bounds };
+                veil = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, BackColor = Screen, Opacity = 0.84, Bounds = owner.Bounds };
                 veil.Show(owner);
             }
-            var area = owner?.Bounds ?? Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+            var area = owner?.Bounds ?? System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             f.Location = new Point(area.X + (area.Width - f.Width) / 2, area.Y + (area.Height - f.Height) / 2);
         };
         f.FormClosed += (_, _) => { if (veil != null) { var o = veil.Owner; veil.Close(); veil.Dispose(); o?.Activate(); } };
-        f.SizeChanged += (_, _) => { using var path = Anim.Rounded(new RectangleF(0, 0, f.Width, f.Height), 20); f.Region = new Region(path); };
-        f.Paint += (_, e) => { e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using var path = Anim.Rounded(new RectangleF(0.5f, 0.5f, f.Width - 1, f.Height - 1), 20); using var pen = new Pen(BorderHover); e.Graphics.DrawPath(pen, path); };
+        f.SizeChanged += (_, _) => { using var path = Anim.Rounded(new RectangleF(0, 0, f.Width, f.Height), DesignTokens.RadiusLarge); f.Region = new Region(path); };
+        f.Paint += (_, e) => { Anim.Crisp(e.Graphics); Anim.Plate(e.Graphics, new RectangleF(0, 0, f.Width, f.Height), DesignTokens.RadiusLarge, null, BorderHover); };
     }
     public static string Day(DayOfWeek d) => German
         ? new[] { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" }[(int)d]
@@ -285,14 +296,15 @@ internal sealed class RulesEditor : FlowLayoutPanel
     public RulesEditor()
     {
         FlowDirection = FlowDirection.TopDown; WrapContents = false; AutoSize = true; BackColor = Color.Transparent;
+        Margin = Padding.Empty; // its cards line up with the cards above and below it
 
         // Name and presets
         var nameRow = Ui.Row();
-        nameRow.Controls.Add(new Label { Text = Txt.S("Name", "Name"), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Padding = new Padding(0, 9, 12, 0) });
+        nameRow.Controls.Add(new Label { Text = Txt.S("Name", "Name"), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Padding = new Padding(0, 11, 12, 0) });
         nameRow.Controls.Add(_name);
         Controls.Add(nameRow);
         var presets = Ui.Row();
-        presets.Controls.Add(new Label { Text = Txt.S("Start from:", "Vorlage:"), AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(), Padding = new Padding(0, 10, 8, 0) });
+        presets.Controls.Add(new Label { Text = Txt.S("Start from:", "Vorlage:"), AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(), Padding = new Padding(0, 15, 8, 0) });
         foreach (var pr in Presets.All)
         {
             var b = Ui.Button(Ui.German ? pr.German : pr.English);
@@ -307,7 +319,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         week.Controls.Add(Ui.Heading(Txt.S("Weekly plan", "Wochenplan"), 13f));
         var grid = new TableLayoutPanel { ColumnCount = 5, AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 4) };
         foreach (var head in new[] { "", Txt.S("Time a day", "Zeit pro Tag"), Txt.S("Bedtime", "Schlafenszeit"), Txt.S("from", "von"), Txt.S("to", "bis") })
-            grid.Controls.Add(new Label { Text = head, AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(9f), Margin = new Padding(0, 0, 4, 4) });
+            grid.Controls.Add(new Label { Text = head, AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(9.75f, FontStyle.Bold), Margin = new Padding(0, 0, 4, 4) });
         for (var i = 0; i < 7; i++)
         {
             var idx = i;
@@ -316,11 +328,12 @@ internal sealed class RulesEditor : FlowLayoutPanel
             _bedFrom[i] = new ChoiceBox(88); _bedFrom[i].SetItems(Times());
             _bedTo[i] = new ChoiceBox(88); _bedTo[i].SetItems(Times());
             _bedOn[i].CheckedChanged += (_, _) => _bedFrom[idx].Enabled = _bedTo[idx].Enabled = _bedOn[idx].Checked;
-            grid.Controls.Add(new Label { Text = Ui.Day(ScheduleText.WeekOrder[i]), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 9, 14, 0) });
-            foreach (var c in new Control[] { _time[i], _bedOn[i], _bedFrom[i], _bedTo[i] }) { c.Margin = new Padding(c.Margin.Left, 3, 8, 3); grid.Controls.Add(c); }
+            grid.Controls.Add(new Label { Text = Ui.Day(ScheduleText.WeekOrder[i]), AutoSize = true, Font = Ui.Body(10f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 13, 14, 0) });
+            // the switch is lower than the fields beside it: it stands in the middle of their height
+            foreach (var c in new Control[] { _time[i], _bedOn[i], _bedFrom[i], _bedTo[i] }) { c.Margin = new Padding(c.Margin.Left, c is Toggle ? 9 : 3, 8, 3); grid.Controls.Add(c); }
         }
         week.Controls.Add(grid);
-        var copy = new LinkLabel { Text = Txt.S("Copy Monday to Tuesday–Thursday", "Montag für Dienstag bis Donnerstag übernehmen"), AutoSize = true, LinkColor = Ui.Accent, ActiveLinkColor = Ui.Warm, Margin = new Padding(0, 8, 0, 4) };
+        var copy = new LinkLabel { Text = Txt.S("Copy Monday to Tuesday–Thursday", "Montag für Dienstag bis Donnerstag übernehmen"), AutoSize = true, LinkColor = Ui.AccentHi, ActiveLinkColor = Ui.Fg, Margin = new Padding(0, 8, 0, 4) };
         copy.LinkClicked += (_, _) => { var w = GetWeek(); SetWeek(new[] { w[0], w[0], w[0], w[0], w[4], w[5], w[6] }); };
         week.Controls.Add(copy);
         week.Controls.Add(_midnightNote);
@@ -520,11 +533,14 @@ internal sealed class ExceptionDialog : Form
         _bedTo.SetItems(RulesEditor.Times(startTo)); _bedTo.SelectValue(startTo);
         _bed.Checked = start.BedtimeOn;
         _bed.CheckedChanged += (_, _) => _bedFrom.Enabled = _bedTo.Enabled = _bed.Checked;
+        _bed.Margin = new Padding(0, 6, 8, 6); // in the middle of the height of the fields beside it
+        _error.Visible = false; // takes no room until there is something to say
+        _error.TextChanged += (_, _) => _error.Visible = _error.Text != "";
 
         var table = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent };
         void Add(string label, params Control[] cs)
         {
-            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(9.5f, FontStyle.Bold), Margin = new Padding(0, 12, 16, 0) });
+            table.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(9.75f, FontStyle.Bold), Margin = new Padding(0, 14, 16, 0) });
             var row = Ui.Row(); row.Margin = new Padding(0, 3, 0, 3); row.Controls.AddRange(cs); table.Controls.Add(row);
         }
         Add(Txt.S("From", "Von"), _from);

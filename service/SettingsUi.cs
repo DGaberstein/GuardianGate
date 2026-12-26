@@ -19,8 +19,13 @@ internal sealed class SettingsForm : ParentWindow
     {
         Header.Text = Txt.S($"Settings · version {SetupActions.Version}", $"Einstellungen · Version {SetupActions.Version}");
         // The side menu: icons and names; the button on top folds it to icons only and opens it again.
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = NavOpen, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Bg, Padding = new Padding(12, 14, 12, 12) };
-        nav.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, nav.Width - 1, 0, nav.Width - 1, nav.Height); };
+        // As the menu of the web page: on the dark of a button's panel, a row of dots between the entries.
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Left, Width = NavOpen, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Panel, Padding = new Padding(10, 14, 10, 12) };
+        nav.Paint += (_, e) =>
+        {
+            using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, nav.Width - 1, 0, nav.Width - 1, nav.Height);
+            foreach (var b in _nav.Skip(1)) Anim.Rule(e.Graphics, b.Left, b.Top - 4, b.Width);
+        };
         var tips = new ToolTip();
         var fold = new RoundButton { Size = new Size(42, 42), Quiet = true, ForeColor = Ui.Muted, Glyph = Icons.Fold, Margin = new Padding(0, 0, 0, 10), AccessibleName = Txt.S("Fold the menu", "Menü einklappen") };
         nav.Controls.Add(fold);
@@ -34,8 +39,8 @@ internal sealed class SettingsForm : ParentWindow
         {
             var b = new RoundButton
             {
-                Text = label, Width = NavOpen - 24, Height = 44, AlignLeft = true, Radius = -1, Font = Ui.Body(10.5f), Glyph = icon, Tag = label,
-                ForeColor = Ui.Fg, BackColor = Ui.Surface, Margin = new Padding(0, 0, 0, 4), AccessibleName = label,
+                Text = label, Width = NavOpen - 20, Height = 44, AlignLeft = true, Quiet = true, Font = Ui.Body(10.5f, FontStyle.Bold), Glyph = icon, Tag = label,
+                ForeColor = Ui.Muted, Margin = new Padding(0, 0, 0, 6), AccessibleName = label,
             };
             b.Click += (_, _) => open();
             _nav.Add(b);
@@ -59,7 +64,7 @@ internal sealed class SettingsForm : ParentWindow
             {
                 SuspendLayout();
                 nav.Width = Anim.S(to);
-                foreach (var b in _nav) b.Width = Anim.S(to - 24);
+                foreach (var b in _nav) b.Width = Anim.S(to - 20);
                 ResumeLayout(true);
             });
         }
@@ -89,11 +94,11 @@ internal sealed class SettingsForm : ParentWindow
     {
         foreach (var b in _nav)
         {
+            // the open page is lit and has the purple dot in front, as the open tab of the web page
             var on = b == chosen;
-            b.BackColor = on ? Ui.Raised : Ui.Surface;
+            b.Current = on;
             b.ForeColor = on ? Ui.Fg : Ui.Muted;
-            b.Quiet = !on;
-            b.Font = Ui.Body(10.5f, on ? FontStyle.Bold : FontStyle.Regular);
+            b.Invalidate();
         }
     }
 
@@ -145,7 +150,7 @@ internal sealed class SettingsForm : ParentWindow
         _current = select ?? (_current != null && links.Any(l => l.Sid == _current) ? _current : links.FirstOrDefault()?.Sid);
         _editor = null;
 
-        var pick = new ChoiceBox(240) { Margin = new Padding(0, 2, 10, 0) };
+        var pick = new ChoiceBox(240) { Margin = new Padding(0, 4, 10, 0) };
         pick.SetItems(links.Select((l, i) => (l.ChildName, i)));
         var add = Ui.Button(Txt.S("+ Add a child", "+ Kind hinzufügen"));
         var remove = Ui.RemoveButton(Txt.S("Remove child", "Kind entfernen"));
@@ -260,11 +265,11 @@ internal sealed class SettingsForm : ParentWindow
         lockButton.Click += (_, _) => Change(l => l with { Locked = !l.Locked },
             saved.Locked ? Txt.S($"{saved.ChildName}'s PC is unlocked.", $"Der PC von {saved.ChildName} ist entsperrt.") : Txt.S($"{saved.ChildName}'s PC is locked.", $"Der PC von {saved.ChildName} ist gesperrt."));
         row.Controls.Add(lockButton);
-        row.Controls.Add(new Label { Text = Txt.S("More time today:", "Mehr Zeit heute:"), AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(10f), Margin = new Padding(14, 10, 6, 0) });
+        row.Controls.Add(new Label { Text = Txt.S("More time today:", "Mehr Zeit heute:"), AutoSize = true, ForeColor = Ui.Muted, Font = Ui.Body(10f), Margin = new Padding(14, 15, 6, 0) });
         foreach (var m in new[] { 15, 30, 60 })
         {
             var b = Ui.Button($"+{m}");
-            b.MinimumSize = new Size(52, 36);
+            b.MinimumSize = new Size(54, 48);
             b.Margin = new Padding(0, 0, 6, 0);
             b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day },
                 Txt.S($"+{m} min for {saved.ChildName} today.", $"+{m} Min. für {saved.ChildName} heute."));
@@ -372,7 +377,7 @@ internal sealed class SettingsForm : ParentWindow
             // one list row per day: the day and the time on top, the bar, then the apps
             var inner = Ui.CardWidth - Ui.CardPad * 2;
             var head = Ui.ListRow(Txt.Date(date), null,
-                new Label { Text = Txt.Minutes(used), AutoSize = true, Font = Ui.Body(10.5f, FontStyle.Bold), ForeColor = used > limit && limit < 1440 ? Ui.Warm : Ui.Fg, Margin = Padding.Empty, BackColor = Color.Transparent },
+                new Label { Text = Txt.Minutes(used), AutoSize = true, Font = Ui.Body(10.5f, FontStyle.Bold), ForeColor = used > limit && limit < 1440 ? Ui.AccentHi : Ui.Fg, Margin = Padding.Empty, BackColor = Color.Transparent },
                 new Label { Text = "/ " + (limit >= 1440 ? Txt.S("no limit", "unbegrenzt") : Txt.Minutes(limit)), AutoSize = true, Font = Ui.Body(10f), ForeColor = Ui.Muted, Margin = new Padding(4, 1, 0, 0), BackColor = Color.Transparent });
             ((ListRowPanel)head).LastRow = true;
             head.Width = inner;
@@ -383,16 +388,16 @@ internal sealed class SettingsForm : ParentWindow
             var detail = string.Join(" · ", apps.Concat(notes));
             if (detail.Length > 0) block.Controls.Add(Ui.Text(detail, 9.5f, Ui.Muted, inner));
             days.Controls.Add(block);
-            days.Controls.Add(new Panel { Height = 1, Width = inner, BackColor = Ui.Divider, Margin = new Padding(0, 2, 0, 0) });
+            days.Controls.Add(new RuleLine(inner) { Margin = new Padding(0, 2, 0, 0) });
         }
         if (days.Controls.Count > 0) days.Controls.RemoveAt(days.Controls.Count - 1); // no line under the last day
-        // the week at a glance, on a glowing card with the time in dots
+        // the week at a glance, on a display panel with the time in dots
         var week = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
-        week.Controls.Add(Ui.Caption(Txt.S("THIS WEEK", "DIESE WOCHE")));
+        week.Controls.Add(Ui.Caption(Txt.S("This week", "Diese Woche")));
         week.Controls.Add(new DotText { Dot = 5f, Text = DotText.Duration(weekUsed) });
         week.Controls.Add(Ui.Text(Txt.S($"About {Txt.Minutes(weekUsed / 7)} a day", $"Etwa {Txt.Minutes(weekUsed / 7)} am Tag")
-            + (overDays > 0 ? Txt.S($" · over the limit on {Txt.Days(overDays)}", $" · an {Txt.Days(overDays)} über dem Limit") : Txt.S(" · always inside the limit", " · immer im Limit")), 10f, Color.FromArgb(220, 214, 240)));
-        content.Add(Ui.Boxed(week, GlowTone.Blue));
+            + (overDays > 0 ? Txt.S($" · over the limit on {Txt.Days(overDays)}", $" · an {Txt.Days(overDays)} über dem Limit") : Txt.S(" · always inside the limit", " · immer im Limit")), 10f, Ui.BodyFg));
+        content.Add(Ui.Boxed(week, GlowTone.Violet));
         content.Add(Ui.Boxed(days));
         ShowPage(content.ToArray());
         Buttons(close);
@@ -406,7 +411,7 @@ internal sealed class SettingsForm : ParentWindow
         KeepEditor();
         _editor = null;
         var status = Ui.Text("", 10f, Ui.Muted);
-        var code = new Label { AutoSize = true, Font = new Font("Consolas", 22f, FontStyle.Bold), ForeColor = Ui.Accent, Margin = new Padding(0, 4, 0, 4) };
+        var code = new Label { AutoSize = true, Font = Ui.Mono(18f), ForeColor = Ui.AccentHi, Margin = new Padding(0, 4, 0, 4), Visible = false };
         var qr = new PictureBox { SizeMode = PictureBoxSizeMode.AutoSize, Visible = false, Margin = new Padding(0, 6, 0, 6) };
         var copy = Ui.Button(Txt.S("Copy link", "Link kopieren"));
         copy.Visible = false;
@@ -422,7 +427,7 @@ internal sealed class SettingsForm : ParentWindow
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
-             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? RelayHosts.Pick(DefaultRelay)), AutoSize = true, Font = Ui.Body(12f, FontStyle.Bold), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
+             new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? RelayHosts.Pick(DefaultRelay)), AutoSize = true, Font = Ui.Mono(11f), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
              listBox, status, row, qr, code, copy, Ui.Boxed(LocalLinkBox()));
         var close = Ui.Button(Txt.S("Close", "Schließen"));
         close.Click += (_, _) => Close();
@@ -481,7 +486,7 @@ internal sealed class SettingsForm : ParentWindow
                 link = l;
                 qr.Image?.Dispose();
                 qr.Image = QrPicture.Make(QrCode.EncodeText(l), 6);
-                qr.Visible = copy.Visible = true;
+                qr.Visible = copy.Visible = code.Visible = true;
                 code.Text = Txt.S("Code: ", "Code: ") + RelayConfigStore.FormatCode(c);
                 await Reload();
                 status.Text = Txt.S("Scan the QR code with the phone's camera within 10 minutes. It works once.", "Scanne den QR-Code innerhalb von 10 Minuten mit der Kamera des Handys. Er funktioniert einmal.");
@@ -663,7 +668,7 @@ public static Bitmap Make(QrCode qr, int scale)
 }
 }
 
-// Time used against the limit: a rounded glowing bar, violet to pink inside the limit, amber once over.
+// Time used against the limit as a bar of dots: light inside the limit, purple once over.
 internal sealed class UsageBar : Control
 {
     private readonly int _used, _limit;
@@ -673,10 +678,9 @@ internal sealed class UsageBar : Control
     {
         _used = used; _limit = limit;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        Size = new Size(width, 7); BackColor = Color.Transparent;
-        // grows in when the page opens
-        HandleCreated += (_, _) => { if (GlowClock.Moving) Anim.Run(this, 650, t => { _shown = t; Invalidate(); }); else _shown = 1; };
-        GlowClock.Watch(this); // the colours flow
+        Size = new Size(width, 8); BackColor = Color.Transparent;
+        // its dots light up once when the page opens (at once when Windows animations are off)
+        HandleCreated += (_, _) => Anim.Run(this, 350, t => { _shown = t; Invalidate(); });
     }
 
     private bool Over => _limit > 0 && _limit < 1440 && _used > _limit;

@@ -1,0 +1,224 @@
+using System.Drawing;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using Xunit;
+
+namespace GuardianGate.Service.Tests;
+
+// The native windows have no look of their own. Every colour of their palette is a token of design/gg.css (it comes
+// in through DesignTokens), no window writes a colour as numbers, labels are in plain letters, and the controls are
+// the website's parts.
+public class NativeLookTests
+{
+    private static string Source(string file) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", file)).Replace("\r\n", "\n");
+
+    private static Color White(int strength) => Color.FromArgb(strength, Color.White);
+
+    [Fact]
+    public void EveryColourOfThePaletteIsAToken()
+    {
+        var tokens = new Dictionary<string, Color>
+        {
+            ["Bg"] = DesignTokens.Bg, ["Surface"] = DesignTokens.Surface, ["Raised"] = DesignTokens.Raised, ["RaisedHi"] = DesignTokens.RaisedHi,
+            ["Panel"] = DesignTokens.Deep, ["Screen"] = DesignTokens.Screen,
+            ["Border"] = White(DesignTokens.LineAlpha), ["BorderHover"] = White(DesignTokens.Line2Alpha), ["BorderStrong"] = White(DesignTokens.Line3Alpha),
+            ["Edge"] = DesignTokens.Edge, ["EdgeHover"] = DesignTokens.EdgeHi, ["Divider"] = White(DesignTokens.LineAlpha),
+            ["Fg"] = DesignTokens.Ink, ["BodyFg"] = DesignTokens.Text, ["Muted"] = DesignTokens.Soft,
+            ["Accent"] = DesignTokens.Accent, ["AccentHi"] = DesignTokens.AccentHi,
+            ["Good"] = DesignTokens.Good, ["Warm"] = DesignTokens.Warm, ["Danger"] = DesignTokens.Bad, ["OnDanger"] = DesignTokens.Deep,
+            ["Dot"] = Color.White, // the stylesheet writes a lit dot as #fff
+        };
+        var palette = typeof(Ui).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(Color)).ToList();
+        // every colour of the palette is in the list above: a new one cannot come without a token
+        Assert.Equal(tokens.Keys.OrderBy(name => name, StringComparer.Ordinal), palette.Select(f => f.Name).OrderBy(name => name, StringComparer.Ordinal));
+        if (Ui.HighContrast) return; // with the Windows contrast setting on, the palette is the system's
+        foreach (var colour in palette)
+            Assert.True(tokens[colour.Name].ToArgb() == ((Color)colour.GetValue(null)!).ToArgb(), $"Ui.{colour.Name} is not its token");
+    }
+
+    [Theory]
+    [InlineData("UiKit.cs")] [InlineData("RulesEditor.cs")] [InlineData("ChildWindow.cs")]
+    [InlineData("SetupUi.cs")] [InlineData("SettingsUi.cs")] [InlineData("InApp.cs")]
+    public void NoWindowWritesAColourAsNumbers(string file)
+    {
+        var literal = Regex.Match(Source(file), @"Color\.FromArgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*\d+\s*)?\)");
+        Assert.False(literal.Success, $"{file}: {literal.Value}");
+    }
+
+    [Theory]
+    [InlineData("public static Button Button(")] [InlineData("public static Label Caption(")] [InlineData("public static Label Tag(")]
+    public void LabelsAreInPlainLettersInTheBodyFont(string factory)
+    {
+        var source = Source("RulesEditor.cs");
+        var start = source.IndexOf(factory, StringComparison.Ordinal);
+        Assert.True(start >= 0, factory);
+        var body = source[start..source.IndexOf("\n\n", start, StringComparison.Ordinal)];
+        Assert.DoesNotContain("ToUpper(", body);
+        Assert.DoesNotContain("Mono(", body);
+        Assert.Contains("Body(", body);
+        Assert.Contains("FontStyle.Bold", body);
+    }
+
+    [Fact]
+    public void ButtonsLabelsAndHeadingsKeepTheirLetters()
+    {
+        using var button = Ui.Button("Lock now");
+        using var caption = Ui.Caption("This week");
+        using var status = Ui.Tag("Online");
+        using var heading = Ui.Heading("Weekly plan", 13f);
+        using var childHeading = Look.Heading("Your rules", 12f);
+        foreach (var (control, text) in new (Control, string)[] { (button, "Lock now"), (caption, "This week"), (status, "Online"), (heading, "Weekly plan"), (childHeading, "Your rules") })
+        {
+            Assert.Equal(text, control.Text);
+            Assert.True(control.Font.Bold, text);
+            Assert.True(control.Font.SizeInPoints >= 9.75f, $"{text}: {control.Font.SizeInPoints} pt");
+            Assert.Equal(Ui.Family, control.Font.OriginalFontName);
+        }
+    }
+
+    [Fact]
+    public void TheFontsAreTheFirstOfTheLooksListsThatAreInstalled()
+    {
+        var list = new[] { "Atkinson Hyperlegible Next", "Segoe UI" };
+        Assert.Equal("Atkinson Hyperlegible Next", Ui.FirstInstalled(list, _ => true));
+        Assert.Equal("Segoe UI", Ui.FirstInstalled(list, name => name == "Segoe UI"));
+        Assert.Equal("Segoe UI", Ui.FirstInstalled(list, _ => false)); // none of them: the last, which every Windows has
+        Assert.Contains(Ui.Family, DesignTokens.BodyFonts);
+        using var mono = Ui.Mono();
+        Assert.Contains(mono.OriginalFontName, DesignTokens.MonoFonts);
+    }
+
+    [Fact]
+    public void TheButtonIsTheWebsitesButton()
+    {
+        using var dark = (RoundButton)Ui.Button("Close");
+        using var main = (RoundButton)Ui.Button("Save", primary: true);
+        Assert.Equal(Ui.Panel, dark.BackColor);  // a dark panel
+        Assert.Equal(Ui.Fg, main.BackColor);     // the one main action is the light panel,
+        Assert.Equal(Ui.Panel, main.ForeColor);  // with dark letters
+        Assert.Equal(DesignTokens.Radius, dark.Radius);
+        Assert.False(dark.Quiet);
+        Assert.True(Contrast.Ratio(dark.ForeColor, dark.BackColor) >= 4.5);
+        Assert.True(Contrast.Ratio(main.ForeColor, main.BackColor) >= 4.5);
+        // a whole number of dots fits in each direction, so the field has the same room around it on every side
+        foreach (var b in new[] { dark, main })
+        {
+            Assert.Equal(0, b.MinimumSize.Height % RoundButton.Pitch);
+            Assert.Equal(0, b.GetPreferredSize(Size.Empty).Width % RoundButton.Pitch);
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, 0f)] [InlineData(0.1f, 0f)] [InlineData(0.12f, 1 / 9f)] [InlineData(0.5f, 4 / 9f)] [InlineData(0.99f, 8 / 9f)] [InlineData(1f, 1f)]
+    public void TheDotsOfAButtonLightInTheLooksNineSteps(float time, float lit)
+    {
+        Assert.Equal(9, DesignTokens.SweepSteps);
+        Assert.Equal(lit, Anim.Steps(time, DesignTokens.SweepSteps), 4);
+    }
+
+    [Theory]
+    [InlineData(0f, 0)] [InlineData(0.001f, 1)] [InlineData(0.5f, 12)] [InlineData(1f, 24)] [InlineData(2f, 24)]
+    public void TheBarLightsAtLeastOneOfItsDotsForAnyPart(float part, int lit) => Assert.Equal(lit, Anim.LitDots(part, Anim.BarDots));
+
+    [Theory]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, true, false)]   // while pictures are taken
+    [InlineData(false, false, true, false)] // Windows shows no effects
+    [InlineData(false, true, false, false)] // "Animation effects" is off
+    public void NothingMovesWhenWindowsAnimationsAreOff(bool shooting, bool effects, bool clientAnimation, bool moves) =>
+        Assert.Equal(moves, Anim.MotionWhen(shooting, effects, clientAnimation));
+
+    [Fact]
+    public void WithoutMotionAChangeIsShownAtOnce()
+    {
+        using var owner = new Control();
+        var steps = new List<float>();
+        var done = false;
+        Anim.Run(owner, 300, steps.Add, () => done = true, motion: false);
+        Assert.Equal(new[] { 1f }, steps);
+        Assert.True(done);
+    }
+
+    [Fact]
+    public void NothingLoopsAndNothingGlows()
+    {
+        var kit = Source("UiKit.cs");
+        // the clock that moved the glows, and the soft lights, are gone from every window
+        foreach (var file in new[] { "UiKit.cs", "RulesEditor.cs", "SetupUi.cs", "SettingsUi.cs", "InApp.cs", "ChildWindow.cs", "Preview.cs", "CrashLog.cs" })
+        {
+            Assert.DoesNotContain("GlowClock", Source(file));
+            Assert.DoesNotContain("PathGradientBrush", Source(file));
+        }
+        // the two timers of the kit stop themselves: the one of an animation at its end, the one of a hover when its value is reached
+        Assert.Contains("if (t >= 1) { timer.Stop(); timer.Dispose(); done?.Invoke(); }", kit);
+        Assert.Contains("if (Value == _target) _timer.Stop();", kit);
+    }
+
+    [Fact]
+    public void OneMenuLookForEveryMenu()
+    {
+        var kit = Source("UiKit.cs");
+        Assert.Matches(@"(?m)^internal sealed class MenuLook\b", kit); // on its own, not inside the choice box
+        Assert.Contains("MenuLook.Apply(menu, Font);", kit);          // the list of a choice box uses it
+    }
+
+    // The page's scroll thumb in its strip: 4 px of room at each end, never shorter than 36 px.
+    [Theory]
+    [InlineData(568, 1675)]  // a long page
+    [InlineData(568, 614)]   // a page that is only a little longer than the window
+    [InlineData(568, 40000)] // a very long page: the thumb stays long enough to hold
+    public void TheScrollThumbStaysInItsStripAndShowsWhereThePageIs(int view, int all)
+    {
+        var first = ParentWindow.ThumbPlace(view, all, 0)!.Value;
+        var last = ParentWindow.ThumbPlace(view, all, all - view)!.Value;
+        Assert.Equal(4, first.Top);                      // the top of the page: the top of the strip
+        Assert.Equal(view - 4, last.Top + last.Length);  // its end: the bottom
+        Assert.Equal(first.Length, last.Length);
+        Assert.InRange(first.Length, 36, view - 8);
+        Assert.Equal(last, ParentWindow.ThumbPlace(view, all, all + 500)); // never past the end
+        // holding the thumb where it is leaves the page where it is (as near as whole pixels allow)
+        var slack = (all - view) / (view - 8 - first.Length) + 1;
+        foreach (var moved in new[] { 0, (all - view) / 3, all - view })
+            Assert.InRange(ParentWindow.MovedFor(view, all, ParentWindow.ThumbPlace(view, all, moved)!.Value.Top), moved - slack, moved + slack);
+        Assert.Equal(0, ParentWindow.MovedFor(view, all, -50));            // pulled above the strip: the top of the page
+        Assert.Equal(all - view, ParentWindow.MovedFor(view, all, view));  // pulled below it: the end
+    }
+
+    [Fact]
+    public void NoScrollThumbWhileTheWholePageIsSeen()
+    {
+        Assert.Null(ParentWindow.ThumbPlace(568, 568, 0));
+        Assert.Null(ParentWindow.ThumbPlace(568, 300, 0));
+        Assert.Equal(0, ParentWindow.MovedFor(568, 300, 120));
+        // the strip counts the page's padding, as Windows' bar does: without it a page that is a little longer has no thumb
+        Assert.Contains("Page.DisplayRectangle.Height + Page.Padding.Vertical", Source("SetupUi.cs"));
+    }
+
+    // A picture shows a window as the screen does: what lies in front is in front. (Windows draws the controls of
+    // one parent into a picture the other way round.)
+    [Fact]
+    public void APictureKeepsWhatLiesInFrontInFront()
+    {
+        using var window = new QuietWindow { FormBorderStyle = FormBorderStyle.None, Size = new Size(200, 200) };
+        var behind = new Panel { BackColor = Color.Blue, Bounds = new Rectangle(0, 0, 150, 150) };
+        var front = new Panel { BackColor = Color.Red, Bounds = new Rectangle(50, 50, 150, 150) };
+        window.Controls.Add(behind);
+        window.Controls.Add(front);
+        front.BringToFront();
+        Preview.Place(window); // off the desktop, as in a picture run
+        window.Show();
+        using var picture = Preview.Picture(window);
+        Assert.Equal(Color.Red.ToArgb(), picture.GetPixel(100, 100).ToArgb());
+        Assert.Equal(Color.Blue.ToArgb(), picture.GetPixel(25, 25).ToArgb());
+        Assert.Equal(Color.Red.ToArgb(), picture.GetPixel(175, 175).ToArgb());
+    }
+
+    // A window that does not take the keyboard and is not in Alt+Tab, like the windows of a picture run.
+    private sealed class QuietWindow : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle = Preview.QuietStyle(cp.ExStyle); return cp; } }
+    }
+}

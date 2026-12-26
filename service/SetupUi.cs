@@ -64,8 +64,13 @@ internal sealed class WindowSwap : ApplicationContext
 // A window with a header, a scrolling page and buttons at the bottom.
 internal abstract class ParentWindow : Form
 {
+    // The page scrolls with Windows' own scroll bar, so the wheel, the keys and a finger on a touch screen scroll it
+    // as they always do. That bar is not in the look: while it is there, a strip lies over it and shows what the
+    // page shows there, and the look's thin thumb (see ScrollStrip).
+    private readonly Panel _pagePlace = new() { Dock = DockStyle.Fill, BackColor = Ui.Bg };
     protected readonly Panel Page = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Bg, Padding = new Padding(32, 24, 32, 24) };
-    protected readonly Panel Footer = new() { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(24, 15, 24, 15), BackColor = Ui.Surface };
+    private readonly ScrollStrip _strip;
+    protected readonly Panel Footer = new() { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(24, 15, 24, 15), BackColor = Ui.Bg };
     protected readonly Label Header = new() { AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Muted, Location = new Point(62, 38) };
     private readonly Toast _toast = new();
 
@@ -96,23 +101,29 @@ internal abstract class ParentWindow : Form
     protected ParentWindow(string title)
     {
         // Our own black title bar (like the child's window) instead of Windows' one: the dotted shield, the name,
-        // and round buttons to minimise, maximise and close. Drag it to move; double-click to maximise.
+        // and buttons to minimise, maximise and close. Drag it to move; double-click to maximise.
         Text = title; Font = Ui.Body(); BackColor = Ui.Bg; StartPosition = FormStartPosition.CenterScreen;
         ForeColor = Ui.Fg; Icon = Logo.Icon; FormBorderStyle = FormBorderStyle.None; Padding = new Padding(Edge);
         Anim.ScaleTree(this); // sizes follow Windows display scaling (125 %, 150 % ...)
         Anim.DarkScrollBars(Page);
-        Page.Paint += PaintPageGlow;
-        Page.Resize += (_, _) => Centre();
+        _strip = new ScrollStrip(this) { Visible = false };
+        _pagePlace.Controls.Add(Page);
+        _pagePlace.Controls.Add(_strip);
+        _strip.BringToFront();
+        Page.Paint += (_, e) => PaintBackdrop(e.Graphics, e.ClipRectangle);
+        Page.Resize += (_, _) => { PlaceStrip(); Centre(); PlaceSpot(); }; // also when the bar comes or goes
         // While the page scrolls it is drawn in one go (off screen), so text and cards arrive together instead of
         // one by one. Only while scrolling: kept on, a blinking text cursor would redraw the whole page.
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(Page, true);
         _scrollEnd.Tick += (_, _) => { _scrollEnd.Stop(); SetComposited(Page, false); };
         Page.Scroll += (_, _) => ScrollStarted();
         Page.MouseWheel += (_, _) => ScrollStarted();
-        Page.ControlAdded += (_, e) => HookWheel(e.Control!);        _pointer.Tick += (_, _) => FollowPointer();
-        Activated += (_, _) => _pointer.Start();
-        Deactivate += (_, _) => { _pointer.Stop(); MoveSpot(null); };
-        FormClosed += (_, _) => { _pointer.Dispose(); _scrollEnd.Dispose(); };
+        Page.ControlAdded += (_, e) => HookWheel(e.Control!);
+        // The purple dots of the page follow the pointer while this window is the one in use (see PaintBackdrop).
+        _follow.Tick += (_, _) => FollowPointer();
+        Activated += (_, _) => _follow.Start();
+        Deactivate += (_, _) => { _follow.Stop(); _pointer = null; PlaceSpot(); };
+        FormClosed += (_, _) => { _follow.Dispose(); _scrollEnd.Dispose(); };
         FormClosing += (_, e) =>
         {
             if (CloseAllowed(Busy, e.CloseReason)) return;
@@ -124,15 +135,17 @@ internal abstract class ParentWindow : Form
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
         {
-            using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, top.Height - 1, top.Width, top.Height - 1);
+            Anim.Rule(e.Graphics, 0, top.Height - 2, top.Width); // the lower edge is a row of dots, as the website's header has it
             Logo.Draw(e.Graphics, new RectangleF(Anim.S(_logoX), Anim.S(13f), Anim.S(38f), Anim.S(38f))); // the dotted shield
         };
-        var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Ui.Display(13.5f), ForeColor = Ui.Fg, Location = new Point(64, 11), BackColor = Color.Transparent };
+        // The name's box ends where the line under it begins: a label hides what lies under its box, and the box of
+        // these letters is higher than they are, so it took the top row off the letters of that line.
+        var name = new Label { Text = "GuardianGate", AutoSize = true, MaximumSize = new Size(0, 25), Font = Ui.Display(13.5f), ForeColor = Ui.Fg, Location = new Point(64, 11), BackColor = Color.Transparent };
         Header.Location = new Point(65, 36); Header.BackColor = Color.Transparent;
         var tag = new Label { Text = Txt.S("Protected by your family", "Geschützt von deiner Familie"), AutoSize = true, Font = Ui.Body(9.5f), ForeColor = Ui.Muted, BackColor = Color.Transparent };
         RoundButton Chrome(string what, string label)
         {
-            var b = new RoundButton { Size = new Size(34, 34), BackColor = Ui.Raised, ForeColor = Ui.Fg, AccessibleName = label, TabStop = false, Text = "", UseVisualStyleBackColor = false };
+            var b = new RoundButton { Size = new Size(36, 36), BackColor = Ui.Panel, ForeColor = Ui.Fg, AccessibleName = label, TabStop = false, Text = "", UseVisualStyleBackColor = false };
             b.Glyph = what == "min" ? Icons.Minimise : what == "max" ? Icons.Maximise : Icons.Close;
             return b;
         }
@@ -170,9 +183,8 @@ internal abstract class ParentWindow : Form
             c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Clicks == 1) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
             c.DoubleClick += (_, _) => ToggleMax();
         }
-        Footer.Paint += (_, e) => { using var line = new Pen(Ui.Divider); e.Graphics.DrawLine(line, 0, 0, Footer.Width, 0); };
-        Footer.BackColor = Ui.Bg;
-        Controls.Add(Page);
+        Footer.Paint += (_, e) => Anim.Rule(e.Graphics, 0, 0, Footer.Width); // and the footer's upper edge
+        Controls.Add(_pagePlace);
         Controls.Add(Footer);
         Controls.Add(top);
         Controls.Add(_toast);
@@ -189,6 +201,17 @@ internal abstract class ParentWindow : Form
     {
         if (!_scrollEnd.Enabled) SetComposited(Page, true);
         _scrollEnd.Stop(); _scrollEnd.Start();
+    }
+
+    // The page has moved under the window (the wheel, the thumb, the keys, a control that came into view). Windows
+    // moves the picture of the page; what stays where it is in the window is drawn again: the purple dots around
+    // their spot, and the strip with the thumb.
+    private void PageMoved()
+    {
+        if (!Page.IsHandleCreated) return;
+        var spot = _spot ?? RestSpot();
+        Page.Invalidate(new Rectangle(spot.X - SpotReach - Grid, 0, (SpotReach + Grid) * 2, Page.ClientSize.Height), true);
+        _strip.Invalidate();
     }
 
     // the wheel over a card or button scrolls the page too
@@ -237,55 +260,76 @@ internal abstract class ParentWindow : Form
         bool l = p.X < Edge, r = p.X >= Width - Edge, t = p.Y < Edge, b = p.Y >= Height - Edge;
         m.Result = (IntPtr)(t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : (int)m.Result);
     }
-    // Behind the page: a grid of faint dots that scrolls with the page (so scrolling needs no redraw), and
-    // around the mouse the dots light up purple, as live feedback. Only the small spot around the mouse is redrawn.
-    private const int Grid = 16, SpotRadius = 84;
-    private readonly System.Windows.Forms.Timer _pointer = new() { Interval = 33 };
-    private Point? _spot;
+    // Behind the page: the website's dot grid (design/gg.css, body::before and body::after). Faint white dots every
+    // 22 px, which scroll with the page, and purple dots around one spot: where the pointer is while this window is
+    // the one in use, else at the upper right, where the website has them at rest. When the spot moves, only the
+    // two places that change are drawn again.
+    private const int Grid = DesignTokens.Grid;
+    private const int GridAlpha = 17;   // the faint dots: rgba(255, 255, 255, .065), from 0 to 255
+    private const int SpotReach = 216;  // the purple dots: a circle of 300 px that is clear from 72 % of it on,
+    private const int SpotAlpha = 153;  // and lets 60 % through in its middle
+    private readonly System.Windows.Forms.Timer _follow = new() { Interval = 33 };
+    private Point? _pointer;            // where the pointer is, in the page; null while it is elsewhere
+    private Point? _spot;               // where the purple dots are drawn
+
+    private int PageWidth => _pagePlace.ClientSize.Width; // the width of the page as it is seen, the strip included
 
     private void FollowPointer()
     {
         if (!Page.IsHandleCreated || !Visible) return;
         var p = Page.PointToClient(Cursor.Position);
-        MoveSpot(Page.ClientRectangle.Contains(p) && GlowClock.Moving ? p : null);
+        _pointer = new Rectangle(0, 0, PageWidth, Page.ClientSize.Height).Contains(p) && Anim.Motion ? p : null;
+        PlaceSpot();
     }
 
-    private void MoveSpot(Point? to)
+    private Point RestSpot() => new(PageWidth * 72 / 100, Page.ClientSize.Height * 18 / 100);
+
+    // Moves the purple dots to where they belong now.
+    private void PlaceSpot()
     {
+        if (!Page.IsHandleCreated) return;
+        var to = _pointer ?? RestSpot();
         if (to == _spot) return;
-        if (_spot is Point a && to is Point b && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 3) return;
-        var old = _spot;
+        foreach (var s in new[] { _spot, to })
+            if (s is Point c) Page.Invalidate(new Rectangle(c.X - SpotReach - Grid, c.Y - SpotReach - Grid, (SpotReach + Grid) * 2, (SpotReach + Grid) * 2), true);
+        _strip.Invalidate();
         _spot = to;
-        foreach (var s in new[] { old, to })
-            if (s is Point c) Page.Invalidate(new Rectangle(c.X - SpotRadius - Grid, c.Y - SpotRadius - Grid, (SpotRadius + Grid) * 2, (SpotRadius + Grid) * 2), true);
     }
 
     private static Bitmap? _dotTile;
+    private static readonly SolidBrush?[] SpotBrushes = new SolidBrush?[SpotAlpha + 1]; // one for each strength, made when first used
 
-    private void PaintPageGlow(object? sender, PaintEventArgs e)
+    // Draws what is behind the page into `clip`, measured from the page's upper left corner: the grid, and the
+    // purple dots of it that lie within reach of the spot.
+    private void PaintBackdrop(Graphics g, Rectangle clip)
     {
-        var g = e.Graphics;
         _dotTile ??= MakeTile();
-        var ox = Page.AutoScrollPosition.X; var oy = Page.AutoScrollPosition.Y;
+        int ox = Page.AutoScrollPosition.X, oy = Page.AutoScrollPosition.Y;
         using (var brush = new TextureBrush(_dotTile) { WrapMode = System.Drawing.Drawing2D.WrapMode.Tile })
         {
             brush.TranslateTransform(((ox % Grid) + Grid) % Grid, ((oy % Grid) + Grid) % Grid);
-            g.FillRectangle(brush, e.ClipRectangle);
+            g.FillRectangle(brush, clip);
         }
-        if (_spot is not Point s) return;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int x0 = s.X - SpotRadius, x1 = s.X + SpotRadius, y0 = s.Y - SpotRadius, y1 = s.Y + SpotRadius;
+        if (Ui.HighContrast) return;
+        var s = _spot ?? RestSpot();
+        int x0 = Math.Max(s.X - SpotReach, clip.Left - 2), x1 = Math.Min(s.X + SpotReach, clip.Right + 2);
+        int y0 = Math.Max(s.Y - SpotReach, clip.Top - 2), y1 = Math.Min(s.Y + SpotReach, clip.Bottom + 2);
+        if (x0 > x1 || y0 > y1) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
         var startX = x0 - (((x0 - ox) % Grid) + Grid) % Grid + Grid / 2;
         var startY = y0 - (((y0 - oy) % Grid) + Grid) % Grid + Grid / 2;
         for (var y = startY; y <= y1; y += Grid)
             for (var x = startX; x <= x1; x += Grid)
             {
-                var d = MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) / SpotRadius;
-                if (d >= 1) continue;
-                var k = 1 - d;
-                var size = 1.6f + 2.6f * k;
-                using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(40 + 190 * k * k)));
-                g.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
+                var d = MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) / SpotReach;
+                var a = (int)(SpotAlpha * (1 - d));
+                if (a < 4) continue;
+                // a dot as the stylesheet's gradient gives it (1.3 px to 1.8 px): two by two pixels and a fainter rim
+                var core = SpotBrushes[a] ??= new SolidBrush(Anim.Alpha(Ui.Accent, a));
+                var rim = SpotBrushes[a * 44 / 100] ??= new SolidBrush(Anim.Alpha(Ui.Accent, a * 44 / 100));
+                g.FillRectangle(core, x - 1, y - 1, 2, 2);
+                g.FillRectangle(rim, x - 1, y - 2, 2, 1); g.FillRectangle(rim, x - 1, y + 1, 2, 1);
+                g.FillRectangle(rim, x - 2, y - 1, 1, 2); g.FillRectangle(rim, x + 1, y - 1, 1, 2);
             }
     }
 
@@ -294,10 +338,112 @@ internal abstract class ParentWindow : Form
         var tile = new Bitmap(Grid, Grid);
         using var g = Graphics.FromImage(tile);
         g.Clear(Ui.Bg);
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var dot = new SolidBrush(Color.FromArgb(30, 30, 34));
-        g.FillEllipse(dot, Grid / 2f - 0.9f, Grid / 2f - 0.9f, 1.8f, 1.8f);
+        if (Ui.HighContrast) return tile;
+        // a dot as the stylesheet's gradient gives it (1 px to 1.4 px): two by two pixels in the middle of the cell
+        using var dot = new SolidBrush(Anim.Alpha(Color.White, GridAlpha));
+        g.FillRectangle(dot, Grid / 2 - 1, Grid / 2 - 1, 2, 2);
         return tile;
+    }
+
+    private const int ThumbWidth = 6, ThumbGap = 4, ThumbShortest = 36;
+
+    // The thumb of a strip `view` px high, for a page `all` px long of which `moved` px lie above the window: how far
+    // down it begins and how long it is. It is as long, of the way it can go, as the window shows of the page, but
+    // never too short to hold. No thumb while the whole page is seen.
+    internal static (int Top, int Length)? ThumbPlace(int view, int all, int moved)
+    {
+        var way = view - 2 * ThumbGap;
+        if (all <= view || way <= ThumbShortest) return null;
+        var length = Math.Max(ThumbShortest, (int)((long)way * view / all));
+        return (ThumbGap + (int)((long)Math.Clamp(moved, 0, all - view) * (way - length) / (all - view)), length);
+    }
+
+    // The other way round: how far the page is moved when the thumb begins `top` px down.
+    internal static int MovedFor(int view, int all, int top)
+    {
+        if (ThumbPlace(view, all, 0) is not { } thumb) return 0;
+        var way = view - 2 * ThumbGap - thumb.Length;
+        return way <= 0 ? 0 : Math.Clamp((int)((long)(top - ThumbGap) * (all - view) / way), 0, all - view);
+    }
+    // The strip over Windows' scroll bar. It shows what the page shows there, and the look's thumb: thin, with no
+    // track under it, in the grey of an edge that can be seen (3:1), lighter while it is pointed at or held. Like
+    // the bar, it is there only while the page is longer than the window. Holding the thumb moves the page; a click
+    // above or below it moves the page by one window; the wheel works on the strip as on the page.
+    private sealed class ScrollStrip : Control
+    {
+        private readonly ParentWindow _window;
+        private bool _hot;   // pointed at
+        private int? _grab;  // while the thumb is held: how far down in it
+
+        public ScrollStrip(ParentWindow window)
+        {
+            _window = window;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false; BackColor = Ui.Bg;
+        }
+
+        private Panel Page => _window.Page;
+        private int View => Page.ClientSize.Height;                                 // how much of the page the window shows
+        private int All => Page.DisplayRectangle.Height + Page.Padding.Vertical;    // how long the page is, its padding included
+
+        private Rectangle Thumb() =>
+            ThumbPlace(View, All, -Page.AutoScrollPosition.Y) is { } thumb ? new Rectangle(Width - ThumbGap - ThumbWidth, thumb.Top, ThumbWidth, thumb.Length) : Rectangle.Empty;
+
+        private void ScrollTo(int y)
+        {
+            _window.ScrollStarted(); // drawn in one go, as when Windows' bar moves the page
+            Page.AutoScrollPosition = new Point(-Page.AutoScrollPosition.X, Math.Max(0, y));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            // the page's backdrop goes on under the strip without a seam: it is drawn in the page's measure
+            var g = e.Graphics;
+            var state = g.Save();
+            g.TranslateTransform(-Left, -Top);
+            var clip = e.ClipRectangle;
+            clip.Offset(Left, Top);
+            _window.PaintBackdrop(g, clip);
+            g.Restore(state);
+            var thumb = Thumb();
+            if (thumb.IsEmpty) return;
+            Anim.Crisp(g);
+            Anim.Plate(g, thumb, ThumbWidth / 2f, _hot || _grab != null ? Ui.EdgeHover : Ui.Edge, null);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            var thumb = Thumb();
+            if (e.Button != MouseButtons.Left || thumb.IsEmpty) return;
+            if (e.Y >= thumb.Top && e.Y < thumb.Bottom) { _grab = e.Y - thumb.Top; Invalidate(); }
+            else ScrollTo(-Page.AutoScrollPosition.Y + (e.Y < thumb.Top ? -1 : 1) * View);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_grab is int grab) ScrollTo(MovedFor(View, All, e.Y - grab));
+            else if (!_hot) { _hot = true; Invalidate(); }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (_grab != null) { _grab = null; Invalidate(); } }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (_hot) { _hot = false; Invalidate(); } }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x020A /* WM_MOUSEWHEEL */ && Page.IsHandleCreated) { SendMessage(Page.Handle, m.Msg, m.WParam, m.LParam); return; }
+            base.WndProc(ref m);
+        }
+    }
+
+    // Puts the strip where Windows' scroll bar is: beside the page, as high as the page is seen. No bar, no strip.
+    private void PlaceStrip()
+    {
+        var bar = Page.Width - Page.ClientSize.Width;
+        if (bar > 0) _strip.Bounds = new Rectangle(Page.Left + Page.ClientSize.Width, Page.Top, bar, Page.ClientSize.Height);
+        _strip.Visible = bar > 0;
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, int w, int l);
 
@@ -325,19 +471,24 @@ internal abstract class ParentWindow : Form
             var column = Ui.Column(760);
             column.Controls.AddRange(content);
             column.Margin = new Padding(0, 0, 0, Page.Padding.Bottom);
+            column.LocationChanged += (_, _) => PageMoved();        // the page was scrolled
+            column.SizeChanged += (_, _) => _strip.Invalidate();    // the page got longer or shorter: so did the thumb
             Page.Controls.Add(column); // scaled on joining
             Page.ResumeLayout();
             Page.AutoScrollPosition = new Point(0, 0);
             Centre();
         });
+        PlaceStrip();
+        _strip.Invalidate();
     }
 
-    // On a wide (or maximised) window the page sits in the middle instead of in a strip on the left.
+    // On a wide (or maximised) window the page sits in the middle instead of in a strip on the left. The middle is
+    // that of the page as it is seen, so a page with a scroll bar stands where one without it stands.
     private void Centre()
     {
         if (Page.Controls.Count == 0) return;
         var column = Page.Controls[0];
-        var left = Math.Max(Page.Padding.Left, (Page.ClientSize.Width - column.Width) / 2);
+        var left = Math.Max(Page.Padding.Left, (PageWidth - column.Width) / 2);
         column.Location = new Point(left, Page.Padding.Top + Page.AutoScrollPosition.Y);
     }
     protected void Buttons(params Button[] buttons)
@@ -347,7 +498,7 @@ internal abstract class ParentWindow : Form
         Footer.Controls.Clear();
         var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
         var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
-        foreach (var b in buttons) b.MinimumSize = new Size(104, 38);
+        foreach (var b in buttons) b.MinimumSize = new Size(108, 48);
         for (var i = 0; i < buttons.Length; i++)
         {
             if (i == 0) { buttons[i].Margin = Padding.Empty; right.Controls.Add(buttons[i]); }
@@ -477,7 +628,7 @@ internal sealed class SetupWizard : ParentWindow
             foreach (var c in _choices)
             {
                 // The design's list: name and account type on the left, the switch on the right.
-                var pick = new Toggle { Checked = c.Selected, AccessibleName = c.Account.Name, Size = new Size(46, 26), Margin = Padding.Empty };
+                var pick = new Toggle { Checked = c.Selected, AccessibleName = c.Account.Name, Margin = Padding.Empty };
                 pick.CheckedChanged += (_, _) => c.Selected = pick.Checked;
                 rows.Add(Ui.ListRow(c.Account.Name,
                     c.Account.IsAdministrator ? Txt.S("Administrator: could switch GuardianGate off", "Administrator: könnte GuardianGate ausschalten") : Txt.S("Standard account", "Standard-Konto"),
@@ -751,6 +902,8 @@ internal sealed class NewAccountDialog : Form
     {
         Text = Txt.S("New account for a child", "Neues Konto für ein Kind");
         _name.Box.MaxLength = 20; _p1.Box.UseSystemPasswordChar = true; _p2.Box.UseSystemPasswordChar = true;
+        _error.Visible = false; // takes no room until there is something to say
+        _error.TextChanged += (_, _) => _error.Visible = _error.Text != "";
         var ok = Ui.Button(Txt.S("Create account", "Konto anlegen"), primary: true);
         var cancel = Ui.Button(Txt.S("Cancel", "Abbrechen"));
         ok.Click += (_, _) =>
@@ -759,7 +912,7 @@ internal sealed class NewAccountDialog : Form
             try { NewAccount = SetupActions.CreateChildAccount(_name.Box.Text, _p1.Box.Text); DialogResult = DialogResult.OK; }
             catch (Exception ex) { _error.Text = ex.Message; }
         };
-        Label Caption(string text) { var l = Ui.Text(text, 9.5f, Ui.Muted); l.Font = Ui.Body(9.5f, FontStyle.Bold); l.Margin = new Padding(0, 6, 0, 4); return l; }
+        Label Caption(string text) { var l = Ui.Text(text, 9.75f, Ui.Muted); l.Font = Ui.Body(9.75f, FontStyle.Bold); l.Margin = new Padding(0, 6, 0, 4); return l; }
         var col = Ui.Column(380);
         col.Controls.AddRange(new Control[]
         {

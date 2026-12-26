@@ -3,8 +3,9 @@ using System.Windows.Forms;
 
 namespace GuardianGate.Service;
 
-// Questions and notes inside the app instead of Windows' white message box: the window behind dims, and a dark
-// glass card with a round sign, the question and pill buttons fades in over it. Used like MessageBox.Show.
+// Questions and notes inside the app instead of Windows' white message box: the window behind goes under a dark
+// veil, and a panel with a sign in dots, the question and the buttons fades in over it (the web pages' .sheet over
+// .veil). Used like MessageBox.Show.
 internal static class InApp
 {
     // `safe`: the answer that changes nothing (for example No on "Stop protecting?"). It gets the focus and Enter,
@@ -54,8 +55,8 @@ internal static class InApp
         public DimForm()
         {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            BackColor = Color.Black; Opacity = 0;
-            Shown += (_, _) => Anim.Run(this, 160, t => Opacity = 0.55 * t);
+            BackColor = Ui.Screen; Opacity = 0;
+            Shown += (_, _) => Anim.Run(this, DesignTokens.SpeedMs, t => Opacity = 0.84 * t);
         }
         protected override bool ShowWithoutActivation => true;
     }
@@ -76,7 +77,7 @@ internal static class InApp
             var col = Ui.Column(400);
             col.Location = new Point(28, 26);
             var sign = new SignBox(_warn) { Margin = new Padding(0, 0, 0, 14) };
-            var message = new Label { Text = text, AutoSize = true, MaximumSize = new Size(400, 0), Font = Ui.Display(12.5f), ForeColor = Ui.Fg, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 20) };
+            var message = new Label { Text = text, AutoSize = true, MaximumSize = new Size(400, 0), Font = Ui.Body(11.5f), ForeColor = Ui.Fg, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 20), UseMnemonic = false };
             var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty, MinimumSize = new Size(400, 0) };
             Button Make(string label, DialogResult result, bool main)
             {
@@ -106,25 +107,21 @@ internal static class InApp
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
-            using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 22);
+            using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), DesignTokens.RadiusLarge);
             Region = new Region(path);
         }
 
+        // A panel with the line of a question box (.sheet): the surface, and around it the stronger of the thin lines.
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Ui.Bg);
-            var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-            Anim.Glass(g, r, 22);
-            using var path = Anim.Rounded(r, 22);
-            var state = g.Save();
-            g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Intersect);
-            Anim.Blob(g, new RectangleF(-80, -90, 260, 220), _warn ? Ui.Warm : Ui.Accent, 0.22f); // a soft light behind the sign
-            g.Restore(state);
+            g.Clear(Ui.Surface);
+            Anim.Crisp(g);
+            Anim.Plate(g, new RectangleF(0, 0, Width, Height), DesignTokens.RadiusLarge, null, Ui.BorderHover);
         }
     }
 
-    // The round sign: "?" for a question, "!" for a warning.
+    // The sign: "?" for a question, "!" for a warning, drawn in dots on a small dark plate (the website's .note-ic).
     private sealed class SignBox : Control
     {
         private readonly bool _warn;
@@ -132,17 +129,17 @@ internal static class InApp
         {
             _warn = warn;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent; Size = new Size(44, 44);
+            BackColor = Color.Transparent; Size = new Size(36, 36);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var c = _warn ? Ui.Warm : Ui.Accent;
-            using (var b = new SolidBrush(Anim.Alpha(c, 40))) g.FillEllipse(b, 0, 0, 43, 43);
-            using (var p = new Pen(Anim.Alpha(c, 120))) g.DrawEllipse(p, 0.5f, 0.5f, 42, 42);
-            using var f = Ui.Display(15f);
-            TextRenderer.DrawText(g, _warn ? "!" : "?", f, new Rectangle(0, 0, 44, 44), c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            Anim.Crisp(g);
+            Anim.Plate(g, new RectangleF(0, 0, Width, Height), DesignTokens.Radius, Ui.Panel, Ui.BorderHover);
+            var sign = _warn ? "!" : "?";
+            const float dot = 2f;
+            var size = DotText.Measure(sign, dot);
+            DotText.Draw(g, sign, dot, (Width - size.Width) / 2f, (Height - size.Height) / 2f, Ui.Dot);
         }
     }
 }

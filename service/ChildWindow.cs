@@ -66,7 +66,7 @@ internal static class Look
     public static readonly Color Muted = Ui.Muted;
     public static readonly Color Accent = Ui.Accent;
     public static readonly Color Error = Ui.Danger;
-    public static readonly Color Deep = Ui.Deep;
+    public static readonly Color Deep = Ui.Screen;
     public static readonly Color OnDeep = Ui.Fg;
     public static readonly Color OnDeepSoft = Ui.Muted;
     public static readonly Color DeepButton = Ui.Raised;
@@ -79,24 +79,19 @@ internal static class Look
         Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent, UseMnemonic = false,
     };
 
-    // Big titles in dots, small ones in mono capitals (as everywhere else).
+    // Big titles in dots, small ones in plain bold letters (as everywhere else).
     public static Label Heading(string text, float size, Color? color = null, int width = 576) => size >= 17f
-        ? new DotLabel { Text = text, Dot = size * 0.15f, ForeColor = color ?? Ui.Fg, MaximumSize = new Size(width, 0), Margin = new Padding(0, 0, 0, 10) }
+        ? new DotLabel { Text = text, Dot = size * 0.15f, ForeColor = color ?? Ui.Dot, MaximumSize = new Size(width, 0), Margin = new Padding(0, 0, 0, 10) }
         : new Label
         {
-            Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, ForeColor = color ?? Ui.Fg, Font = Ui.Mono(size * 0.8f), MaximumSize = new Size(width, 0),
+            Text = text, AutoSize = true, ForeColor = color ?? Ui.Fg, Font = Ui.Body(Math.Max(9.75f, size * 0.8f), FontStyle.Bold), MaximumSize = new Size(width, 0),
             Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent, UseMnemonic = false,
         };
 
-    // White pill for the main action, dark pill for the others.
-    public static RoundButton Button(string text, bool primary = false)
-    {
-        var b = (RoundButton)Ui.Button(text, primary);
-        b.MinimumSize = new Size(0, 44);
-        return b;
-    }
+    // The kit's button: the light panel for the main action, the dark dot panel for the others.
+    public static RoundButton Button(string text, bool primary = false) => (RoundButton)Ui.Button(text, primary);
 
-    // "A parent is here": the same dark pill in the child's window and on the notice, so it reads as something to press.
+    // "A parent is here": the same dark panel in the child's window and on the notice, so it reads as something to press.
     public static RoundButton ParentButton() => Button(Txt.S("A parent is here", "Ein Elternteil ist da"));
 
     public static FlowLayoutPanel Row(int bottom = 0) => new()
@@ -111,8 +106,7 @@ internal class Section : FlowLayoutPanel
 {
     private bool _card = true;
     public bool Card { get => _card; set { _card = value; Padding = value ? new Padding(22, 20, 22, 18) : Padding.Empty; Invalidate(); } }
-    private GlowTone? _tone;
-    public GlowTone? Tone { get => _tone; set { _tone = value; if (value != null) GlowClock.Watch(this); } }
+    public GlowTone? Tone { get; set; }
 
     public Section(int width)
     {
@@ -126,8 +120,8 @@ internal class Section : FlowLayoutPanel
     {
         base.OnPaintBackground(e);
         if (!_card) return;
-        var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-        if (Tone != null) Anim.Glow(e.Graphics, r, 22, Tone); else Anim.Glass(e.Graphics, r, 22);
+        var bounds = new RectangleF(0, 0, Width, Height);
+        if (Tone != null) Anim.Glow(e.Graphics, bounds, DesignTokens.RadiusLarge, Tone); else Anim.Glass(e.Graphics, bounds, DesignTokens.RadiusLarge);
     }
 }
 
@@ -158,8 +152,8 @@ internal sealed class Pills : FlowLayoutPanel
         foreach (var (b, v) in _items)
         {
             var on = v == Value;
-            b.BackColor = on ? Ui.Fg : Ui.Raised;
-            b.ForeColor = on ? Ui.Bg : Ui.Fg;
+            b.BackColor = on ? Ui.Fg : Ui.Panel;
+            b.ForeColor = on ? Ui.Panel : Ui.Fg;
             b.AccessibleDescription = on ? Txt.S("selected", "ausgewählt") : null;
             b.Invalidate();
         }
@@ -177,7 +171,6 @@ internal sealed class TimeBar : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         Size = new Size(width, 7); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
         AccessibleRole = AccessibleRole.ProgressBar; AccessibleName = Txt.S("Time left today", "Heute noch übrig");
-        GlowClock.Watch(this); // the colours flow
     }
 
     public void Set(int left, int limit)
@@ -1082,7 +1075,7 @@ internal sealed class BlockScreen
         foreach (var f in _forms.Skip(1).Append(_forms[0])) { f.Opacity = 0; f.Show(); } // the main screen last, so it is in front
         ForceFront(_forms[0]);
         _clock.Start();
-        if (!GlowClock.Moving) { foreach (var f in _forms) f.Opacity = 1; return; }
+        if (!Anim.Motion) { foreach (var f in _forms) f.Opacity = 1; return; }
         Anim.Run(_forms[0], 260, t => { foreach (var f in _forms) if (!f.IsDisposed) f.Opacity = t; });
     }
 
@@ -1160,7 +1153,7 @@ internal sealed class StatusForm : Form
         var time = new Section(Inner) { Tone = GlowTone.Violet, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(22, 18, 22, 18) };
         var caption = Ui.Caption(Txt.S("Time left today", "Heute noch übrig"));
         caption.Margin = new Padding(0, 0, 0, 4);
-        _detail.ForeColor = Color.FromArgb(214, 208, 232);
+        _detail.ForeColor = Ui.BodyFg;
         _detail.Margin = Padding.Empty;
         time.Controls.AddRange(new Control[] { caption, _dots, _bar, _detail });
         body.Controls.AddRange(new Control[]
@@ -1233,7 +1226,7 @@ internal sealed class StatusForm : Form
         var limit = s["limitMinutes"]?.GetValue<int>() ?? 0;
         _hello.Text = Txt.S($"Hi {name}", $"Hallo {name}");
         _dots.Text = DotText.Duration(left);
-        _dots.DotColor = left <= 10 ? Ui.Warm : Ui.Fg;
+        _dots.DotColor = left <= 10 ? Ui.Accent : Ui.Dot;
         _bar.Set(left, limit);
         var bed = s["bedtimeAt"]?.GetValue<string>();
         _detail.Text = Txt.S($"{Txt.Minutes(used)} used of {Txt.Minutes(limit)}", $"{Txt.Minutes(used)} von {Txt.Minutes(limit)} genutzt")
@@ -1427,7 +1420,7 @@ internal sealed class WarningToast : Form
         g.ScaleTransform(z, z);
         int Width = (int)(this.Width / z), Height = (int)(this.Height / z);
         // in the last minute it blinks: twice a second, number, ring and edge flash in the accent
-        var blink = _urgent && GlowClock.Moving && Environment.TickCount64 / 500 % 2 == 0;
+        var blink = _urgent && Anim.Motion && Environment.TickCount64 / 500 % 2 == 0;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
         using (var path = Anim.Rounded(r, 22))
         {
@@ -1496,7 +1489,7 @@ internal sealed class Backdrop : TableLayoutPanel
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         Disposed += (_, _) => { _live.Dispose(); _glow?.Dispose(); };
-        HandleCreated += (_, _) => { if (GlowClock.Moving) _live.Start(); };
+        HandleCreated += (_, _) => { if (Anim.Motion) _live.Start(); };
         _live.Tick += (_, _) => Live();
     }
 
@@ -1535,7 +1528,7 @@ internal sealed class Backdrop : TableLayoutPanel
                 big.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 var step = Math.Max(14f, Height / 64f);
                 float cx = Width / 2f, cy = Height * 0.42f, reach = Math.Max(Width, Height) * 0.48f;
-                using var faint = new SolidBrush(Color.FromArgb(26, 26, 30));
+                using var faint = new SolidBrush(Ui.Raised);
                 for (var y = step / 2; y < Height; y += step)
                     for (var x = step / 2; x < Width; x += step)
                     {
