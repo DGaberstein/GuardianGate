@@ -39,9 +39,11 @@ export function Switch({ label, on, onChange, disabled }) {
   return <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
 }
 
-export function Row({ title, hint, children }) {
+// below: the control sits under the text at full width. For a choice with many options, which beside the text
+// would wrap one button at a time.
+export function Row({ title, hint, below, children }) {
   return (
-    <li>
+    <li className={below ? "below" : undefined}>
       <div><b>{title}</b>{hint && <small>{hint}</small>}</div>
       {children}
     </li>
@@ -862,7 +864,7 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLo
       <ul className="list">
         {(state?.children ?? []).map((k) => <Row key={k.childId} title={k.name} hint={t("st_" + k.status)}><span className="tag warn">{t("child")}</span></Row>)}
         {state?.signOutAfterMinutes != null && (
-          <Row title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")}>
+          <Row below title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")}>
             <Choice value={state.signOutAfterMinutes} options={[[0, t("fam_never")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
               onChange={(v) => send({ type: "set-options", signOutAfterMinutes: v }, t("t_saved"))} />
           </Row>

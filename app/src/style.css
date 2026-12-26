@@ -423,6 +423,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .hero-cap{font-size:12.5px}
 .stats b{font-family:var(--display);font-weight:900;font-size:19px}
 .stats small{font-size:12px}
+/* small screens: the time in dots and the three figures shrink to fit, so nothing is cut off or breaks in two */
+.hero-num .dots{max-width:100%}
+.stats{container-type:inline-size}
+.stats b{font-size:clamp(14px,5.4cqw,19px)}
+/* a row whose control sits under its text (a choice with many options) */
+.list li.below{display:block}
+.list li.below .seg{margin:10px 0 2px}
 /* the curve: dots, lit up to how much time is used */
 .arc circle{animation:dotin .4s var(--ease) both;animation-delay:calc(var(--i,0) * 12ms)}
 .arc-on{fill:#fff}

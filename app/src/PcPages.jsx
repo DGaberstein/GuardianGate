@@ -295,7 +295,7 @@ export function PcProtection({ t, say }) {
       <h2>{t("pc_after_time_is_up")}</h2>
       <p className="sub">{t("pc_the_pc_first_goes")}</p>
       <ul className="list">
-        <Row title={t("pc_close_the_child_s")}
+        <Row below title={t("pc_close_the_child_s")}
           hint={info.signOutAfterMinutes > 0
             ? t("pc_n_minutes_after_the", { n: info.signOutAfterMinutes })
             : t("pc_never_downloads_games_and")}>
