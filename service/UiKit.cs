@@ -215,34 +215,12 @@ internal static class Anim
 // and none at all when Windows animations are turned off (Settings, Accessibility, Visual effects).
 internal static class GlowClock
 {
-    private static readonly List<WeakReference<Control>> Watchers = new();
-    private static System.Windows.Forms.Timer? _timer;
     private static readonly long Start = Environment.TickCount64;
     public static bool Moving => SystemInformation.UIEffectsEnabled && !Preview.Shooting;
     public static float Phase => Moving ? (Environment.TickCount64 - Start) / 1000f * 0.55f : 0.8f;
 
     // The cards stand still now (moving ones made whole windows redraw all the time). Nothing to watch.
-    public static void Watch(Control c)
-    {
-        return;
-        Watchers.Add(new WeakReference<Control>(c));
-        if (_timer != null) return;
-        _timer = new System.Windows.Forms.Timer { Interval = 80 };
-        _timer.Tick += (_, _) =>
-        {
-            Watchers.RemoveAll(w => !w.TryGetTarget(out var c) || c.IsDisposed);
-            foreach (var w in Watchers)
-            {
-                if (!w.TryGetTarget(out var c) || !c.IsHandleCreated || !c.Visible) continue;
-                var f = c.FindForm();
-                // only the window in use moves (a dialog on top, or a window in the back, stays still)
-                if (f == null || !f.Visible || f.WindowState == FormWindowState.Minimized || f != Form.ActiveForm) continue;
-                c.Invalidate(true); // with the text on it
-            }
-            if (Watchers.Count == 0) { _timer!.Stop(); _timer.Dispose(); _timer = null; }
-        };
-        _timer.Start();
-    }
+    public static void Watch(Control c) { }
 }
 
 // The colours of a glowing card.

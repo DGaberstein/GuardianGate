@@ -194,7 +194,27 @@ public class WebFilterRegistryTests : IDisposable
     private const string Chrome = @"Software\Policies\Google\Chrome";
 
     public WebFilterRegistryTests() { _hive = Registry.CurrentUser.CreateSubKey(_root); }
-    public void Dispose() { _hive.Dispose(); Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false); }
+    public void Dispose()
+    {
+        _hive.Dispose();
+        Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
+        RemoveEmptyParent();
+    }
+
+    // The shared parent key goes too once the last test has removed its own key.
+    internal static void RemoveEmptyParent(string parent = @"Software\GuardianGateTests")
+    {
+        try
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(parent))
+                if (k == null || !MayRemove(k.SubKeyCount, k.ValueCount)) return;
+            Registry.CurrentUser.DeleteSubKey(parent, throwOnMissingSubKey: false);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+    }
+
+    // Only a key with nothing left in it is removed: another test may still be using its own key below it.
+    internal static bool MayRemove(int subKeys, int values) => subKeys == 0 && values == 0;
 
     [Fact]
     public void LeavesOtherBrowserPoliciesAlone()
@@ -228,4 +248,15 @@ public class WebFilterRegistryTests : IDisposable
         using var list = _hive.OpenSubKey(Chrome + @"\URLBlocklist")!;
         Assert.Single(list.GetValueNames());
     }
+}
+
+// The tests above leave no empty HKCU\Software\GuardianGateTests behind (no registry needed for this check).
+public class RegistryCleanupTests
+{
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(0, 1, false)]
+    public void OnlyAnEmptyParentKeyIsRemoved(int subKeys, int values, bool removed) =>
+        Assert.Equal(removed, WebFilterRegistryTests.MayRemove(subKeys, values));
 }

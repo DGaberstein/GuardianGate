@@ -1,0 +1,10 @@
+<Project>
+  <!-- The WebView2 package references its WPF control for every .NET 5+ project. GuardianGate is a WinForms program
+       and never uses it, and that reference asks for another WindowsBase version (warning MSB3277). Drop it before
+       the references are resolved. -->
+  <Target Name="DropWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

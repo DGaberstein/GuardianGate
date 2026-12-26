@@ -68,7 +68,7 @@ One program does every job on the PC, chosen by how it is started: by Windows as
 Settings live in `C:\ProgramData\GuardianGate`, readable only by administrators. Each settings file has a version number: a new version reads older files as they are, and keeps fields it does not know yet, so updating never loses rules.
 
 ## Build it yourself
-Needs the .NET 8 SDK (a newer SDK works too; with only a newer runtime installed, run `set DOTNET_ROLL_FORWARD=Major` first) and Node 20.
+Needs the .NET 8 SDK (a newer SDK works too; with only a newer runtime installed, run `set DOTNET_ROLL_FORWARD=Major` first) and Node 22.
 ```powershell
 ./installer/build-release.ps1        # tests, then dist/GuardianGate-Setup.exe and a zip
 cd app;   npm ci;      npm run dev   # phone app preview on http://127.0.0.1:5173
