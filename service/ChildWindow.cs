@@ -96,12 +96,8 @@ internal static class Look
         return b;
     }
 
-    // A quiet text link, for "A parent is here": no fill until hovered.
-    public static RoundButton Link(string text, Color color) => new()
-    {
-        Text = text, AutoSize = true, Quiet = true, Font = Font(10f, FontStyle.Bold), ForeColor = color, BackColor = Color.Transparent,
-        Padding = new Padding(14, 4, 14, 4), MinimumSize = new Size(0, 44), Margin = new Padding(6, 0, 0, 0), UseVisualStyleBackColor = false,
-    };
+    // "A parent is here": the same dark pill in the child's window and on the notice, so it reads as something to press.
+    public static RoundButton ParentButton() => Button(Txt.S("A parent is here", "Ein Elternteil ist da"));
 
     public static FlowLayoutPanel Row(int bottom = 0) => new()
     {
@@ -1006,7 +1002,7 @@ internal sealed class BlockScreen
         _countdown.TextAlign = ContentAlignment.MiddleCenter;
 
         _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
-        _parentButton = Look.Button(Txt.S("A parent is here", "Ein Elternteil ist da"));
+        _parentButton = Look.ParentButton();
         _askButton.Margin = new Padding(0, 0, 10, 0); _parentButton.Margin = Padding.Empty;
         _actions = Look.Row();
         _actions.Margin = new Padding(0, 14, 0, 8);
@@ -1113,7 +1109,7 @@ internal sealed class StatusForm : Form
     private readonly Label _detail = Look.Label("", 9.5f, Look.Muted);
     private readonly FlowLayoutPanel _actions = Look.Row();
     private readonly RoundButton _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
-    private readonly RoundButton _parentLink = Look.Link(Txt.S("A parent is here", "Ein Elternteil ist da"), Ui.Accent);
+    private readonly RoundButton _parentButton = Look.ParentButton();
     private readonly Label _asksLeft = Look.Label("", 9.5f, Look.Muted);
     private readonly AskArea _ask;
     private readonly ParentPanel _parent;
@@ -1133,13 +1129,13 @@ internal sealed class StatusForm : Form
 
         _ask = new AskArea(service, changed, Inner);
         _parent = new ParentPanel(service, changed, Inner) { Visible = false };
-        _askButton.Margin = new Padding(0, 0, 6, 0);
+        _askButton.Margin = new Padding(0, 0, 10, 0); _parentButton.Margin = Padding.Empty;
         _askButton.Click += (_, _) => OpenAsk();
-        _parentLink.Click += (_, _) => { _parentOpen = true; Relayout(); _parent.FocusPassword(); };
+        _parentButton.Click += (_, _) => { _parentOpen = true; Relayout(); _parent.FocusPassword(); };
         _parent.Closed += () => { _parentOpen = false; Relayout(); };
         _ask.Changed += Relayout;
         _actions.Margin = new Padding(0, 10, 0, 4);
-        _actions.Controls.AddRange(new Control[] { _askButton, _parentLink });
+        _actions.Controls.AddRange(new Control[] { _askButton, _parentButton });
 
         var bar = WinBar();
         var body = new FlowLayoutPanel
@@ -1212,9 +1208,7 @@ internal sealed class StatusForm : Form
         var askShown = !_parentOpen && _ask.HasContent;
         _ask.Visible = askShown;
         _parent.Visible = _parentOpen;
-        _askButton.Visible = _ask.CanAsk;
-        var linkMargin = new Padding(_ask.CanAsk ? 6 : 0, 0, 0, 0);
-        if (_parentLink.Margin != linkMargin) _parentLink.Margin = linkMargin;
+        _askButton.Visible = _ask.CanAsk; // when it is hidden, the parent button moves to the left edge by itself
         _actions.Visible = !_parentOpen && !_ask.FormOpen;
         _asksLeft.Text = askShown ? "" : _ask.LeftText;
         _asksLeft.Visible = !_parentOpen && !askShown;

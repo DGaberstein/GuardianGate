@@ -1,14 +1,6 @@
-// Dot icons for the menu (in the spirit of "Doticons"): each one a 9 by 9 grid of dots.
-const ICONS = {
-  today: ["   ###   ", " ##   ## ", " #  #  # ", "#   #   #", "#   ##  #", "#     # #", " #     # ", " ##   ## ", "   ###   "],
-  rules: ["         ", " ####### ", "     #   ", " ####### ", "   #     ", " ####### ", "       # ", " ####### ", "         "],
-  web: ["   ###   ", " ## # ## ", " #  #  # ", "#########", "#   #   #", "#########", " #  #  # ", " ## # ## ", "   ###   "],
-  report: ["       # ", "       # ", "   #   # ", "   #   # ", "   # # # ", " # # # # ", " # # # # ", " # # # # ", "         "],
-  phones: ["  #####  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  # # #  ", "  #####  ", "         "],
-  protection: ["   ###   ", " ##   ## ", " #     # ", " #   # # ", " # # #  #", " #  #  # ", "  #   #  ", "   # #   ", "    #    "],
-  family: ["         ", " ##   ## ", "#  # #  #", " ##   ## ", "         ", " ##   ## ", "#  # #  #", "#  # #  #", "         "],
-};
+import { ICONS } from "./tabIcons.js";
 
+// A menu icon: the dots of its 9 by 9 grid as small circles.
 export default function TabIcon({ id }) {
   const rows = ICONS[id] || ICONS.today;
   return (
