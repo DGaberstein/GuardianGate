@@ -65,7 +65,7 @@ Updates arrive by themselves, also while the child is signed in and without anyo
 | `app/` | React + Vite phone app for the parent (English/German, always dark), as a web app and as an installed app (Capacitor, `app/NATIVE.md`). `#demo` shows the design preview with sample data | Connected to the PC through the relay, or directly at home |
 | `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing | |
 | `installer/` | `build-release.ps1` and the testing guide | |
-| `design/` | early design sketches | |
+| `design/` | `gg.css`, the one look of every screen, taken from the website's stylesheet (a dated copy is in `design/website/`); `node tools/design-sync.mjs` carries it into the PC program and the relay. Also the early design sketches | The build stops when the program or the relay differs from `gg.css` |
 
 One program does every job on the PC, chosen by how it is started: by Windows as the service, double-clicked as setup or settings, by the service as the child's screen in their session, or as `gg` on the command line.
 

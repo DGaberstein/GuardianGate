@@ -13,3 +13,13 @@ test("the build runs the node tests of the app, the tools and the relay", () => 
     assert.match(build, new RegExp(`node --test [^\\n]*"${dir}/\\*\\.test\\.mjs"`), `${dir} is run by build.yml`);
   }
 });
+
+// service/DesignTokens.cs and relay/src/design.js are made from design/gg.css. The build stops before it compiles
+// anything when one of them was not made again after the stylesheet changed.
+test("the build checks that the look is in step, right after the lock files", () => {
+  const locks = build.indexOf("run: node tools/check-locks.mjs");
+  const look = build.indexOf("run: node tools/design-sync.mjs --check");
+  const tests = build.indexOf("run: dotnet test service.Tests");
+  assert.ok(locks > 0 && look > locks && tests > look, "lock check, then the look, then the tests");
+  assert.equal(build.split("node tools/design-sync.mjs").length - 1, 1, "the look is checked once, and never written by the build");
+});

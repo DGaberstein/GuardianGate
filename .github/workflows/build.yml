@@ -26,6 +26,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Lock files match package.json (npm ci installs exactly these versions)
         run: node tools/check-locks.mjs
+      - name: The look is in step (the PC program and the relay carry the values of design/gg.css)
+        run: node tools/design-sync.mjs --check
       - name: Install the app packages
         run: npm ci --no-audit --no-fund
         working-directory: app

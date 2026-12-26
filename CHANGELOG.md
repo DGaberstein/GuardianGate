@@ -45,6 +45,11 @@ phones from earlier versions are kept.
 - Problem reports leave out every account and child name, and the phone gets no raw error text.
 - The older settings window keeps days with other rules in the order they were added and marks the one that counts.
 
+### The look
+- One stylesheet, `design/gg.css`, taken from the website's stylesheet, is the source of the look. The colours and
+  sizes for the PC program and for the relay are made from it.
+
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and
   only the draft-release step may write to the repository.
+- The build stops when the colours and sizes in the PC program or the relay differ from `design/gg.css`.
