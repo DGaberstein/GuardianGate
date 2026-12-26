@@ -23,7 +23,7 @@ Afterwards:
 For a quick test, give the child a short day: in settings, set today to 0:15 h, save, and sign in as the child.
 
 ## 3. The parent on the child's screen
-On the full-screen notice, click **Parent: unlock or more time**, type the parent PIN (or, while no PIN is set, pick the admin account and type its Windows password). Then choose **+15 / +30 / +60 min**, **Unlock** or **No bedtime tonight**. From the tray window a parent can give more time before it runs out.
+On the full-screen notice, click **A parent is here**, type the parent PIN (or, while no PIN is set, pick the admin account and type its Windows password). Then choose **+15 / +30 / +60 min**, **Unlock** or **No bedtime tonight**. From the tray window a parent can give more time before it runs out.
 
 - With a parent PIN (Settings, Protection, **Parent PIN for the child's screen**) the notice asks for the PIN only and shows no account names; a Windows password is refused there. Set a PIN, then check that the PIN works and the admin password does not. The PIN can only unlock, give more time or skip bedtime.
 - Without a PIN, the GuardianGate service checks the password with Windows and does not store it. Only administrator accounts work.
@@ -72,7 +72,7 @@ node tools/phone-sim.mjs send type=get-state
 - **Websites.** Rules apply to Edge and Chrome while the child is signed in (restart the browser to be sure). Check at `edge://policy` or `chrome://policy`. Firefox and other browsers are not covered yet.
 
 ## 6. Updating
-Updates arrive by themselves: a few minutes after start and then every 6 hours the service checks GitHub for a newer release, downloads `GuardianGate-Setup.exe` with its checksum file, saves a copy of the settings in `C:\ProgramData\GuardianGate\backup` and installs it. Nobody has to sign in or type a password. Switch: Protection, **Install updates automatically**. To check: after an update, the Protection page shows the new version and the children, rules, used time and phones are unchanged.
+Updates arrive by themselves: a few minutes after start and then every 6 hours the service checks GitHub for a newer release, downloads `GuardianGate-Setup.exe` with its checksum file and its signature file `GuardianGate-Setup.exe.sig`, checks that the signature was made with the release key, saves a copy of the settings in `C:\ProgramData\GuardianGate\backup` and installs it. A release without a valid signature is never installed, and while `service/UpdateKey.cs` holds no public key the PC refuses every update (see README, Releasing a signed update). Nobody has to sign in or type a password. Switch: Protection, **Install updates automatically**. To check: after an update, the Protection page shows the new version and the children, rules, used time and phones are unchanged.
 
 To update by hand, run the new `GuardianGate-Setup.exe`. It shows **Update GuardianGate** and keeps the children, rules, used time, phones and relay connection. A PC installed with the old `install.ps1` is updated the same way. Before the first save in a new format, the old settings are kept as `settings.v0.json`.
 
