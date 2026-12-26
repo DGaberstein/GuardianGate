@@ -1,13 +1,13 @@
 # Builds the pages of the new PC windows (the phone app's React code) into service\webui, which the program
-# carries inside itself. Needs Node.js and "npm install" in app\ once. Run by build-release.ps1 and the
+# carries inside itself. Needs Node.js and "npm ci" in app\ once. Run by build-release.ps1 and the
 # GitHub build; for a quick local test run it by hand, then build the program.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $app  = Join-Path $root 'app'
 $out  = Join-Path $root 'service\webui'
-if (-not (Test-Path (Join-Path $app 'node_modules\react'))) { Push-Location $app; npm install --no-audit --no-fund; Pop-Location }
+if (-not (Test-Path (Join-Path $app 'node_modules\react'))) { Push-Location $app; npm ci --no-audit --no-fund; Pop-Location }
 $esbuild = @((Join-Path $app 'node_modules\.bin\esbuild.cmd'), (Join-Path $app 'node_modules\@esbuild\win32-x64\esbuild.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $esbuild) { throw 'esbuild was not found in app\node_modules (run npm install in app\)' }
+if (-not $esbuild) { throw 'esbuild was not found in app\node_modules (run npm ci in app\)' }
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $out | Out-Null
 & $esbuild (Join-Path $app 'src\main.jsx') --bundle --minify --jsx=automatic --format=iife --target=chrome110 `

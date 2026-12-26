@@ -66,8 +66,8 @@ Settings live in `C:\ProgramData\GuardianGate`, readable only by administrators.
 Needs the .NET 8 SDK (a newer SDK works too; with only a newer runtime installed, run `set DOTNET_ROLL_FORWARD=Major` first) and Node 20.
 ```powershell
 ./installer/build-release.ps1        # tests, then dist/GuardianGate-Setup.exe and a zip
-cd app;   npm install; npm run dev   # phone app preview on http://127.0.0.1:5173
-cd relay; npm install; npm run deploy  # builds the phone app into relay/public/app, then deploys
+cd app;   npm ci;      npm run dev   # phone app preview on http://127.0.0.1:5173
+cd relay; npm ci;      npm run deploy  # builds the phone app into relay/public/app, then deploys
 # once, for notifications: node scripts/make-vapid.mjs, then npx wrangler secret put VAPID_PRIVATE_JWK
 ```
 

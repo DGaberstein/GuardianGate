@@ -7,7 +7,8 @@ obj/
 *.log
 *.user
 .vs/
-package-lock.json
+# the empty stub at the top; app/ and relay/ lock files are kept (npm ci in the build)
+/package-lock.json
 tools/phone.json
 relay/public/
 app/dist-native/
