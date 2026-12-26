@@ -19,6 +19,9 @@ internal sealed class PcBridge
         _handler = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get, pcWindow: true);
     }
 
+    // What the page shows in its header.
+    internal static JsonObject Info() => new() { ["version"] = SetupActions.Version };
+
     // Runs on the window's thread: UI work (clipboard, other windows) is allowed; slow work goes to the pool.
     public async Task<JsonNode?> Handle(string cmd, JsonObject args)
     {
@@ -28,6 +31,8 @@ internal sealed class PcBridge
         {
             case "phone":
                 return await Task.Run(() => (JsonNode)_handler.Handle(args.ToJsonString()));
+
+            case "pc-info": return Info();
 
             case "free-accounts":
             {

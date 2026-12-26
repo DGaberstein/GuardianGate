@@ -39,6 +39,14 @@ public class WebUiLinkTests
         Assert.Equal(new[] { "https://guardiangate.gaberstein.dev/" }, psi.ArgumentList.ToArray());
         Assert.Null(WebUi.OutsideStart("https://example.com/"));
     }
+
+    [Fact]
+    public void TheSettingsWindowShowsItsVersion()
+    {
+        Assert.Equal($"GuardianGate settings \u00b7 {SetupActions.Version}", WebWindow.TitleWithVersion("GuardianGate settings"));
+        Assert.Equal(SetupActions.Version, PcBridge.Info()["version"]!.GetValue<string>());
+        Assert.Matches(@"^\d+\.\d+\.\d+$", SetupActions.Version);
+    }
 }
 
 // GUARDIANGATE_DATA and GUARDIANGATE_DEVTOOLS work only in Debug builds (the tests); a release build ignores them.

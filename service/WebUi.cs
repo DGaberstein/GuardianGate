@@ -81,12 +81,15 @@ internal sealed class WebWindow : Form
     // WebView2 could not start in this window.
     public event Action? StartFailed;
 
+    // "GuardianGate settings · 0.6.0", like the older window's title bar.
+    internal static string TitleWithVersion(string title) => $"{title} \u00b7 {SetupActions.Version}";
+
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     public WebWindow(string title, string page = "")
     {
         _page = page;
-        Text = title; Icon = Logo.Icon; BackColor = Color.FromArgb(6, 6, 7);
+        Text = TitleWithVersion(title); Icon = Logo.Icon; BackColor = Color.FromArgb(6, 6, 7);
         StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(1080, 760); MinimumSize = new Size(720, 520);
         _bridge = new PcBridge(this);
         Controls.Add(_view);

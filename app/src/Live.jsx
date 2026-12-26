@@ -15,6 +15,8 @@ import { WAIT_MS, waitText, ageLabel, isStale } from "./staleness.js";
 import { stripPairHash } from "./pairLink.js";
 import { changedDays } from "./weekDiff.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
+import { askConfirm, ConfirmHost } from "./Confirm.jsx";
+import { call } from "./pcBridge.js";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -217,6 +219,10 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   // Unsaved input per tab and child (Rules week, Web form), so a tab switch does not drop it.
   const drafts = useRef(new Map());
   const [reloads, setReloads] = useState(0); // a new count opens the Rules page afresh
+  // Which drafts differ from what the PC has ("rules:<child>", "web:<child>"): a dot on the tab and the Save button.
+  const [unsaved, setUnsaved] = useState({});
+  const markUnsaved = (key, on) => setUnsaved((u) => (!!u[key] === on ? u : { ...u, [key]: on }));
+  const tabUnsaved = (id) => Object.entries(unsaved).some(([k, on]) => on && k.startsWith(id + ":"));
   // Each tab change is a history entry: the phone's back gesture goes back a tab instead of leaving the app.
   useEffect(() => {
     history.replaceState({ ...(history.state ?? {}), ggTab: "today" }, "");
@@ -289,6 +295,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
       // The rules were changed elsewhere: drop this page's edits, load the plan again and show it afresh.
       if (e.message === "changed") {
         drafts.current.delete("rules:" + msg.childId);
+        markUnsaved("rules:" + msg.childId, false);
         conn.current.request({ type: "get-state" }).then((r) => { if (r?.type === "state") setState(r); }).catch(() => {}).finally(() => setReloads((n) => n + 1));
       }
       return null;
@@ -312,7 +319,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   return (
     <>
       <div className="screen">
-        {!pc && <Header t={t} status={status} />}
+        {pc ? <PcHeader t={t} /> : <Header t={t} status={status} />}
         {!state && (
           <div className="waitbox" role="status">
             <p className="sub">{t(waitText(waited, status.kind, !!pc))}</p>
@@ -333,8 +340,8 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
           </div>
         )}
         {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} say={say} />}
-        {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} send={send} say={say} drafts={drafts} />}
-        {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} drafts={drafts} />}
+        {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} send={send} say={say} drafts={drafts} onUnsaved={markUnsaved} />}
+        {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} drafts={drafts} onUnsaved={markUnsaved} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {tab === "family" && (pc
           ? <PcChildren t={t} lang={lang} state={state} appearance={appearance} send={send} say={say} />
@@ -344,12 +351,28 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
       </div>
       <nav className="nav">
         {(pc ? PC_TABS : TABS).map((id) => (
-          <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}><TabIcon id={id} /><span>{t("tab_" + id)}</span></button>
+          <button key={id} aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}>
+            <TabIcon id={id} /><span>{t("tab_" + id)}</span>
+            {tabUnsaved(id) && <i className="unsaved-dot" title={t("unsaved")}><span className="vh">{t("unsaved")}</span></i>}
+          </button>
         ))}
       </nav>
       {toast && <div className="toast" role="status">{toast}</div>}
       {pinAsk && <PinPrompt t={t} onDone={pinAsk} />}
+      <ConfirmHost />
     </>
+  );
+}
+
+// The settings window: the program's name and version at the top of every page (PcBridge "pc-info").
+function PcHeader({ t }) {
+  const [info, setInfo] = useState(null);
+  useEffect(() => { call("pc-info").then(setInfo).catch(() => {}); }, []);
+  return (
+    <div className="top pctop">
+      <span className="hello">GuardianGate</span>
+      {info?.version && <span className="tag">{t("pc_version", { v: info.version })}</span>}
+    </div>
   );
 }
 
@@ -456,6 +479,18 @@ function Today({ t, lang, kid, color, send: sendNow, say: sayNow }) {
 
 const minutesLabel = (t, m) => (m >= 1440 ? t("nolimit") : t.fmt(m));
 
+// Save with a sign while the page holds changes the PC does not have yet.
+function SaveButton({ t, busy, unsaved, onClick }) {
+  return (
+    <>
+      {unsaved && <p className="unsaved" role="status"><i className="unsaved-dot" aria-hidden="true" />{t("unsaved")}</p>}
+      <button className={"btn" + (unsaved ? " is-unsaved" : "")} style={{ width: "100%", marginTop: unsaved ? 6 : 12 }} disabled={busy} onClick={onClick}>
+        {unsaved && <i className="unsaved-dot" aria-hidden="true" />}{t("save")}
+      </button>
+    </>
+  );
+}
+
 function MinuteSelect({ t, value, onChange, label, disabled }) {
   const nearest = MINUTES.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a), 0);
   return (
@@ -483,10 +518,12 @@ function useDraft(drafts, key, init) {
 // fingerprint of the plan (rulesRev; older PCs send none).
 const rulesDraft = (kid) => ({ days: DAYS.map((d) => ({ ...kid.week[d] })), base: { ...kid.week }, rev: kid.rulesRev });
 
-function Rules({ t, lang, kid, send: sendNow, say, drafts }) {
+function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
   const [send, busy] = useOneSend(sendNow);
   const [draft, setDraft, resetDraft] = useDraft(drafts, "rules:" + kid.childId, () => rulesDraft(kid));
   const week = draft.days;
+  const unsaved = Object.keys(changedDays(draft.base, Object.fromEntries(DAYS.map((d, i) => [d, week[i]])))).length > 0;
+  useEffect(() => { onUnsaved?.("rules:" + kid.childId, unsaved); }, [unsaved]); // eslint-disable-line react-hooks/exhaustive-deps
   const setWeek = (f) => setDraft((d) => ({ ...d, days: f(d.days) }));
   const [adding, setAdding] = useState(false);
   const dayNames = useMemo(() => {
@@ -525,6 +562,10 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts }) {
       <h2>{t("week")}</h2>
       <p className="sub">{t("week_sub")}</p>
       <ul className="list days">
+        <li className="dayhead" aria-hidden="true">
+          <b>{t("col_day")}</b>
+          <div className="dayrow"><span>{t("col_time")}</span><span>{t("bedtime")}</span><span>{t("exc_from")}</span><span>{t("exc_to")}</span></div>
+        </li>
         {week.map((d, i) => (
           <li key={DAYS[i]}>
             <b>{dayNames[i]}</b>
@@ -538,7 +579,7 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts }) {
         ))}
       </ul>
       <button className="linkish" onClick={() => setWeek((w) => [w[0], { ...w[0] }, { ...w[0] }, { ...w[0] }, ...w.slice(4)])}>{t("copyMon")}</button>
-      <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={save}>{t("save")}</button>
+      <SaveButton t={t} busy={busy} unsaved={unsaved} onClick={save} />
 
       {kid.extraCapMinutes != null && (
         <>
@@ -605,16 +646,20 @@ function AddException({ t, start, busy, onAdd, onCancel }) {
   );
 }
 
-function Web({ t, kid, send: sendNow, drafts }) {
+const webForm = (kid) => {
+  const w = kid.web ?? {};
+  return {
+    on: !!w.on, safe: w.safeSearch ?? true, priv: w.noPrivateWindows ?? true,
+    blocked: (w.blocked ?? []).join("\n"), only: (w.onlyAllowed ?? []).join("\n"),
+    mode: (w.onlyAllowed ?? []).length > 0 ? "only" : "block",
+  };
+};
+
+function Web({ t, kid, send: sendNow, drafts, onUnsaved }) {
   const [send, busy] = useOneSend(sendNow);
-  const [form, setForm, clearForm] = useDraft(drafts, "web:" + kid.childId, () => {
-    const w = kid.web ?? {};
-    return {
-      on: !!w.on, safe: w.safeSearch ?? true, priv: w.noPrivateWindows ?? true,
-      blocked: (w.blocked ?? []).join("\n"), only: (w.onlyAllowed ?? []).join("\n"),
-      mode: (w.onlyAllowed ?? []).length > 0 ? "only" : "block",
-    };
-  });
+  const [form, setForm, clearForm] = useDraft(drafts, "web:" + kid.childId, () => webForm(kid));
+  const unsaved = JSON.stringify(form) !== JSON.stringify(webForm(kid));
+  useEffect(() => { onUnsaved?.("web:" + kid.childId, unsaved); }, [unsaved]); // eslint-disable-line react-hooks/exhaustive-deps
   const { on, safe, priv, blocked, only, mode } = form;
   const field = (name) => (v) => setForm((f) => ({ ...f, [name]: v }));
   const [setOn, setSafe, setPriv, setBlocked, setOnly, setMode] = ["on", "safe", "priv", "blocked", "only", "mode"].map(field);
@@ -624,7 +669,8 @@ function Web({ t, kid, send: sendNow, drafts }) {
       type: "update-child", childId: kid.childId,
       web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [] },
     }, t("t_saved"));
-    if (reply) clearForm();
+    const after = reply?.children?.find((k) => k.childId === kid.childId);
+    if (reply) clearForm(after ? webForm(after) : form);
   };
   return (
     <div className="view on">
@@ -651,7 +697,7 @@ function Web({ t, kid, send: sendNow, drafts }) {
           <small>{t("web_only_hint")}</small>
         </label>
       )}
-      <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={busy} onClick={save}>{t("save")}</button>
+      <SaveButton t={t} busy={busy} unsaved={unsaved} onClick={save} />
     </div>
   );
 }
@@ -834,7 +880,8 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLo
       <h2 style={{ marginTop: 18 }}>{t("appearance")}</h2>
       <p className="sub" style={{ marginBottom: 0 }}>{t("language")}</p>
       <Choice value={langPref} onChange={setLangPref} options={[["auto", t("langAuto")], ...Object.entries(LANGS)]} />
-      <button className="btn alt danger" style={{ width: "100%", marginTop: 22 }} onClick={() => { if (confirm(t("unpair_sure"))) onUnpair(); }}>{t("unpair")}</button>
+      <button className="btn alt danger" style={{ width: "100%", marginTop: 22 }}
+        onClick={async () => { if (await askConfirm({ question: t("unpair_sure"), yes: t("unpair_yes"), no: t("unpair_no") })) onUnpair(); }}>{t("unpair")}</button>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { call } from "./pcBridge.js";
 import { Row, Switch, Choice } from "./Live.jsx";
 import { LANGS } from "./i18n.js";
 import { waitText } from "./staleness.js";
+import { askConfirm } from "./Confirm.jsx";
 
 // The pages only the program on the PC has: the children's Windows accounts, the paired phones and protection.
 // Everything they change goes through the program (call), which checks it and does it as the administrator.
@@ -25,7 +26,8 @@ export function PcChildren({ t, state, appearance, send, say }) {
   const [adding, setAdding] = useState(false);
   const kids = state?.children ?? [];
   const remove = async (k) => {
-    if (!confirm(L(`Remove ${k.name}? Their rules end at once; the Windows account stays.`, `${k.name} entfernen? Die Regeln enden sofort; das Windows-Konto bleibt.`))) return;
+    if (!await askConfirm({ question: L(`Remove ${k.name}? Their rules end at once; the Windows account stays.`, `${k.name} entfernen? Die Regeln enden sofort; das Windows-Konto bleibt.`),
+      yes: L(`Stop protecting ${k.name}`, `${k.name} nicht mehr schützen`), no: L(`Keep ${k.name}`, `${k.name} behalten`) })) return;
     await send({ type: "unlink", childId: k.childId }, L(`${k.name} removed.`, `${k.name} entfernt.`));
   };
   return (
@@ -140,7 +142,8 @@ export function PcPhones({ say }) {
     finally { setBusy(false); }
   };
   const remove = async (p) => {
-    if (!confirm(L(`Remove "${p.name}"? It can no longer see or change anything.`, `"${p.name}" entfernen? Es kann dann nichts mehr sehen oder ändern.`))) return;
+    if (!await askConfirm({ question: L(`Remove "${p.name}"? It can no longer see or change anything.`, `"${p.name}" entfernen? Es kann dann nichts mehr sehen oder ändern.`),
+      yes: L("Remove the phone", "Handy entfernen"), no: L("Keep the phone", "Handy behalten") })) return;
     try {
       const r = await call("remove-phone", { id: p.id });
       say(r?.relay === "failed"
@@ -212,7 +215,8 @@ function ParentPinSection({ pinSet, reload, say }) {
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!confirm(L("Remove the PIN? The child's screen then asks for a Windows administrator password again.", "PIN entfernen? Der Bildschirm des Kindes fragt dann wieder nach einem Windows-Administratorpasswort."))) return;
+    if (!await askConfirm({ question: L("Remove the PIN? The child's screen then asks for a Windows administrator password again.", "PIN entfernen? Der Bildschirm des Kindes fragt dann wieder nach einem Windows-Administratorpasswort."),
+      yes: L("Remove the PIN", "PIN entfernen"), no: L("Keep the PIN", "PIN behalten") })) return;
     try { await call("clear-pin"); say(L("PIN removed.", "PIN entfernt.")); reload(); } catch (e) { say(e.message); }
   };
 
@@ -267,7 +271,8 @@ export function PcProtection({ say }) {
   if (!info) return <Loading title={L("Protection", "Schutz")} error={error} onRetry={reload} />;
 
   const toggle = async () => {
-    if (info.on && !confirm(L("Turn protection off? Until you turn it on again there are no time limits, bedtimes or website rules on this PC.", "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."))) return;
+    if (info.on && !await askConfirm({ question: L("Turn protection off? Until you turn it on again there are no time limits, bedtimes or website rules on this PC.", "Schutz ausschalten? Bis du ihn wieder einschaltest, gibt es auf diesem PC keine Zeitlimits, Schlafenszeiten oder Webseiten-Regeln."),
+      yes: L("Turn protection off", "Schutz ausschalten"), no: L("Keep protection on", "Schutz anlassen") })) return;
     try { await call("set-protection", { on: !info.on }); reload(); } catch (e) { say(e.message); }
   };
 

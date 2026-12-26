@@ -208,6 +208,15 @@ export function makeT(lang) {
     return s;
   };
   t.tp = (key, n, vars = {}) => t(`${key}_${n === 1 ? "one" : "other"}`, { n, ...vars });
-  t.fmt = (m) => `${Math.floor(m / 60)}${t("hu")}${String(m % 60).padStart(2, "0")}${t("mu")}`;
+  t.fmt = (m) => formatMinutes(m, lang);
   return t;
+}
+
+// A duration as the older window and the child's window write it: "1 h 35 min", "2 h", "25 min".
+const UNITS = { en: ["h", "min"], de: ["Std.", "Min."] };
+export function formatMinutes(minutes, lang) {
+  const [h, min] = UNITS[lang] ?? UNITS.en;
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} ${min}`;
+  return m % 60 === 0 ? `${Math.floor(m / 60)} ${h}` : `${Math.floor(m / 60)} ${h} ${m % 60} ${min}`;
 }

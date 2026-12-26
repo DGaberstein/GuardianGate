@@ -471,6 +471,24 @@ body.pc .toast{bottom:24px}
 .pinsheet form{width:min(360px,100%);padding:22px;border-radius:20px;background:var(--surface);border:1px solid var(--line2);display:grid;gap:12px}
 .pinsheet h2{margin:0}
 .pinsheet .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* the question box (Confirm.jsx): the safe answer first, white; the action second, outlined */
+.pinsheet .sheet{width:min(420px,100%);padding:22px;border-radius:20px;background:var(--surface);border:1px solid var(--line2);display:grid;gap:14px}
+.pinsheet .sheet p{margin:0;line-height:1.5}
+.pinsheet .sheet .btn{width:100%}
+/* text only for screen readers */
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* changes the PC does not have yet: a purple dot on the tab and the Save button */
+.unsaved-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);vertical-align:middle;margin-right:8px;flex:none}
+.nav button .unsaved-dot{position:absolute;top:8px;right:10px;margin:0}
+p.unsaved{margin:14px 0 0;font:600 12px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+/* week plan column labels: the settings window shows the day beside its row */
+.days .dayhead{display:none}
+body.pc .days li{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:12px}
+body.pc .days li b{margin:0}
+body.pc .days .dayrow{display:grid;grid-template-columns:minmax(110px,1fr) 104px 96px 96px;gap:8px;align-items:center}
+body.pc .days .dayhead{display:grid;padding-top:12px;padding-bottom:8px}
+body.pc .days .dayhead b,body.pc .days .dayhead span{font:600 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--soft)}
+.pctop .tag{font-size:12px}
 .lockscreen{display:grid;gap:14px;align-content:center;min-height:70vh;text-align:center}
 .lockscreen form{display:grid;gap:12px}
 .lockform{display:grid;gap:2px;margin-top:8px}
