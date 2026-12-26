@@ -233,6 +233,22 @@ internal static class ChildState
         : null;
 }
 
+// The lines in "Your rules" about websites, from the status (ChildSessions.WebStatus). Only what is really set.
+internal static class ChildRules
+{
+    public static List<string> WebLines(JsonNode? web)
+    {
+        var lines = new List<string>();
+        if (web is not JsonObject w || w["on"]?.GetValue<bool>() != true) return lines; // older status (true/false): nothing exact to say
+        var mode = w["mode"]?.GetValue<string>();
+        if (mode == "only") lines.Add(Txt.S("Only chosen websites work", "Nur ausgewählte Webseiten gehen"));
+        else if (mode == "block") lines.Add(Txt.S("Some websites are blocked", "Einige Webseiten sind gesperrt"));
+        if (w["noPrivate"]?.GetValue<bool>() == true) lines.Add(Txt.S("Private windows are off", "Private Fenster sind aus"));
+        if (w["safeSearch"]?.GetValue<bool>() == true) lines.Add(Txt.S("Safe search is on", "Sichere Suche ist an"));
+        return lines;
+    }
+}
+
 internal sealed class ChildApp : ApplicationContext
 {
     private readonly ServiceLink _service = new();
@@ -1210,16 +1226,16 @@ internal sealed class StatusForm : Form
     {
         var limit = s?["dailyMinutes"]?.GetValue<int>() ?? s?["limitMinutes"]?.GetValue<int>() ?? 0;
         var bed = s?["bedtimeAt"]?.GetValue<string>();
-        var web = s?["web"]?.GetValue<bool>() ?? false;
-        var key = $"{limit}|{bed}|{web}";
+        var web = ChildRules.WebLines(s?["web"]);
+        var key = $"{limit}|{bed}|{string.Join("|", web)}";
         if (key == _listsFor) return;
         _listsFor = key;
 
         var rules = new List<string>();
         if (limit > 0) rules.Add(Txt.S($"{Txt.Minutes(limit)} on the PC today", $"Heute {Txt.Minutes(limit)} am PC"));
         if (bed != null) rules.Add(Txt.S($"Bedtime lock at {bed}", $"Schlafenszeit ab {bed}"));
-        if (web) rules.Add(Txt.S("Adult websites are blocked", "Seiten für Erwachsene sind gesperrt"));
-        rules.Add(Txt.S("A note 10, 5 and 1 minute before the end", "Ein Hinweis 10, 5 und 1 Minute vor dem Ende"));
+        rules.AddRange(web);
+        rules.Add(Txt.S("A note 10, 5 and 1 minute and 30 seconds before the end", "Ein Hinweis 10, 5 und 1 Minute und 30 Sekunden vor dem Ende"));
         var can = new[]
         {
             Txt.S("See your time and which apps you used", "Deine Zeit und genutzte Apps sehen"),

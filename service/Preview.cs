@@ -252,7 +252,7 @@ public static class Preview
         ["bedtimeAt"] = verdict == "Allowed" ? "20:30" : null, ["freeAt"] = verdict == "Bedtime" ? "07:00" : null,
         ["secondsUntilSignOut"] = verdict == "Allowed" ? null : 165,
         ["parents"] = new JsonArray(Txt.S("Parent", "Eltern")),
-        ["ask"] = FakeAsk(), ["asksLeft"] = _fakeAsksLeft, ["web"] = true, ["dailyMinutes"] = 120,
+        ["ask"] = FakeAsk(), ["asksLeft"] = _fakeAsksLeft, ["web"] = new JsonObject { ["on"] = true, ["mode"] = "block", ["safeSearch"] = true, ["noPrivate"] = true }, ["dailyMinutes"] = 120,
     };
 
     // In the preview a request for more time is "answered" with yes after 6 seconds, so the whole flow can be seen.

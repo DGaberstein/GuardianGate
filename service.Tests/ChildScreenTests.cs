@@ -144,6 +144,34 @@ public class ChildRequestTests : IDisposable
     }
 
     [Fact]
+    public void StatusSaysWhichWebsiteRuleIsReallySet()
+    {
+        var r = Make(10);
+        JsonNode Web() => r.Handle(KaiSid, 2, Msg("""{"type":"status"}"""))["web"]!;
+        Assert.False(Web()["on"]!.GetValue<bool>());
+
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Web = new WebFilterSettings(Blocked: new() { "game.com" }, SafeSearch: false, NoPrivateWindows: true) }).ToList() });
+        var w = Web();
+        Assert.True(w["on"]!.GetValue<bool>());
+        Assert.Equal("block", w["mode"]!.GetValue<string>());
+        Assert.False(w["safeSearch"]!.GetValue<bool>());
+        Assert.True(w["noPrivate"]!.GetValue<bool>());
+        Assert.Equal(new[] { Txt.S("Some websites are blocked", "Einige Webseiten sind gesperrt"), Txt.S("Private windows are off", "Private Fenster sind aus") },
+            ChildRules.WebLines(w));
+
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Web = new WebFilterSettings(OnlyAllowed: new() { "school.edu" }, NoPrivateWindows: false) }).ToList() });
+        Assert.Equal(new[] { Txt.S("Only chosen websites work", "Nur ausgewählte Webseiten gehen"), Txt.S("Safe search is on", "Sichere Suche ist an") },
+            ChildRules.WebLines(Web()));
+
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Web = new WebFilterSettings(SafeSearch: true, NoPrivateWindows: false) }).ToList() });
+        Assert.Equal("none", Web()["mode"]!.GetValue<string>()); // no list: nothing is said to be blocked
+        Assert.Equal(new[] { Txt.S("Safe search is on", "Sichere Suche ist an") }, ChildRules.WebLines(Web()));
+        Assert.Empty(ChildRules.WebLines(null));
+        Assert.Empty(ChildRules.WebLines(JsonValue.Create(false)));
+        Assert.DoesNotContain(Txt.S("Adult websites are blocked", "Seiten für Erwachsene sind gesperrt"), ChildRules.WebLines(JsonValue.Create(true)));
+    }
+
+    [Fact]
     public void StatusIsForTheCallerOnly()
     {
         var r = Make(70);

@@ -192,11 +192,20 @@ public class ChildRequests
             ["parents"] = pinSet ? new JsonArray() : new JsonArray(_accounts().Where(a => a.IsAdministrator).Select(a => (JsonNode)a.Name).ToArray()),
             ["ask"] = AskBox.Json(sid),
             ["asksLeft"] = AskBox.Left(sid, day),
-            ["web"] = link.Web is { On: true },
+            ["web"] = WebStatus(link.Web),
             ["dailyMinutes"] = rule.LimitMinutes,
             // What the notice tells the child about their open programs.
             ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(settings),
         };
+    }
+
+    // The website rule as it is really set, for the child's window: {on, mode: "block" | "only" | "none", safeSearch, noPrivate}.
+    internal static JsonObject WebStatus(WebFilterSettings? web)
+    {
+        var plan = WebFilterPolicy.Build(web);
+        if (plan == null) return new JsonObject { ["on"] = false };
+        var mode = plan.Allowlist.Count > 0 ? "only" : plan.Blocklist.Count > 0 ? "block" : "none";
+        return new JsonObject { ["on"] = true, ["mode"] = mode, ["safeSearch"] = plan.SafeSearch, ["noPrivate"] = plan.NoPrivate };
     }
 
     private JsonObject Login(string callerSid, int sessionId, JsonObject msg)
