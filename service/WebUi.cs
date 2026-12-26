@@ -17,6 +17,32 @@ public static class WebUi
 {
     public const string Origin = "https://gg.app/";
 
+    // The only pages a link from the settings window may open: this project on GitHub and the website.
+    internal static bool MayOpen(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || !u.IsDefaultPort || u.UserInfo.Length > 0)
+            return false;
+        var host = u.IdnHost.ToLowerInvariant();
+        if (host == "guardiangate.gaberstein.dev") return true;
+        var path = u.AbsolutePath.ToLowerInvariant();
+        return host == "github.com" && (path == "/dgaberstein/guardiangate" || path.StartsWith("/dgaberstein/guardiangate/", StringComparison.Ordinal));
+    }
+
+    // explorer.exe hands the link to the signed-in user's shell, so the browser does not run as the administrator.
+    internal static System.Diagnostics.ProcessStartInfo? OutsideStart(string url)
+    {
+        if (!MayOpen(url)) return null;
+        var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
+        psi.ArgumentList.Add(new Uri(url).AbsoluteUri);
+        return psi;
+    }
+
+    internal static void OpenOutside(string url)
+    {
+        if (OutsideStart(url) is not { } psi) return;
+        try { System.Diagnostics.Process.Start(psi)?.Dispose(); } catch (Exception) { }
+    }
+
     // True when Windows has the WebView2 runtime (Windows 11 always; Windows 10 with a current Edge).
     // Without it, or without the page files in this build, the older windows are used.
     public static bool Available
@@ -89,7 +115,11 @@ internal sealed class WebWindow : Form
         }
         var web = _view.CoreWebView2;
         var s = web.Settings;
+#if DEBUG
         s.AreDevToolsEnabled = Environment.GetEnvironmentVariable("GUARDIANGATE_DEVTOOLS") == "1";
+#else
+        s.AreDevToolsEnabled = false; // a release build has no developer tools
+#endif
         s.AreDefaultContextMenusEnabled = false;
         s.IsStatusBarEnabled = false;
         s.IsZoomControlEnabled = false;
@@ -111,10 +141,9 @@ internal sealed class WebWindow : Form
         web.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith(WebUi.Origin, StringComparison.Ordinal)) e.Cancel = true; };
         web.NewWindowRequested += (_, e) =>
         {
-            // links to the outside (GitHub issues, the website) open in the normal browser
+            // Links to GuardianGate's own pages (GitHub, the website) open in the normal browser; nothing else opens.
             e.Handled = true;
-            if (e.Uri.StartsWith("https://", StringComparison.Ordinal))
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch (Exception) { }
+            WebUi.OpenOutside(e.Uri);
         };
         web.WebMessageReceived += async (_, e) =>
         {

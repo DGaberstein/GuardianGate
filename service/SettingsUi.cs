@@ -638,7 +638,7 @@ internal sealed class SettingsForm : ParentWindow
         if (rows.Count > 0) col.Controls.Add(Ui.List(rows, Ui.CardWidth - Ui.CardPad * 2));
         var open = Ui.Button(Txt.S("Open GitHub issues", "GitHub-Issues öffnen"));
         open.Margin = new Padding(0, 6, 0, 0);
-        open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CrashLog.IssueUrl) { UseShellExecute = true }); } catch (Exception) { } };
+        open.Click += (_, _) => WebUi.OpenOutside(CrashLog.IssueUrl);
         col.Controls.Add(open);
         return col;
     }

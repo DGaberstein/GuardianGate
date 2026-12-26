@@ -34,7 +34,7 @@ public static class Preview
         On = true;
         var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview");
         try { Directory.Delete(dir, true); } catch { }
-        Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
+        ProtectedFolder.TrialDir = dir;
         Seed();
         var ui = new Thread(() =>
         {
@@ -91,7 +91,7 @@ public static class Preview
         Shooting = true;
         var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview-shots");
         try { Directory.Delete(dir, true); } catch { }
-        Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
+        ProtectedFolder.TrialDir = dir;
         Seed();
         Directory.CreateDirectory(outDir);
         var done = 0;

@@ -49,14 +49,24 @@ public record FamilySettings(List<ChildLink> Links, int Version = 0)
 // Shared by the settings and usage files. Only SYSTEM and Administrators may touch the folder.
 public static class ProtectedFolder
 {
-    // GUARDIANGATE_DATA lets tests and trial runs use another folder.
-    public static string Dir => Environment.GetEnvironmentVariable("GUARDIANGATE_DATA")
+    // Another folder for this process only: the preview uses sample data in a temp folder.
+    internal static string? TrialDir { get; set; }
+
+    // The folder when it is not the real one. GUARDIANGATE_DATA (the tests' folder) is read only in Debug builds:
+    // a release build ignores it, so nobody can point the service or the settings window at a folder they control.
+    public static string? Custom => TrialDir
+#if DEBUG
+        ?? Environment.GetEnvironmentVariable("GUARDIANGATE_DATA")
+#endif
+        ;
+
+    public static string Dir => Custom
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GuardianGate");
 
     public static void Ensure()
     {
         Directory.CreateDirectory(Dir);
-        if (Environment.GetEnvironmentVariable("GUARDIANGATE_DATA") != null) return; // trial/test folder: keep normal permissions
+        if (Custom != null) return; // trial/test folder: keep normal permissions
         var info = new DirectoryInfo(Dir);
         var security = info.GetAccessControl();
         security.SetAccessRuleProtection(true, false); // drop inherited rules, which include normal users

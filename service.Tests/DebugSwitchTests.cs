@@ -1,0 +1,94 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace GuardianGate.Service.Tests;
+
+// Links from the settings window (which runs as the administrator) open only on GuardianGate's own pages.
+public class WebUiLinkTests
+{
+    [Theory]
+    [InlineData("https://github.com/DGaberstein/GuardianGate")]
+    [InlineData("https://github.com/DGaberstein/GuardianGate/issues/new/choose")]
+    [InlineData("https://github.com/dgaberstein/guardiangate/releases/latest")]
+    [InlineData("https://guardiangate.gaberstein.dev/")]
+    [InlineData("https://guardiangate.gaberstein.dev/help#pin")]
+    public void OwnPagesMayOpen(string url) => Assert.True(WebUi.MayOpen(url));
+
+    [Theory]
+    [InlineData((string?)null)]
+    [InlineData("")]
+    [InlineData("http://guardiangate.gaberstein.dev/")]
+    [InlineData("https://github.com/someone/else")]
+    [InlineData("https://github.com/DGaberstein/GuardianGateEvil")]
+    [InlineData("https://github.com.evil.example/DGaberstein/GuardianGate")]
+    [InlineData("https://evil.guardiangate.gaberstein.dev.example/")]
+    [InlineData("https://x@guardiangate.gaberstein.dev/")]
+    [InlineData("https://guardiangate.gaberstein.dev:8443/")]
+    [InlineData("file:///C:/Windows/System32/cmd.exe")]
+    [InlineData("ms-settings:")]
+    [InlineData("C:\\Windows\\System32\\cmd.exe")]
+    public void EverythingElseStaysClosed(string? url) => Assert.False(WebUi.MayOpen(url));
+
+    [Fact]
+    public void LinksStartThroughExplorerSoTheBrowserRunsAsTheUser()
+    {
+        var psi = WebUi.OutsideStart("https://guardiangate.gaberstein.dev/");
+        Assert.NotNull(psi);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), psi!.FileName);
+        Assert.False(psi.UseShellExecute);
+        Assert.Equal(new[] { "https://guardiangate.gaberstein.dev/" }, psi.ArgumentList.ToArray());
+        Assert.Null(WebUi.OutsideStart("https://example.com/"));
+    }
+}
+
+// GUARDIANGATE_DATA and GUARDIANGATE_DEVTOOLS work only in Debug builds (the tests); a release build ignores them.
+[Collection("data-dir")]
+public class DebugSwitchTests
+{
+    private static string Source(string file) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", file));
+
+    [Fact]
+    public void TheSwitchesAreReadOnlyInDebugBuilds()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service");
+        foreach (var file in Directory.GetFiles(dir, "*.cs"))
+        {
+            var lines = File.ReadAllLines(file);
+            var debug = false;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.StartsWith("#if DEBUG")) debug = true;
+                else if (line.StartsWith("#else") || line.StartsWith("#endif")) debug = false;
+                if (Regex.IsMatch(line, @"GetEnvironmentVariable\(""GUARDIANGATE_(DATA|DEVTOOLS)""\)"))
+                    Assert.True(debug, $"{Path.GetFileName(file)} line {i + 1} reads a debug switch outside #if DEBUG");
+            }
+        }
+        Assert.Contains("ProtectedFolder.TrialDir", Source("Preview.cs"));
+    }
+
+    [Fact]
+    public void ThePreviewFolderIsUsedWithoutTheEnvironment()
+    {
+        var before = Environment.GetEnvironmentVariable("GUARDIANGATE_DATA");
+        var dir = Path.Combine(Path.GetTempPath(), "gg-trial-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", null);
+            ProtectedFolder.TrialDir = dir;
+            Assert.Equal(dir, ProtectedFolder.Dir);
+            Assert.Equal(dir, ProtectedFolder.Custom);
+        }
+        finally
+        {
+            ProtectedFolder.TrialDir = null;
+            Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", before);
+        }
+#if DEBUG
+        Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", dir);
+        try { Assert.Equal(dir, ProtectedFolder.Dir); }
+        finally { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", before); }
+#endif
+    }
+}

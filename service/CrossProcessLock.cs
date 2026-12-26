@@ -26,9 +26,9 @@ public static class CrossProcessLock
 
     private static Mutex Open(string name)
     {
-        // A trial or test folder (GUARDIANGATE_DATA) gets its own lock in this session with normal rights,
+        // A trial or test folder (ProtectedFolder.Custom) gets its own lock in this session with normal rights,
         // like ProtectedFolder.Ensure keeps normal permissions there.
-        var custom = Environment.GetEnvironmentVariable("GUARDIANGATE_DATA");
+        var custom = ProtectedFolder.Custom;
         if (custom != null)
         {
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(custom).ToLowerInvariant())))[..16];

@@ -120,7 +120,7 @@ public static class CrashLog
     public static void Report(string text)
     {
         try { Clipboard.SetText(text); } catch (Exception) { }
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(IssueUrl) { UseShellExecute = true }); } catch (Exception) { }
+        WebUi.OpenOutside(IssueUrl); // as the signed-in user, not as the administrator
     }
 }
 
