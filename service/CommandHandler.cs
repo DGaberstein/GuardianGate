@@ -83,7 +83,7 @@ public class CommandHandler
         var settings = _store.Load();
         return new JsonObject
         {
-            ["type"] = "state", ["machine"] = Environment.MachineName, ["children"] = children,
+            ["type"] = "state", ["machine"] = Preview.On ? Preview.PcName : Environment.MachineName, ["children"] = children,
             ["dnsFilter"] = DnsFilter.Normalize(settings.DnsFilter), ["localLink"] = settings.LocalLink,
             ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(settings),
             // Where the installed phone app can reach this PC directly at home (empty when the link is off).

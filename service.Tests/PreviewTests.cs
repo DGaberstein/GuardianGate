@@ -48,6 +48,46 @@ public class PreviewTests
     }
 
     [Fact]
+    public void ThePhoneAppAndTheRelayPageHaveTheirPictures()
+    {
+        Assert.Equal(new[] { "p1-phone-today", "p2-phone-rules", "p3-phone-web", "p4-phone-report", "p5-phone-family" }, Preview.Selected(Preview.ParseOnly("phone")));
+        Assert.Equal(new[] { "r1-relay-start" }, Preview.Selected(Preview.ParseOnly("relay")));
+        Assert.Equal(Groups.OrderBy(g => g), Preview.Pictures.Select(p => p.Group).Distinct().OrderBy(g => g));
+    }
+
+    [Fact]
+    public void ThePhonePicturesShowASamplePcName()
+    {
+        // the phone app's Family page names the PC; a picture must never show the real one
+        Assert.NotEqual(Environment.MachineName, Preview.PcName, StringComparer.OrdinalIgnoreCase);
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "CommandHandler.cs"));
+        Assert.Contains("[\"machine\"] = Preview.On ? Preview.PcName : Environment.MachineName", source);
+    }
+
+    [Fact]
+    public void TheRelayPageIsShownOnlyWhilePicturesAreTaken()
+    {
+        // outside a picture run the path is like any other that is not in the program, also when the variable names a file
+        var file = Path.GetTempFileName();
+        var before = Environment.GetEnvironmentVariable(WebUi.RelayPageVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(WebUi.RelayPageVariable, file);
+            Assert.False(Preview.Shooting);
+            Assert.Null(WebUi.File(WebUi.RelayPagePath));
+            Assert.Null(WebUi.File("/" + WebUi.RelayPagePath));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(WebUi.RelayPageVariable, before);
+            File.Delete(file);
+        }
+        static string Source(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", name));
+        // the page shown for its picture cannot call PcBridge
+        Assert.Contains("if (e.Source.StartsWith(WebUi.Origin + WebUi.RelayPagePath, StringComparison.Ordinal)) return;", Source("WebUi.cs"));
+    }
+
+    [Fact]
     public void ANameThatIsNoPictureAndNoGroupIsTold()
     {
         Assert.Empty(Preview.UnknownNames(null));

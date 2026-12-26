@@ -206,7 +206,9 @@ function PinPrompt({ t, onDone }) {
   );
 }
 
-export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
+// pc: the settings window of the program on the PC. pcData: the phone layout, but the numbers come from the
+// program on the PC instead of the relay (the preview's phone window).
+export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLock }) {
   // Set while the PIN prompt is open: the function that gets the typed PIN (or null for Cancel).
   const [pinAsk, setPinAsk] = useState(null);
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
@@ -247,10 +249,10 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
       onState: (s) => setState(s),
       onNotify: (n) => say(t(notifyKey(n.kind, n.detail), { child: n.child || "", detail: n.detail || "", min: String(n.detail || "").split("|")[0] })),
     };
-    const c = pc ? new PcConnection(handlers) : new Connection(pairing, handlers);
+    const c = pc || pcData ? new PcConnection(handlers) : new Connection(pairing, handlers);
     conn.current = c;
     return () => c.close();
-  }, [pairing, pc]);
+  }, [pairing, pc, pcData]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   // A clock for the waiting text and the "as of" line; only runs while there is no answer or the numbers are old.
   const hasState = !!state;
@@ -903,6 +905,28 @@ export function PcApp() {
     <section className="livewrap">
       <div className="phone">
         <Home t={t} lang={lang} pc appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
+      </div>
+    </section>
+  );
+}
+
+// The phone app inside the program on the PC, for the preview and its pictures: the phone's layout and pages,
+// with the PC itself as the source of the numbers. The page comes with the "pc" class on its body; it goes.
+export function PhonePreview() {
+  const [langPref, setLangPref] = useState(() => localStorage.getItem("gg.lang") || "auto");
+  const lang = detectLang(langPref);
+  const t = useMemo(() => makeLiveT(lang), [lang]);
+  useEffect(() => { document.documentElement.lang = lang === "en" ? "en-GB" : lang; localStorage.setItem("gg.lang", langPref); }, [lang, langPref]);
+  useEffect(() => {
+    document.body.classList.remove("pc");
+    document.body.classList.add("live");
+    return () => document.body.classList.remove("live");
+  }, []);
+  return (
+    <section className="livewrap">
+      <div className="phone">
+        <Home t={t} lang={lang} pcData pairing={{ name: t("pair_name_default") }} onUnpair={() => {}} onLock={() => {}}
+          appearance={{ themePref: "dark", setThemePref: () => {}, langPref, setLangPref }} />
       </div>
     </section>
   );

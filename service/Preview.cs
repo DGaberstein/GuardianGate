@@ -83,6 +83,8 @@ public static class Preview
         ("1e-new-account", "dialogs"), ("5b-add-child", "dialogs"), ("5c-other-day", "dialogs"), ("9-problem-report", "dialogs"), ("9b-question", "dialogs"),
         ("w1-settings-today", "web"), ("w2-settings-rules", "web"), ("w3-settings-report", "web"), ("w4-settings-phones", "web"),
         ("w5-settings-protection", "web"), ("w6-settings-web", "web"), ("w7-settings-family", "web"), ("w8-settings-pairing", "web"), ("w9-settings-narrow", "web"),
+        ("p1-phone-today", "phone"), ("p2-phone-rules", "phone"), ("p3-phone-web", "phone"), ("p4-phone-report", "phone"), ("p5-phone-family", "phone"),
+        ("r1-relay-start", "relay"),
         ("6-child-window", "child"), ("6b-child-ask", "child"), ("6c-child-waiting", "child"),
         ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"),
         ("7-child-time-is-up", "notice"), ("7b-child-time-is-up-ask", "notice"), ("7c-child-time-is-up-parent", "notice"), ("7d-child-bedtime", "notice"),
@@ -111,6 +113,9 @@ public static class Preview
     public const string KaiSid = "S-1-5-21-0-0-0-1001", MiaSid = "S-1-5-21-0-0-0-1002", ParentSid = "S-1-5-21-0-0-0-1000";
 
     public static string ParentName => Txt.S("Parent", "Eltern");
+
+    // The PC's name in the preview (the phone app shows it): never this PC's real name.
+    public static string PcName => Txt.S("Family PC", "Familien-PC");
 
     // Sample accounts only: the pictures never show a real account name.
     public static List<WinAccount> Accounts => new()
@@ -302,6 +307,19 @@ public static class Preview
             // the same window made narrow, about the width of a phone: the menu shows icons only
             Web("web-narrow", new (string?, string, string?)[] { (Txt.S("Today", "Heute"), "w9-settings-narrow", null) },
                 () => new WebWindow("GuardianGate") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(430, 860) });
+            // the parent's phone app, fed by the sample family
+            Web("phone", new (string?, string, string?)[]
+            {
+                (null, "p1-phone-today", null), ("Rules", "p2-phone-rules", null), ("Web", "p3-phone-web", null),
+                (Txt.S("Week", "Woche"), "p4-phone-report", null), (Txt.S("Family", "Familie"), "p5-phone-family", null),
+            }, () => new WebWindow("GuardianGate", "#phone") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(390, 844) });
+            // the relay's start page, written to a file by tools/render-status-page.mjs
+            if (Want("r1-relay-start") && !System.IO.File.Exists(Environment.GetEnvironmentVariable(WebUi.RelayPageVariable) ?? ""))
+                Console.WriteLine($"relay: no picture. Run  node tools/render-status-page.mjs <file>  and set {WebUi.RelayPageVariable} to that file.");
+            else
+                Web("relay", new (string?, string, string?)[] { (null, "r1-relay-start", null) },
+                    () => new WebWindow("GuardianGate", "/" + WebUi.RelayPagePath) { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(760, 900) });
+
             Try("add-child", new[] { "5b-add-child" }, () => { using var d = new AddChildDialog(ChildCandidates); Shot(d, "5b-add-child"); });
             Try("exception", new[] { "5c-other-day" }, () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
             Try("uninstall", new[] { "5d-uninstall" }, () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
@@ -447,8 +465,7 @@ internal sealed class PreviewLauncher : ParentWindow
                 () => WarningToast.TimeLeft(5).Show()),
             (Txt.S("Problem report", "Problembericht"), Txt.S("What a parent sees if something goes wrong: Copy, and open an issue on GitHub.", "Was Eltern sehen, wenn etwas schiefgeht: Kopieren und ein Issue auf GitHub öffnen."),
                 () => new CrashDialog(Preview.SampleReport()).ShowDialog(this)),
-            (Txt.S("Phone app", "Handy-App"), Txt.S("Opens the phone app's preview in the browser.", "Öffnet die Vorschau der Handy-App im Browser."),
-                () => Process.Start(new ProcessStartInfo(RelayHosts.Pick(RelayHosts.Primary) + "/app/#demo") { UseShellExecute = true })),
+            (Txt.S("Phone app", "Handy-App"), Txt.S("The parent's phone app with the sample family, in a window the size of a phone.", "Die Handy-App der Eltern mit der Beispielfamilie, in einem Fenster so groß wie ein Handy."), ShowPhone),
         };
         var grid = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(700, 0), WrapContents = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 0) };
         var tones = new[] { GlowTone.Violet, GlowTone.Blue, GlowTone.Pink, GlowTone.Red, GlowTone.Teal, GlowTone.Gold, GlowTone.Violet };
@@ -495,6 +512,22 @@ internal sealed class PreviewLauncher : ParentWindow
         f.Location = new Point(Left + (Width - 640) / 2, Top + 30);
         Hide();
         f.Show();
+    }
+
+    // The phone app in a window of its own, fed by the sample family (no browser and no internet needed).
+    // Without WebView2 the app's own preview opens in the browser instead.
+    private void ShowPhone()
+    {
+        if (!WebUi.Available)
+        {
+            Process.Start(new ProcessStartInfo(RelayHosts.Pick(RelayHosts.Primary) + "/app/#demo") { UseShellExecute = true });
+            return;
+        }
+        var w = new WebWindow("GuardianGate", "#phone") { MinimumSize = Size.Empty, ClientSize = new Size(390, 844), StartPosition = FormStartPosition.Manual };
+        w.Location = new Point(Left + (Width - w.Width) / 2, Math.Max(0, Top + (Height - w.Height) / 2));
+        w.FormClosed += (_, _) => Return(w.Bounds);
+        Hide();
+        w.Show();
     }
 
     private void ShowBlock(string verdict)

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
-import Live, { PcApp } from "./Live.jsx";
+import Live, { PcApp, PhonePreview } from "./Live.jsx";
 import { inPc } from "./pcBridge.js";
 import DotField from "./DotField.jsx";
 import "./style.css";
@@ -14,8 +14,9 @@ function Root() {
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
-  // inside the GuardianGate program on the PC: the settings window
-  if (inPc()) return <><DotField /><PcApp /></>;
+  // inside the GuardianGate program on the PC: the settings window; "#phone" is the phone layout fed by the
+  // program (the preview's "Phone app" window and its pictures)
+  if (inPc()) return <><DotField />{location.hash === "#phone" ? <PhonePreview /> : <PcApp />}</>;
   return <>{<DotField />}{demo ? <App /> : <Live />}</>;
 }
 

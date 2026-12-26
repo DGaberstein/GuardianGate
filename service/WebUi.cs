@@ -55,11 +55,18 @@ public static class WebUi
         }
     }
 
+    // For the picture of the relay's start page: tools/render-status-page.mjs writes the page to a file, this
+    // variable names the file, and a picture run (only then) shows it under this path. The page gets no link to PcBridge.
+    internal const string RelayPageVariable = "GG_SHOT_RELAY_PAGE", RelayPagePath = "_shots/relay.html";
+
     internal static Stream? File(string path)
     {
         path = path.TrimStart('/');
         if (path.Length == 0) path = "index.html";
         if (path.Contains("..") || path.Contains('\\')) return null;
+        if (path == RelayPagePath)
+            return Preview.Shooting && Environment.GetEnvironmentVariable(RelayPageVariable) is { Length: > 0 } file && System.IO.File.Exists(file)
+                ? System.IO.File.OpenRead(file) : null;
         var asm = Assembly.GetExecutingAssembly();
         // Files in subfolders (fonts/) are embedded with the Windows folder separator.
         return asm.GetManifestResourceStream("webui/" + path) ?? asm.GetManifestResourceStream("webui/" + path.Replace('/', '\\'));
@@ -116,6 +123,7 @@ internal sealed class WebWindow : Form
         }
     }
 
+    // page: "#phone" opens the app with that hash; "/path" opens another page of this program.
     public WebWindow(string title, string page = "")
     {
         _page = page;
@@ -186,6 +194,7 @@ internal sealed class WebWindow : Form
         web.WebMessageReceived += async (_, e) =>
         {
             if (!e.Source.StartsWith(WebUi.Origin, StringComparison.Ordinal)) return; // only our own page
+            if (e.Source.StartsWith(WebUi.Origin + WebUi.RelayPagePath, StringComparison.Ordinal)) return; // a page shown for its picture
             JsonObject? msg;
             try { msg = JsonNode.Parse(e.WebMessageAsJson) as JsonObject; } catch (JsonException) { return; }
             if (msg?["id"] is not JsonNode id) return;
@@ -202,7 +211,7 @@ internal sealed class WebWindow : Form
             if (InvokeRequired) BeginInvoke(Post); else Post(); // the answer may come back on another thread
         };
         web.NavigationCompleted += (_, e) => Loaded.TrySetResult();
-        web.Navigate(WebUi.Origin + "index.html" + _page);
+        web.Navigate(WebUi.Origin + (_page.StartsWith('/') ? _page[1..] : "index.html" + _page));
     }
 
     // For the preview screenshots (no message loop there): every step runs here on the window's thread,
