@@ -20,11 +20,15 @@ An open parental control for Windows: the child knows it is there and sees the r
 What it does not do: no hidden screenshots, no keystroke logging, no reading chats.
 
 ## What it looks like
-| Setup | Settings: children and rules | Settings: activity |
+| Settings: today | Settings: weekly plan | Settings: last 7 days |
 |---|---|---|
-| ![Setup wizard](docs/screens/1-setup-welcome.png) | ![Children and rules](docs/screens/3-settings-children.png) | ![Activity](docs/screens/4-settings-activity.png) |
-| **The child's PC: time is up** | **The child's window** | **Protection** |
-| ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) | ![Protection](docs/screens/5-settings-protection.png) |
+| ![Today](docs/screens/w1-settings-today.png) | ![Weekly plan](docs/screens/w2-settings-rules.png) | ![Last 7 days](docs/screens/w3-settings-report.png) |
+| **Settings: websites** | **Settings: pairing a phone** | **Settings: protection** |
+| ![Websites](docs/screens/w6-settings-web.png) | ![Pairing a phone](docs/screens/w8-settings-pairing.png) | ![Protection](docs/screens/w5-settings-protection.png) |
+| **Setup** | **The child's PC: time is up** | **The child's window** |
+| ![Setup wizard](docs/screens/1-setup-welcome.png) | ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) |
+
+All pictures come from one run of `GuardianGate.exe --preview-shots docs/screens` with the same sample family (Kai and Mia).
 
 To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://api.guardiangate.gaberstein.dev/app/#demo.
 

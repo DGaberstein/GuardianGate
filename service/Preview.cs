@@ -29,6 +29,23 @@ public static class Preview
         new(ParentName, ParentSid, true), new("Kai", KaiSid, false), new("Mia", MiaSid, false), new("Guest", "S-1-5-21-0-0-0-1003", false),
     };
 
+    // Accounts the add-child dialog may offer: never the parent's own.
+    public static List<WinAccount> ChildCandidates => Accounts.Where(a => a.Sid != ParentSid).ToList();
+
+    // One sample family for every picture: Kai, 2 h on school days and 3 h at the weekend, bedtime 21:30 to 08:00
+    // every day, 95 minutes used today; Mia with the youngest preset and a list of allowed sites.
+    public static readonly TimeOnly BedStart = new(21, 30), BedEnd = new(8, 0);
+    public const int UsedToday = 95;
+
+    public static ChildLink SampleKai(DateOnly today)
+    {
+        var week = ScheduleText.WeekOrder.Select(d => new DayRule(d is DayOfWeek.Saturday or DayOfWeek.Sunday ? 180 : 120, true, BedStart, BedEnd)).ToArray();
+        return WeekModel.ToLink(new ChildLink("kai", "Kai", KaiSid, 120, Web: new WebFilterSettings(Blocked: new() { "tiktok.com", "roblox.com" })), week) with
+        {
+            Exceptions = new() { new DayException(today.AddDays(5), today.AddDays(7), new DayRule(300, false), Txt.S("Holidays", "Ferien")) },
+        };
+    }
+
     public static int Run()
     {
         On = true;
@@ -54,11 +71,7 @@ public static class Preview
     public static void Seed()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var kai = WeekModel.ToLink(new ChildLink("kai", "Kai", KaiSid, 120, Web: new WebFilterSettings(Blocked: new() { "tiktok.com", "roblox.com" })),
-            Presets.Week(Presets.All[1])) with
-        {
-            Exceptions = new() { new DayException(today.AddDays(5), today.AddDays(7), new DayRule(300, false), Txt.S("Holidays", "Ferien")) },
-        };
+        var kai = SampleKai(today);
         var mia = WeekModel.ToLink(new ChildLink("mia", "Mia", MiaSid, 90, Web: new WebFilterSettings(OnlyAllowed: new() { "wikipedia.org", "kinder.wdr.de" })),
             Presets.Week(Presets.All[0]));
         new SettingsStore().Save(new FamilySettings(new() { kai, mia }));
@@ -69,7 +82,7 @@ public static class Preview
         for (var i = 6; i >= 0; i--)
         {
             var day = today.AddDays(-i);
-            var kaiMinutes = i == 0 ? 95 : 70 + rnd.Next(80);
+            var kaiMinutes = i == 0 ? UsedToday : 70 + rnd.Next(80);
             usage.Add(KaiSid, day, kaiMinutes * 60);
             usage.Add(MiaSid, day, (i == 0 ? 40 : 30 + rnd.Next(50)) * 60);
             foreach (var (app, share) in new[] { ("Minecraft", 0.45), ("Microsoft Edge", 0.25), ("YouTube", 0.2), ("Rechner", 0.1) })
@@ -164,12 +177,23 @@ public static class Preview
                 if (!WebUi.Available) { Console.WriteLine("web-settings: WebView2 or the page files are missing"); return; }
                 using var w = new WebWindow("GuardianGate") { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), ShowInTaskbar = false };
                 w.Show();
-                foreach (var (tab, name) in new[] { ((string?)null, "w1-settings-today"), ("Rules", "w2-settings-rules"), (Txt.S("Week", "Woche"), "w3-settings-report"), ("Phones", "w4-settings-phones"), ("Protection", "w5-settings-protection") })
+                var pages = new (string? Tab, string Name, string? Then)[]
                 {
-                    if (w.Shot(Path.Combine(outDir, name + ".png"), tab)) done++; else { Console.WriteLine("web-settings: the page did not load"); break; }
+                    (null, "w1-settings-today", null), ("Rules", "w2-settings-rules", null), (Txt.S("Week", "Woche"), "w3-settings-report", null),
+                    ("Phones", "w4-settings-phones", null), ("Protection", "w5-settings-protection", null), ("Web", "w6-settings-web", null),
+                    (Txt.S("Family", "Familie"), "w7-settings-family", null),
+                    ("Phones", "w8-settings-pairing", "document.querySelector('.view.on > .btn:last-of-type')?.click()"),
+                };
+                foreach (var (tab, name, then) in pages)
+                {
+                    if (w.Shot(Path.Combine(outDir, name + ".png"), tab, then)) done++; else { Console.WriteLine("web-settings: the page did not load"); break; }
                 }
+                // the same window made narrow, about the width of a phone: the menu shows icons only
+                w.MinimumSize = Size.Empty;
+                w.ClientSize = new Size(430, 860);
+                if (w.Shot(Path.Combine(outDir, "w9-settings-narrow.png"), Txt.S("Today", "Heute"))) done++;
             });
-            Try("add-child", () => { using var d = new AddChildDialog(Accounts); Shot(d, "5b-add-child"); });
+            Try("add-child", () => { using var d = new AddChildDialog(ChildCandidates); Shot(d, "5b-add-child"); });
             Try("exception", () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
             Try("uninstall", () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
             Try("child-window", () =>
@@ -245,14 +269,20 @@ public static class Preview
     };
 
     // What the service would tell the child's window.
-    public static JsonObject ChildStatus(string verdict) => new()
+    public static JsonObject ChildStatus(string verdict)
+    {
+        var limit = RuleEngine.RuleFor(SampleKai(DateOnly.FromDateTime(DateTime.Now)), DateOnly.FromDateTime(DateTime.Now)).LimitMinutes;
+        return ChildStatus(verdict, limit);
+    }
+
+    private static JsonObject ChildStatus(string verdict, int limit) => new()
     {
         ["type"] = "status", ["linked"] = true, ["name"] = "Kai", ["verdict"] = verdict,
-        ["minutesLeft"] = verdict == "Allowed" ? 25 : 0, ["usedMinutes"] = 95, ["limitMinutes"] = 120,
-        ["bedtimeAt"] = verdict == "Allowed" ? "20:30" : null, ["freeAt"] = verdict == "Bedtime" ? "07:00" : null,
+        ["minutesLeft"] = verdict == "Allowed" ? limit - UsedToday : 0, ["usedMinutes"] = UsedToday, ["limitMinutes"] = limit,
+        ["bedtimeAt"] = verdict == "Allowed" ? BedStart.ToString("HH:mm") : null, ["freeAt"] = verdict == "Bedtime" ? BedEnd.ToString("HH:mm") : null,
         ["secondsUntilSignOut"] = verdict == "Allowed" ? null : 165,
         ["parents"] = new JsonArray(Txt.S("Parent", "Eltern")),
-        ["ask"] = FakeAsk(), ["asksLeft"] = _fakeAsksLeft, ["web"] = new JsonObject { ["on"] = true, ["mode"] = "block", ["safeSearch"] = true, ["noPrivate"] = true }, ["dailyMinutes"] = 120,
+        ["ask"] = FakeAsk(), ["asksLeft"] = _fakeAsksLeft, ["web"] = new JsonObject { ["on"] = true, ["mode"] = "block", ["safeSearch"] = true, ["noPrivate"] = true }, ["dailyMinutes"] = limit,
     };
 
     // In the preview a request for more time is "answered" with yes after 6 seconds, so the whole flow can be seen.

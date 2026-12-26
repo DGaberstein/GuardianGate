@@ -1024,7 +1024,7 @@ internal sealed class BlockScreen
         _ask.Changed += Relayout;
 
         column.Controls.AddRange(new Control[] { brand, _title, _info, _dots, _countdown, _actions, _asksLeft, _card });
-        if (_preview)
+        if (_preview && !Preview.Shooting) // the pictures show the notice as a child sees it
         {
             var close = Look.Button(Txt.S("Close preview (Esc)", "Vorschau schließen (Esc)"));
             close.Click += (_, _) => Hide();

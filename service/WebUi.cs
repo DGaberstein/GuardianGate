@@ -175,7 +175,7 @@ internal sealed class WebWindow : Form
     // For the preview screenshots (no message loop there): every step runs here on the window's thread,
     // waiting with DoEvents, so nothing touches WebView2 from another thread.
     public readonly TaskCompletionSource Loaded = new();
-    public bool Shot(string file, string? click = null)
+    public bool Shot(string file, string? click = null, string? then = null)
     {
         static void Wait(Func<bool> until, int ms)
         {
@@ -188,6 +188,12 @@ internal sealed class WebWindow : Form
         {
             var js = _view.CoreWebView2.ExecuteScriptAsync($"[...document.querySelectorAll('.nav button')].find(b => b.textContent.includes({JsonSerializer.Serialize(click)}))?.click()");
             Wait(() => js.IsCompleted, 5000);
+        }
+        if (then != null)
+        {
+            Wait(() => false, 800);
+            var more = _view.CoreWebView2.ExecuteScriptAsync(then);
+            Wait(() => more.IsCompleted, 5000);
         }
         Wait(() => false, 1800);
         if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1")

@@ -152,6 +152,36 @@ public class SetupModelTests
         Assert.Contains(Preview.Accounts, a => a.Sid == Preview.ParentSid && a.IsAdministrator);
     }
 
+    [Fact]
+    public void ThePreviewPicturesShowOneSampleFamily()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var kai = Preview.SampleKai(today);
+        // the same bedtime on every day and in every picture
+        foreach (var day in WeekModel.FromLink(kai))
+        {
+            Assert.True(day.BedtimeOn);
+            Assert.Equal(Preview.BedStart, day.Start);
+            Assert.Equal(Preview.BedEnd, day.End);
+        }
+        var rule = RuleEngine.RuleFor(kai, today);
+        foreach (var verdict in new[] { "Allowed", "OutOfTime", "Bedtime" })
+        {
+            var s = Preview.ChildStatus(verdict);
+            Assert.Equal(rule.LimitMinutes, s["limitMinutes"]!.GetValue<int>());
+            Assert.Equal(Preview.UsedToday, s["usedMinutes"]!.GetValue<int>());
+            if (verdict == "Allowed")
+            {
+                Assert.Equal(rule.LimitMinutes - Preview.UsedToday, s["minutesLeft"]!.GetValue<int>());
+                Assert.Equal(Preview.BedStart.ToString("HH:mm"), s["bedtimeAt"]!.GetValue<string>());
+            }
+            if (verdict == "Bedtime") Assert.Equal(Preview.BedEnd.ToString("HH:mm"), s["freeAt"]!.GetValue<string>());
+        }
+        // the parent's own account is never offered as a child
+        Assert.DoesNotContain(Preview.ChildCandidates, a => a.Sid == Preview.ParentSid);
+        Assert.Contains("!Preview.Shooting", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "ChildWindow.cs")));
+    }
+
     private const string Me = "S-1-5-21-1001";
     private static List<WinAccount> Accounts() => new()
     {
