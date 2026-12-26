@@ -67,6 +67,8 @@ phones from earlier versions are kept.
   the website's, a status has a small lamp, dividing lines are rows of dots and labels are in plain letters. Behind
   the page is the website's dot grid, and a long page has a thin thumb at its right edge in place of Windows' scroll
   bar. The child's window, the warning note and the notice are built from the same parts.
+- The purple dots behind a page follow the pointer without a timer, so an open window that is left alone does no
+  work for them.
 - With Windows animations turned off, the PC program shows every change at once.
 - A name with an "&" is shown as typed in a choice list and beside a switch.
 

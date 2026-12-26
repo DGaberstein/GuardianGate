@@ -62,7 +62,7 @@ internal sealed class WindowSwap : ApplicationContext
 }
 
 // A window with a header, a scrolling page and buttons at the bottom.
-internal abstract class ParentWindow : Form
+internal abstract class ParentWindow : Form, IMessageFilter
 {
     // The page scrolls with Windows' own scroll bar, so the wheel, the keys and a finger on a touch screen scroll it
     // as they always do. That bar is not in the look: while it is there, a strip lies over it and shows what the
@@ -119,11 +119,10 @@ internal abstract class ParentWindow : Form
         Page.Scroll += (_, _) => ScrollStarted();
         Page.MouseWheel += (_, _) => ScrollStarted();
         Page.ControlAdded += (_, e) => HookWheel(e.Control!);
-        // The purple dots of the page follow the pointer while this window is the one in use (see PaintBackdrop).
-        _follow.Tick += (_, _) => FollowPointer();
-        Activated += (_, _) => _follow.Start();
-        Deactivate += (_, _) => { _follow.Stop(); _pointer = null; PlaceSpot(); };
-        FormClosed += (_, _) => { _follow.Dispose(); _scrollEnd.Dispose(); };
+        // The purple dots of the page follow the pointer while this window is the one in use (see FollowPointer).
+        Activated += (_, _) => { Watch(true); FollowPointer(); };
+        Deactivate += (_, _) => { Watch(false); _pointer = null; PlaceSpot(); };
+        FormClosed += (_, _) => { Watch(false); _scrollEnd.Dispose(); };
         FormClosing += (_, e) =>
         {
             if (CloseAllowed(Busy, e.CloseReason)) return;
@@ -268,17 +267,46 @@ internal abstract class ParentWindow : Form
     private const int GridAlpha = 17;   // the faint dots: rgba(255, 255, 255, .065), from 0 to 255
     private const int SpotReach = 216;  // the purple dots: a circle of 300 px that is clear from 72 % of it on,
     private const int SpotAlpha = 153;  // and lets 60 % through in its middle
-    private readonly System.Windows.Forms.Timer _follow = new() { Interval = 33 };
+    private const int SpotPause = 33;   // ms from one place of the purple dots to the next: the page is not drawn more often
     private Point? _pointer;            // where the pointer is, in the page; null while it is elsewhere
     private Point? _spot;               // where the purple dots are drawn
+    private long _spotMoved;            // when the pointer last moved them
+    private bool _watching;
 
     private int PageWidth => _pagePlace.ClientSize.Width; // the width of the page as it is seen, the strip included
+
+    // Windows tells when the pointer moves over a window of this program or leaves one, and this window listens
+    // while it is the one in use. No timer asks where the pointer is, so a window that is left alone does no work
+    // for what is behind its page.
+    private void Watch(bool on)
+    {
+        if (on == _watching) return;
+        _watching = on;
+        if (on) Application.AddMessageFilter(this); else Application.RemoveMessageFilter(this);
+    }
+
+    bool IMessageFilter.PreFilterMessage(ref Message m)
+    {
+        // what the mouse does in a window (0x0200 to 0x020E: it moves, a button, the wheel), a move over a frame
+        // (0x00A0), and the pointer resting in a window or leaving one (0x02A0 to 0x02A3)
+        if (m.Msg is (>= 0x0200 and <= 0x020E) or 0x00A0 or (>= 0x02A0 and <= 0x02A3)) FollowPointer();
+        return false; // seen, not taken
+    }
 
     private void FollowPointer()
     {
         if (!Page.IsHandleCreated || !Visible) return;
         var p = Page.PointToClient(Cursor.Position);
-        _pointer = new Rectangle(0, 0, PageWidth, Page.ClientSize.Height).Contains(p) && Anim.Motion ? p : null;
+        if (!new Rectangle(0, 0, PageWidth, Page.ClientSize.Height).Contains(p) || !Anim.Motion)
+        {
+            _pointer = null; // off the page: the dots go back to their place at once
+            PlaceSpot();
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (now - _spotMoved < SpotPause) return; // too soon after the last move: the next one brings the dots up
+        _pointer = p;
+        _spotMoved = now;
         PlaceSpot();
     }
 

@@ -196,6 +196,22 @@ public class NativeLookTests
         Assert.Contains("Page.DisplayRectangle.Height + Page.Padding.Vertical", Source("SetupUi.cs"));
     }
 
+    // An open window that is left alone does no work for what is behind its page: no timer asks where the pointer is.
+    [Fact]
+    public void TheDotGridFollowsThePointerWithoutATimer()
+    {
+        var window = Source("SetupUi.cs");
+        Assert.DoesNotContain("Interval = 33", window);
+        // Windows tells when the pointer moves; the window listens while it is the one in use, and no longer
+        Assert.Contains("Activated += (_, _) => { Watch(true); FollowPointer(); };", window);
+        Assert.Contains("Deactivate += (_, _) => { Watch(false); _pointer = null; PlaceSpot(); };", window);
+        Assert.Contains("FormClosed += (_, _) => { Watch(false); _scrollEnd.Dispose(); };", window);
+        Assert.Contains("if (on) Application.AddMessageFilter(this); else Application.RemoveMessageFilter(this);", window);
+        // the one timer a parent window has for its page ends a scroll, and stops at its first tick
+        Assert.Equal(new[] { "Timer _scrollEnd = new()" }, Regex.Matches(window, @"Timer \w+ = new\(\)").Select(m => m.Value));
+        Assert.Contains("_scrollEnd.Tick += (_, _) => { _scrollEnd.Stop();", window);
+    }
+
     // A picture shows a window as the screen does: what lies in front is in front. (Windows draws the controls of
     // one parent into a picture the other way round.)
     [Fact]
