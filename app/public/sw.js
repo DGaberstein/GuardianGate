@@ -12,7 +12,9 @@ const TEXT = {
     bedtime: (c) => [`Bedtime for ${c}`, "The PC shows the bedtime notice."],
     "got-around": (c) => [`${c} got around the notice`, "The notice was closed or pushed aside, so GuardianGate signed them out."],
     "wrong-password": (c) => [`Wrong parent passwords on ${c}'s PC`, "5 wrong tries on the notice. It waits before the next try."],
-    "parent-used": (c, d) => [`Parent password used on ${c}'s PC`, d ? `Signed in as ${d}.` : "A parent signed in on the notice."],
+    "parent-used": (c, d) => d === "PIN"
+      ? [`Parent PIN used on ${c}'s PC`, "A parent opened the notice with the GuardianGate PIN."]
+      : [`Parent password used on ${c}'s PC`, d ? `Signed in as ${d}.` : "A parent signed in on the notice."],
     "other-browser": (c, d) => [`${c} used ${d || "another browser"}`, "The website rules only work in Edge and Chrome."],
     problem: (c, d) => d === "admin"
       ? [`${c} has an administrator account`, "GuardianGate can be switched off from it. Make it a standard account on the PC."]
@@ -26,7 +28,9 @@ const TEXT = {
     bedtime: (c) => [`Schlafenszeit für ${c}`, "Der PC zeigt den Schlafenszeit-Hinweis."],
     "got-around": (c) => [`${c} hat den Hinweis umgangen`, "Der Hinweis wurde geschlossen oder verdeckt, darum hat GuardianGate abgemeldet."],
     "wrong-password": (c) => [`Falsche Eltern-Passwörter am PC von ${c}`, "5 falsche Versuche am Hinweis. Vor dem nächsten Versuch gibt es eine Wartezeit."],
-    "parent-used": (c, d) => [`Eltern-Passwort am PC von ${c} benutzt`, d ? `Angemeldet als ${d}.` : "Ein Elternteil hat sich am Hinweis angemeldet."],
+    "parent-used": (c, d) => d === "PIN"
+      ? [`Eltern-PIN am PC von ${c} benutzt`, "Ein Elternteil hat den Hinweis mit der GuardianGate-PIN geöffnet."]
+      : [`Eltern-Passwort am PC von ${c} benutzt`, d ? `Angemeldet als ${d}.` : "Ein Elternteil hat sich am Hinweis angemeldet."],
     "other-browser": (c, d) => [`${c} hat ${d || "einen anderen Browser"} benutzt`, "Die Website-Regeln wirken nur in Edge und Chrome."],
     problem: (c, d) => d === "admin"
       ? [`${c} hat ein Administrator-Konto`, "Damit kann GuardianGate ausgeschaltet werden. Mach es am PC zu einem Standard-Konto."]

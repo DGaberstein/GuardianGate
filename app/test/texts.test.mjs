@@ -49,6 +49,20 @@ test("a problem alert about an administrator child has its own texts", () => {
   assert.match(alerts, /AdminChild = "admin"/);
 });
 
+test("a sign-in with the parent PIN is told as a PIN, not as an account", () => {
+  const pin = /const string Who = "([^"]+)"/.exec(fs.readFileSync(new URL("../../service/ParentPin.cs", import.meta.url), "utf8"))[1];
+  assert.equal(notifyKey("parent-used", pin), "ntf_parent-used_pin");
+  assert.equal(notifyKey("parent-used", "Mum"), "ntf_parent-used");
+  for (const lang of ["en", "de"]) {
+    assert.ok(LIVE[lang]["ntf_parent-used_pin"].includes("{child}"));
+    assert.doesNotMatch(LIVE[lang]["ntf_parent-used_pin"], /\{detail\}/);
+    const [title, body] = swText[lang]["parent-used"]("Kai", pin);
+    assert.ok(title.includes("Kai") && title.includes("PIN"));
+    assert.doesNotMatch(body, /(as|als) PIN/);
+    assert.notEqual(body, swText[lang]["parent-used"]("Kai", "Mum")[1]);
+  }
+});
+
 test("the other-browser alert names the browser", () => {
   assert.ok(kinds.includes("other-browser"));
   assert.equal(swText.en["other-browser"]("Kai", "Firefox")[0], "Kai used Firefox");

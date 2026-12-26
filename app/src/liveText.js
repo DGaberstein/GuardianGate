@@ -188,6 +188,7 @@ export const LIVE = {
     "ntf_got-around": "{child} got around the notice and was signed out.",
     "ntf_wrong-password": "5 wrong parent passwords on {child}'s PC.",
     "ntf_parent-used": "Parent password used on {child}'s PC ({detail}).",
+    "ntf_parent-used_pin": "The parent PIN was used on {child}'s PC.",
     "ntf_other-browser": "{child} used {detail}. The website rules only work in Edge and Chrome.",
     ntfk_problem: "GuardianGate has a problem on the PC",
     ntf_problem: "GuardianGate on the PC cannot read its settings, so the rules may not apply. Check the rules on the PC.",
@@ -466,6 +467,7 @@ export const LIVE = {
     "ntf_got-around": "{child} hat den Hinweis umgangen und wurde abgemeldet.",
     "ntf_wrong-password": "5 falsche Eltern-Passwörter am PC von {child}.",
     "ntf_parent-used": "Eltern-Passwort am PC von {child} benutzt ({detail}).",
+    "ntf_parent-used_pin": "Die Eltern-PIN wurde am PC von {child} benutzt.",
     "ntf_other-browser": "{child} hat {detail} benutzt. Die Website-Regeln wirken nur in Edge und Chrome.",
     ntfk_problem: "GuardianGate hat ein Problem am PC",
     ntf_problem: "GuardianGate am PC kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Prüfe die Regeln am PC.",
@@ -560,9 +562,11 @@ export const LIVE = {
   },
 };
 
-// The text for an alert: a problem alert has its own text per detail (ProblemDetails in service/Alerts.cs).
+// The text for an alert: a problem alert has its own text per detail (ProblemDetails in service/Alerts.cs), and a
+// sign-in with the parent PIN (detail ParentPin.Who, "PIN") has its own text instead of an account name.
 export function notifyKey(kind, detail) {
-  const special = kind === "problem" && detail ? "ntf_problem_" + detail : null;
+  const special = kind === "problem" && detail ? "ntf_problem_" + detail
+    : kind === "parent-used" && detail === "PIN" ? "ntf_parent-used_pin" : null;
   return special && LIVE.en[special] ? special : "ntf_" + kind;
 }
 
