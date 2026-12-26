@@ -61,6 +61,55 @@ public class RulesEditorTests
     }
 
     [Fact]
+    public void SwitchingToBlockKeepsTheAllowedListForLater()
+    {
+        var cur = new WebFilterSettings(Blocked: new() { "tiktok.com" }, OnlyAllowed: new() { "school.edu" });
+        var block = RulesEditor.WebFrom(cur, true, true, true, new() { "tiktok.com" }, new() { "school.edu" }, onlyMode: false);
+        Assert.Empty(block.OnlyAllowed!); // block mode is in force
+        Assert.Equal(new[] { "school.edu" }, block.KeptOnlyAllowed);
+        Assert.Equal(new[] { "tiktok.com" }, WebFilterPolicy.Build(block)!.Blocklist);
+
+        var link = new ChildLink("kai", "Kai", "S-1-5-21-5", 120, Web: block);
+        using var editor = new RulesEditor();
+        editor.Load(link);
+        var back = editor.Apply(link);
+        Assert.Equal(new[] { "school.edu" }, back.Web!.KeptOnlyAllowed);
+        Assert.Empty(back.Web.OnlyAllowed!);
+
+        var only = RulesEditor.WebFrom(block, true, true, true, new() { "tiktok.com" }, new() { "school.edu" }, onlyMode: true);
+        Assert.Equal(new[] { "school.edu" }, only.OnlyAllowed);
+        Assert.Null(only.KeptOnlyAllowed);
+    }
+
+    [Fact]
+    public void AStoredValueOffTheStepsIsShownAsItIs()
+    {
+        var link = WeekModel.ToLink(new ChildLink("kai", "Kai", "S-1-5-21-5", 100),
+            Enumerable.Range(0, 7).Select(i => new DayRule(i == 0 ? 100 : i == 1 ? 5 : 120, true, new TimeOnly(20, 50), new TimeOnly(7, 5))).ToArray());
+        using var editor = new RulesEditor();
+        editor.Load(link);
+        var back = editor.Apply(link);
+        var days = WeekModel.FromLink(back);
+        Assert.Equal(100, days[0].LimitMinutes);
+        Assert.Equal(5, days[1].LimitMinutes);
+        Assert.Equal(new TimeOnly(20, 50), days[0].Start);
+        Assert.Equal(new TimeOnly(7, 5), days[0].End);
+        Assert.Null(editor.Problem());
+    }
+
+    [Fact]
+    public void EqualBedtimeTimesAreRefusedWithAMessage()
+    {
+        var link = new ChildLink("kai", "Kai", "S-1-5-21-5", 120, BedtimeOn: true, BedtimeStart: new TimeOnly(21, 0), BedtimeEnd: new TimeOnly(21, 0));
+        using var editor = new RulesEditor();
+        editor.Load(link);
+        Assert.NotNull(editor.Problem());
+        var off = link with { BedtimeOn = false };
+        editor.Load(off);
+        Assert.Null(editor.Problem());
+    }
+
+    [Fact]
     public void WizardAndSettingsWindowsCanBeBuilt()
     {
         using var dialog = new ExceptionDialog(new DayRule(120));

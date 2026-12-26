@@ -6,7 +6,7 @@ import { useTheme } from "./theme.js";
 import Dots, { dotTime } from "./Dots.jsx";
 import Hero from "./Hero.jsx";
 import TabIcon from "./TabIcon.jsx";
-import { timeChoices } from "./timeField.js";
+import { timeChoices, minuteChoices, equalBedtime } from "./timeField.js";
 import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
@@ -23,7 +23,6 @@ const TABS = ["today", "rules", "web", "report", "family"];
 // In the program on the PC: no phone pairing of its own, but the PC's phones and protection.
 const PC_TABS = ["today", "rules", "web", "report", "family", "phones", "protection"];
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const MINUTES = [...Array.from({ length: 49 }, (_, i) => i * 15), 1440];
 const COLORS = ["var(--glow-violet)", "var(--glow-teal)", "var(--glow-blue)", "var(--glow-pink)"];
 
 // Bedtime field: always 24-hour ("20:30"), whatever the Windows or phone region says. The browser's own time
@@ -492,10 +491,10 @@ function SaveButton({ t, busy, unsaved, onClick }) {
 }
 
 function MinuteSelect({ t, value, onChange, label, disabled }) {
-  const nearest = MINUTES.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a), 0);
+  // A stored value between the steps stays as it is (no silent rounding on Save).
   return (
-    <select aria-label={label} value={nearest} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
-      {MINUTES.map((m) => <option key={m} value={m}>{minutesLabel(t, m)}</option>)}
+    <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+      {minuteChoices(value).map((m) => <option key={m} value={m}>{minutesLabel(t, m)}</option>)}
     </select>
   );
 }
@@ -535,6 +534,7 @@ function Rules({ t, lang, kid, send: sendNow, say, drafts, onUnsaved }) {
 
   // Only the changed days go to the PC, with the plan they were changed on; the PC refuses an outdated save.
   const save = async () => {
+    if (week.some(equalBedtime)) { say(t("err_same_bedtime")); return; }
     const days = changedDays(draft.base, Object.fromEntries(DAYS.map((d, i) => [d, week[i]])));
     if (Object.keys(days).length === 0) { resetDraft(draft); say(t("t_saved")); return; }
     const reply = await send({ type: "update-child", childId: kid.childId, week: days, ...(draft.rev ? { rulesRev: draft.rev } : {}) }, t("t_saved"));
@@ -621,7 +621,8 @@ function AddException({ t, start, busy, onAdd, onCancel }) {
   const [bedStart, setBedStart] = useState(start.bedtimeStart);
   const [bedEnd, setBedEnd] = useState(start.bedtimeEnd);
   const [note, setNote] = useState("");
-  const valid = from && to && to >= from && to >= today;
+  const sameTimes = equalBedtime({ bedtimeOn: bed, bedtimeStart: bedStart, bedtimeEnd: bedEnd });
+  const valid = from && to && to >= from && to >= today && !sameTimes;
   return (
     <div className="card">
       <div className="grid2">
@@ -636,6 +637,7 @@ function AddException({ t, start, busy, onAdd, onCancel }) {
           <TimeField value={bedEnd} disabled={!bed} onChange={setBedEnd} label={t("exc_to")} />
         </div>
       </div>
+      {sameTimes && <p className="err" role="alert">{t("err_same_bedtime")}</p>}
       <label className="field"><span>{t("exc_note")}</span><input value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="actions">
         <button className="btn" disabled={!valid || busy}
@@ -650,7 +652,7 @@ const webForm = (kid) => {
   const w = kid.web ?? {};
   return {
     on: !!w.on, safe: w.safeSearch ?? true, priv: w.noPrivateWindows ?? true,
-    blocked: (w.blocked ?? []).join("\n"), only: (w.onlyAllowed ?? []).join("\n"),
+    blocked: (w.blocked ?? []).join("\n"), only: ((w.onlyAllowed ?? []).length > 0 ? w.onlyAllowed : w.keptOnlyAllowed ?? []).join("\n"),
     mode: (w.onlyAllowed ?? []).length > 0 ? "only" : "block",
   };
 };
@@ -667,7 +669,9 @@ function Web({ t, kid, send: sendNow, drafts, onUnsaved }) {
   const save = async () => {
     const reply = await send({
       type: "update-child", childId: kid.childId,
-      web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [] },
+      web: { on, safeSearch: safe, noPrivateWindows: priv, blocked: sites(blocked), onlyAllowed: mode === "only" ? sites(only) : [],
+        // the allowed list is kept for later while blocking is chosen (the PC never uses it for the rules)
+        keptOnlyAllowed: mode === "only" ? [] : sites(only) },
     }, t("t_saved"));
     const after = reply?.children?.find((k) => k.childId === kid.childId);
     if (reply) clearForm(after ? webForm(after) : form);

@@ -230,8 +230,26 @@ internal sealed class RulesEditor : FlowLayoutPanel
     private List<DayException> _exceptionList = new();
 
     // Times of day in 15-minute steps.
-    public static IEnumerable<(string, int)> Times() => Enumerable.Range(0, 96).Select(i => ($"{i / 4:00}:{i % 4 * 15:00}", i * 15));
-    public static IEnumerable<(string, int)> Durations() => WeekModel.MinuteChoices.Select(m => (WeekModel.Format(m, Ui.German), m));
+    // A stored value between the steps (from a phone or gg) is added, so loading and saving never changes it.
+    public static IEnumerable<(string, int)> Times(int? stored = null) =>
+        Enumerable.Range(0, 96).Select(i => i * 15).Concat(stored is int v && v is >= 0 and < 24 * 60 && v % 15 != 0 ? new[] { v } : Array.Empty<int>())
+            .Order().Select(m => ($"{m / 60:00}:{m % 60:00}", m));
+    public static IEnumerable<(string, int)> Durations(int? stored = null) =>
+        (stored is int v ? WeekModel.ChoicesWith(v) : WeekModel.MinuteChoices).Select(m => (WeekModel.Format(m, Ui.German), m));
+
+    // The message for a week that cannot be saved as it is, or null.
+    public string? Problem() => GetWeek().Any(ScheduleText.EqualBedtime)
+        ? Txt.S("A bedtime cannot start and end at the same time. Change From or To.", "Eine Schlafenszeit kann nicht zur selben Zeit beginnen und enden. Ändere Von oder Bis.")
+        : null;
+
+    // The web rules from the screen: "block" keeps the allowed list aside (KeptOnlyAllowed) instead of deleting it.
+    public static WebFilterSettings WebFrom(WebFilterSettings cur, bool on, bool safeSearch, bool noPrivate, List<string> blocked, List<string> only, bool onlyMode) =>
+        cur with
+        {
+            On = on, SafeSearch = safeSearch, NoPrivateWindows = noPrivate, Blocked = blocked,
+            OnlyAllowed = onlyMode ? only : new List<string>(),
+            KeptOnlyAllowed = !onlyMode && only.Count > 0 ? only : null,
+        };
 
     public RulesEditor()
     {
@@ -328,7 +346,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var w = link.Web ?? new WebFilterSettings();
         _webOn.Checked = w.On; _safeSearch.Checked = w.SafeSearch; _noPrivate.Checked = w.NoPrivateWindows;
         _blocked.Box.Text = string.Join(Environment.NewLine, w.Blocked ?? new());
-        _only.Box.Text = string.Join(Environment.NewLine, w.OnlyAllowed ?? new());
+        _only.Box.Text = string.Join(Environment.NewLine, w.OnlyAllowed is { Count: > 0 } ? w.OnlyAllowed : w.KeptOnlyAllowed ?? new());
         _modeOnly.Checked = (w.OnlyAllowed?.Count ?? 0) > 0;
         _modeBlock.Checked = !_modeOnly.Checked;
         ShowListMode();
@@ -343,11 +361,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         var name = ChildName.Length > 0 ? ChildName : link.ChildName;
         var cur = link.Web ?? new WebFilterSettings();
         // Both lists are kept; "only these sites" is in force while that mode is chosen and its list is not empty.
-        var web = cur with
-        {
-            On = _webOn.Checked, SafeSearch = _safeSearch.Checked, NoPrivateWindows = _noPrivate.Checked,
-            Blocked = Sites(_blocked), OnlyAllowed = _modeOnly.Checked ? Sites(_only) : new List<string>(),
-        };
+        var web = WebFrom(cur, _webOn.Checked, _safeSearch.Checked, _noPrivate.Checked, Sites(_blocked), Sites(_only), _modeOnly.Checked);
         return WeekModel.ToLink(link, GetWeek()) with { ChildName = name, Web = web, Exceptions = _exceptionList.Count == 0 ? null : _exceptionList.ToList() };
     }
 
@@ -355,10 +369,12 @@ internal sealed class RulesEditor : FlowLayoutPanel
     {
         for (var i = 0; i < 7; i++)
         {
-            _time[i].SelectValue(WeekModel.Nearest(days[i].LimitMinutes));
+            var from = days[i].Start.Hour * 60 + days[i].Start.Minute;
+            var to = days[i].End.Hour * 60 + days[i].End.Minute;
+            _time[i].SetItems(Durations(days[i].LimitMinutes)); _time[i].SelectValue(days[i].LimitMinutes);
             _bedOn[i].Checked = days[i].BedtimeOn;
-            _bedFrom[i].SelectValue(days[i].Start.Hour * 60 + days[i].Start.Minute);
-            _bedTo[i].SelectValue(days[i].End.Hour * 60 + days[i].End.Minute);
+            _bedFrom[i].SetItems(Times(from)); _bedFrom[i].SelectValue(from);
+            _bedTo[i].SetItems(Times(to)); _bedTo[i].SelectValue(to);
             _bedFrom[i].Enabled = _bedTo[i].Enabled = days[i].BedtimeOn;
         }
     }
@@ -460,9 +476,11 @@ internal sealed class ExceptionDialog : Form
         _from.SetItems(dates); _from.SelectedIndex = 0;
         _to.SetItems(dates); _to.SelectedIndex = 0;
         _from.SelectedIndexChanged += (_, _) => { if (_to.SelectedValue < _from.SelectedValue) _to.SelectValue(_from.SelectedValue); };
-        _time.SetItems(RulesEditor.Durations()); _time.SelectValue(WeekModel.Nearest(start.LimitMinutes));
-        _bedFrom.SetItems(RulesEditor.Times()); _bedFrom.SelectValue(start.Start.Hour * 60 + start.Start.Minute);
-        _bedTo.SetItems(RulesEditor.Times()); _bedTo.SelectValue(start.End.Hour * 60 + start.End.Minute);
+        var startFrom = start.Start.Hour * 60 + start.Start.Minute;
+        var startTo = start.End.Hour * 60 + start.End.Minute;
+        _time.SetItems(RulesEditor.Durations(start.LimitMinutes)); _time.SelectValue(start.LimitMinutes);
+        _bedFrom.SetItems(RulesEditor.Times(startFrom)); _bedFrom.SelectValue(startFrom);
+        _bedTo.SetItems(RulesEditor.Times(startTo)); _bedTo.SelectValue(startTo);
         _bed.Checked = start.BedtimeOn;
         _bed.CheckedChanged += (_, _) => _bedFrom.Enabled = _bedTo.Enabled = _bed.Checked;
 
@@ -488,6 +506,7 @@ internal sealed class ExceptionDialog : Form
             if (to.DayNumber - from.DayNumber >= ScheduleText.MaxExceptionDays) { _error.Text = Txt.S("At most one year.", "Höchstens ein Jahr."); return; }
             if (to < DateOnly.FromDateTime(DateTime.Today)) { _error.Text = Txt.S("These days are already over.", "Diese Tage sind schon vorbei."); return; }
             var rule = new DayRule(_time.SelectedValue, _bed.Checked, new TimeOnly(_bedFrom.SelectedValue / 60, _bedFrom.SelectedValue % 60), new TimeOnly(_bedTo.SelectedValue / 60, _bedTo.SelectedValue % 60));
+            if (ScheduleText.EqualBedtime(rule)) { _error.Text = Txt.S("A bedtime cannot start and end at the same time.", "Eine Schlafenszeit kann nicht zur selben Zeit beginnen und enden."); return; }
             var note = _note.Box.Text.Trim();
             Result = new DayException(from, to, rule, note.Length == 0 ? null : note);
             DialogResult = DialogResult.OK;

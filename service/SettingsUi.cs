@@ -73,6 +73,7 @@ internal sealed class SettingsForm : ParentWindow
             var answer = InApp.Show(this, Txt.S("Save your changes?", "Änderungen speichern?"), "GuardianGate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
                 yes: Txt.S("Save", "Speichern"), no: Txt.S("Don't save", "Nicht speichern"), cancel: Txt.S("Keep editing", "Weiter bearbeiten"));
             if (answer == DialogResult.Cancel) e.Cancel = true;
+            else if (answer == DialogResult.Yes && _editor?.Problem() is string problem) { e.Cancel = true; Say(problem); }
             else if (answer == DialogResult.Yes) SaveEdits();
         };
         Shown += (_, _) => ChildrenPage();
@@ -181,6 +182,7 @@ internal sealed class SettingsForm : ParentWindow
         save.Enabled = links.Count > 0;
         save.Click += (_, _) =>
         {
+            if (_editor?.Problem() is string problem) { Say(problem); return; }
             KeepEditor();
             SaveEdits();
             Say(Txt.S("Saved. The new rules apply within a few seconds.", "Gespeichert. Die neuen Regeln gelten in wenigen Sekunden."));

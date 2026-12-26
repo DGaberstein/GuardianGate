@@ -42,6 +42,10 @@ public static class WeekModel
 
     public static int Nearest(int minutes) => MinuteChoices.OrderBy(c => Math.Abs(c - minutes)).First();
 
+    // The choices with a stored value between the steps added (100 stays 100 instead of turning into 105).
+    public static int[] ChoicesWith(int stored) =>
+        stored is >= 0 and < 24 * 60 && !MinuteChoices.Contains(stored) ? MinuteChoices.Append(stored).Order().ToArray() : MinuteChoices;
+
     public static DayRule[] FromLink(ChildLink l)
     {
         var everyday = Normal(new DayRule(l.DailyLimitMinutes, l.BedtimeOn, l.BedtimeStart, l.BedtimeEnd));

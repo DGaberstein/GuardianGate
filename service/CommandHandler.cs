@@ -142,12 +142,16 @@ public class CommandHandler
     private static DayRule ParseRule(JsonObject j, DayRule? basis = null)
     {
         var b = basis ?? new DayRule(120);
-        return new DayRule(
+        var rule = new DayRule(
             j["limitMinutes"] != null ? Clamp(j["limitMinutes"]!.GetValue<int>()) : b.LimitMinutes,
             j["bedtimeOn"]?.GetValue<bool>() ?? b.BedtimeOn,
             j["bedtimeStart"] != null ? TimeOnly.Parse(j["bedtimeStart"]!.GetValue<string>()) : b.BedtimeStart,
             j["bedtimeEnd"] != null ? TimeOnly.Parse(j["bedtimeEnd"]!.GetValue<string>()) : b.BedtimeEnd);
+        if (TouchesBedtime(j) && ScheduleText.EqualBedtime(rule)) throw new FormatException("bedtime starts when it ends");
+        return rule;
     }
+
+    private static bool TouchesBedtime(JsonObject j) => j["bedtimeOn"] != null || j["bedtimeStart"] != null || j["bedtimeEnd"] != null;
 
     // Commands that take protection away. From a phone they need the parent PIN (ParentPin), with the same wait
     // after wrong tries as on the child's screen, counted per phone. The settings window on the PC needs none.
@@ -383,14 +387,19 @@ public class CommandHandler
         if (m["bedtimeOn"] != null) l = l with { BedtimeOn = m["bedtimeOn"]!.GetValue<bool>() };
         if (m["bedtimeStart"] != null) l = l with { BedtimeStart = TimeOnly.Parse(m["bedtimeStart"]!.GetValue<string>()) };
         if (m["bedtimeEnd"] != null) l = l with { BedtimeEnd = TimeOnly.Parse(m["bedtimeEnd"]!.GetValue<string>()) };
+        if (TouchesBedtime(m) && ScheduleText.EqualBedtime(new DayRule(l.DailyLimitMinutes, l.BedtimeOn, l.BedtimeStart, l.BedtimeEnd)))
+            throw new FormatException("bedtime starts when it ends");
         if (m["web"] is JsonObject w)
         {
             var cur = l.Web ?? new WebFilterSettings();
             var blocked = w["blocked"] is JsonArray b ? WebFilterPolicy.CleanList(b.Select(x => x?.GetValue<string>() ?? "")) : cur.Blocked;
             var allowed = w["onlyAllowed"] is JsonArray a ? WebFilterPolicy.CleanList(a.Select(x => x?.GetValue<string>() ?? "")) : cur.OnlyAllowed;
+            // The "only these sites" list kept while blocking is chosen (older apps do not send it: unchanged).
+            var kept = w["keptOnlyAllowed"] is JsonArray k ? WebFilterPolicy.CleanList(k.Select(x => x?.GetValue<string>() ?? "")) : cur.KeptOnlyAllowed;
+            if (allowed is { Count: > 0 } || kept is { Count: 0 }) kept = null;
             l = l with { Web = cur with
             {
-                On = w["on"]?.GetValue<bool>() ?? cur.On, Blocked = blocked, OnlyAllowed = allowed,
+                On = w["on"]?.GetValue<bool>() ?? cur.On, Blocked = blocked, OnlyAllowed = allowed, KeptOnlyAllowed = kept,
                 SafeSearch = w["safeSearch"]?.GetValue<bool>() ?? cur.SafeSearch,
                 NoPrivateWindows = w["noPrivateWindows"]?.GetValue<bool>() ?? cur.NoPrivateWindows } };
         }

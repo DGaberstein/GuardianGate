@@ -7,6 +7,14 @@ namespace GuardianGate.Service.Tests;
 
 public class ScheduleRuleTests
 {
+    [Fact]
+    public void ABedtimeThatStartsWhenItEndsIsNotValid()
+    {
+        Assert.True(ScheduleText.EqualBedtime(new DayRule(120, true, new TimeOnly(21, 0), new TimeOnly(21, 0))));
+        Assert.False(ScheduleText.EqualBedtime(new DayRule(120, false, new TimeOnly(21, 0), new TimeOnly(21, 0))));
+        Assert.False(ScheduleText.EqualBedtime(new DayRule(120, true, new TimeOnly(21, 0), new TimeOnly(7, 0))));
+    }
+
     // 2026-11-09 is a Monday, so 13 is a Friday and 14 a Saturday.
     private static DateTime At(int day, int h, int m = 0) => new(2026, 11, day, h, m, 0);
     private static DateOnly D(int day) => new(2026, 11, day);
@@ -242,6 +250,9 @@ public class SchedulePhoneCommandTests : IDisposable
     [InlineData("""{"exceptions":[{"from":"tomorrow"}]}""")]
     [InlineData("""{"exceptions":[null]}""")]
     [InlineData("""{"exceptions":[{"from":"2026-11-10","rule":{"bedtimeStart":"banana"}}]}""")]
+    [InlineData("""{"week":{"fri":{"bedtimeOn":true,"bedtimeStart":"22:00","bedtimeEnd":"22:00"}}}""")]
+    [InlineData("""{"exceptions":[{"from":"2026-11-10","rule":{"bedtimeOn":true,"bedtimeStart":"21:30","bedtimeEnd":"21:30"}}]}""")]
+    [InlineData("""{"bedtimeOn":true,"bedtimeStart":"21:00","bedtimeEnd":"21:00"}""")]
     public void BadPlanValuesGiveAnError(string part)
     {
         var h = Make();

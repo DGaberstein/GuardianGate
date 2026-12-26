@@ -13,6 +13,10 @@ public record WebFilterSettings(
 {
     // Fields written by a newer version are kept as they are (like ChildLink.Extra).
     [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; init; }
+
+    // The "only these sites" list while "block these sites" is chosen, so switching back finds it again.
+    // Never used for the browser rules; missing in older files.
+    public List<string>? KeptOnlyAllowed { get; init; }
 }
 
 // Turns the settings into browser policy values. Pure logic, so it can be tested without a registry.

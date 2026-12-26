@@ -27,6 +27,9 @@ public static class ScheduleText
     public const int MaxExceptions = 60;
     public const int MaxExceptionDays = 366;
 
+    // A bedtime from 21:00 to 21:00 would never apply; it is refused wherever a rule is entered.
+    public static bool EqualBedtime(DayRule r) => r.BedtimeOn && r.Start == r.End;
+
     private static readonly Dictionary<string, DayOfWeek[]> DayNames = BuildDayNames();
 
     private static Dictionary<string, DayOfWeek[]> BuildDayNames()

@@ -84,6 +84,19 @@ public class SetupModelTests
     [InlineData(0, 0)] [InlineData(7, 0)] [InlineData(8, 15)] [InlineData(100, 105)] [InlineData(5000, 1440)]
     public void NearestChoice(int minutes, int expected) => Assert.Equal(expected, WeekModel.Nearest(minutes));
 
+    [Theory]
+    [InlineData(100)] [InlineData(5)] [InlineData(1)] [InlineData(735)]
+    public void AStoredValueIsAddedToTheChoicesInOrder(int stored)
+    {
+        var list = WeekModel.ChoicesWith(stored);
+        Assert.Contains(stored, list);
+        Assert.Equal(list.OrderBy(x => x).ToArray(), list);
+        Assert.Equal(WeekModel.MinuteChoices.Length + 1, list.Length);
+        Assert.Equal(WeekModel.MinuteChoices, WeekModel.ChoicesWith(120));
+        Assert.Equal(WeekModel.MinuteChoices, WeekModel.ChoicesWith(-5)); // nothing odd is added
+        Assert.Equal(WeekModel.MinuteChoices, WeekModel.ChoicesWith(5000));
+    }
+
     [Fact]
     public void Labels()
     {
