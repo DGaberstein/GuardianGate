@@ -215,3 +215,29 @@ public class SetupModelTests
         Assert.Single(rows); Assert.False(rows[0].Ok); Assert.StartsWith("Kai", rows[0].Text);
     }
 }
+// The windows fit the usable screen (without the taskbar), also on 1366 x 768 or at 150 % scaling.
+public class WindowSizeTests
+{
+    [Fact]
+    public void ABigScreenGetsTheFullSize() =>
+        Assert.Equal(new System.Drawing.Size(920, 720), ParentWindow.FitSize(new(920, 720), new(0, 0, 1920, 1040)));
+
+    [Fact]
+    public void ASmallScreenGetsWhatFitsWithAMargin()
+    {
+        // 1366 x 768 with a 40 px taskbar: 728 px usable
+        var size = ParentWindow.FitSize(new(920, 720), new(0, 0, 1366, 728));
+        Assert.Equal(920, size.Width);
+        Assert.True(size.Height <= 728 - 2 * ParentWindow.ScreenMargin);
+        // 1920 x 1080 at 150 % (Windows scales the window): about 1280 x 693 usable
+        size = ParentWindow.FitSize(new(920, 720), new(0, 0, 1280, 693));
+        Assert.True(size.Height <= 693 - 2 * ParentWindow.ScreenMargin);
+    }
+
+    [Fact]
+    public void TheMinimumNeverExceedsTheScreen()
+    {
+        var min = ParentWindow.FitSize(new(800, 560), new(0, 0, 1024, 520));
+        Assert.True(min.Height <= 520 && min.Width <= 1024);
+    }
+}

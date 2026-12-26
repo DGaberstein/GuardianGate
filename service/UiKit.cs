@@ -152,8 +152,10 @@ internal static class Anim
     }
 
     // ---------- display scaling ----------
-    // Windows display scaling (125 %, 150 % ...). Fonts follow it by themselves; sizes, gaps and positions in
-    // this program are written for 100 %, so every control is scaled by this factor when it joins a window.
+    // Windows display scaling (125 %, 150 % ...). The program starts with HighDpiMode.DpiUnawareGdiScaled
+    // (ApplicationHighDpiMode in the csproj, SetupUi.cs, ChildWindow.cs): Windows then reports 96 dpi to it, so this factor is always 1 and the code below
+    // does nothing; Windows itself draws the finished window larger (GDI text stays sharp, dot headings and icons
+    // are stretched). The scaling code is kept for a later switch to per-monitor scaling.
     public static readonly float Dpi = ReadDpi();
     private static float ReadDpi()
     {

@@ -78,6 +78,21 @@ internal abstract class ParentWindow : Form
 
     internal static bool CloseAllowed(bool busy, CloseReason reason) => !(busy && reason == CloseReason.UserClosing);
 
+    // The window never reaches under the taskbar or off the screen: at most the usable area minus a margin.
+    // On 1366 x 768, or 1920 x 1080 at 150 %, the bottom buttons stay visible; the page scrolls instead.
+    internal const int ScreenMargin = 16;
+    internal static Size FitSize(Size wanted, Rectangle work) =>
+        new(Math.Min(wanted.Width, Math.Max(320, work.Width - 2 * ScreenMargin)), Math.Min(wanted.Height, Math.Max(320, work.Height - 2 * ScreenMargin)));
+
+    private void FitToScreen()
+    {
+        var work = Screen.FromControl(this).WorkingArea;
+        MinimumSize = FitSize(MinimumSize, work);
+        Size = FitSize(Size, work);
+        if (StartPosition == FormStartPosition.CenterScreen)
+            Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
+    }
+
     protected ParentWindow(string title)
     {
         // Our own black title bar (like the child's window) instead of Windows' one: the dotted shield, the name,
@@ -105,6 +120,7 @@ internal abstract class ParentWindow : Form
             Say(Txt.S("Please wait until GuardianGate has finished.", "Bitte warte, bis GuardianGate fertig ist."));
         };
         ClientSize = new Size(Anim.S(920), Anim.S(720)); MinimumSize = new Size(Anim.S(800), Anim.S(560));
+        Load += (_, _) => FitToScreen();
         var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Bg };
         top.Paint += (_, e) =>
         {
@@ -379,7 +395,7 @@ internal sealed class SetupWizard : ParentWindow
         var me = Preview.On ? Preview.ParentName : Environment.UserName; // never the real account name in the preview
         var content = new List<Control>
         {
-            Ui.Heading(_update ? Txt.S("Update GuardianGate", "GuardianGate aktualisieren") : Txt.S("Set up GuardianGate on this PC", "GuardianGate auf diesem PC einrichten"), 22f),
+            Ui.Heading(_update ? Txt.S("Update GuardianGate", "GuardianGate aktualisieren") : Txt.S("Set up GuardianGate", "GuardianGate einrichten"), 22f),
         };
         if (_update)
         {
