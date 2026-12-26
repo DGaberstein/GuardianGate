@@ -221,6 +221,40 @@ public class NativeLookTests
         Assert.Contains("_scrollEnd.Tick += (_, _) => { _scrollEnd.Stop();", window);
     }
 
+    // One class of a source file, from its first line to the first line of the class after it.
+    private static string ClassSource(string file, string name, string next)
+    {
+        var source = Source(file);
+        var start = source.IndexOf("\ninternal sealed class " + name, StringComparison.Ordinal);
+        var end = source.IndexOf("\ninternal " + next, start + 1, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, $"{name} up to {next}");
+        return source[start..end];
+    }
+
+    // The child's window tells the child what parents can see about apps: which ones, by name, and nothing more.
+    [Fact]
+    public void TheChildsWindowSaysThatParentsSeeOnlyTheNamesOfApps()
+    {
+        Assert.Contains("Txt.S(\"See your time and which apps you use (only their names)\", \"Deine Zeit sehen und welche Apps du nutzt (nur die Namen)\"),", Source("ChildWindow.cs"));
+        using var window = new StatusForm(new ServiceLink(), () => { });
+        var list = (Control)typeof(StatusForm).GetField("_can", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+        Assert.Equal(Txt.S("What your parents can do", "Was deine Eltern können"), list.Controls[0].Text);
+        Assert.Equal(Txt.S("See your time and which apps you use (only their names)", "Deine Zeit sehen und welche Apps du nutzt (nur die Namen)"), list.Controls[1].Text);
+        // and the line that says what they cannot see is still the last one
+        Assert.Equal(Txt.S("They cannot see your screen or messages", "Deinen Bildschirm und deine Nachrichten sehen sie nicht"), list.Controls[^1].Text);
+    }
+
+    // The bar of dots in the child's window is drawn again when the time it shows changes, and not in between.
+    [Fact]
+    public void TheTimeBarIsDrawnOnlyWhenItChanges()
+    {
+        var bar = ClassSource("ChildWindow.cs", "TimeBar", "sealed class ServiceLink");
+        Assert.DoesNotContain("Timer", bar);
+        Assert.DoesNotContain("Anim.Run(", bar);
+        Assert.Contains("if (part == _part && low == _low) return;", bar);
+        Assert.Single(Regex.Matches(bar, @"\bInvalidate\("));
+    }
+
     // A picture shows a window as the screen does: what lies in front is in front. (Windows draws the controls of
     // one parent into a picture the other way round.)
     [Fact]

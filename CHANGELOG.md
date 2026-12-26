@@ -73,6 +73,10 @@ phones from earlier versions are kept.
   of choices.
 - With Windows animations turned off, the PC program shows every change at once.
 - A name with an "&" is shown as typed in a choice list and beside a switch.
+- The child's window is laid out as the website shows it: a bar with the name and the close sign, the greeting in
+  dots, the time left on a display panel with its bar of dots, then the two buttons and the two lists. The choices
+  of "Ask for more time" are chips. The window is a little lower than before, and its bar of dots is drawn only
+  when the time changes. It says that parents see which apps are used, and only their names.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

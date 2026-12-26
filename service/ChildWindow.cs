@@ -125,19 +125,25 @@ internal class Section : FlowLayoutPanel
     }
 }
 
-// A row of choices where one is picked (15 / 30 / 60 min): the picked one is white, the others dark.
+// A row of choices where one is picked (15 / 30 / 60 min), as the website's chips (.chip): lower than a button and
+// round at the ends; the picked one is the light panel, the others are dark.
 internal sealed class Pills : FlowLayoutPanel
 {
+    private const int ChipHeight = 36; // six rows of dots
     private readonly List<(RoundButton Button, string Value)> _items = new();
     public string Value { get; private set; }
 
     public Pills(IEnumerable<(string Label, string Value)> items, string selected, int width = 576)
     {
-        AutoSize = true; WrapContents = true; MaximumSize = new Size(width, 0); BackColor = Color.Transparent; Margin = new Padding(0, 0, 0, 10);
+        AutoSize = true; WrapContents = true; MaximumSize = new Size(width, 0); BackColor = Color.Transparent; Margin = new Padding(0, 0, 0, 6);
         Value = selected;
         foreach (var (label, value) in items)
         {
             var b = Look.Button(label);
+            b.Font = Ui.Body(9.75f, FontStyle.Bold);
+            b.Padding = new Padding(14, 2, 14, 2);
+            b.MinimumSize = new Size(0, ChipHeight);
+            b.Radius = ChipHeight / 2;
             b.Margin = new Padding(0, 0, 8, 8);
             b.AccessibleRole = AccessibleRole.RadioButton;
             b.Click += (_, _) => { Value = value; Mark(); };
@@ -160,7 +166,8 @@ internal sealed class Pills : FlowLayoutPanel
     }
 }
 
-// Time left as a bar: a violet-to-pink glow while there is time, amber in the last 10 minutes.
+// Time left as the website's bar of dots (.bar): white dots for the time that is left, purple ones in the last
+// 10 minutes. It is drawn again only when what it shows changes; no clock runs for it.
 internal sealed class TimeBar : Control
 {
     private float _part = -1;
@@ -169,26 +176,25 @@ internal sealed class TimeBar : Control
     public TimeBar(int width)
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        Size = new Size(width, 7); Margin = new Padding(0, 12, 0, 8); BackColor = Color.Transparent;
+        Size = new Size(width, 10); Margin = new Padding(0, 0, 0, 10); BackColor = Color.Transparent;
         AccessibleRole = AccessibleRole.ProgressBar; AccessibleName = Txt.S("Time left today", "Heute noch übrig");
     }
 
     public void Set(int left, int limit)
     {
         var part = limit <= 0 ? 1f : Math.Clamp(left / (float)limit, 0f, 1f);
-        _low = left <= 10;
+        var low = left <= 10;
         AccessibleDescription = Txt.MinutesLeft(left);
-        if (_part < 0) { _part = part; Invalidate(); return; }
-        if (Math.Abs(part - _part) < 0.002f) { Invalidate(); return; }
-        var from = _part;
-        Anim.Run(this, 600, t => { _part = from + (part - from) * t; Invalidate(); });
+        if (part == _part && low == _low) return;
+        _part = part; _low = low;
+        Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         Anim.PaintParent(this, g, InvokePaintBackground, InvokePaint);
-        Anim.DotBar(g, new RectangleF(0, 0, Width, Height), _part, _low ? Ui.Accent : Ui.Fg);
+        Anim.DotBar(g, new RectangleF(0, 0, Width, Height), _part, _low ? Ui.Accent : Ui.Dot);
     }
 }
 // One connection to the service. Refuses to talk to a pipe that is not served by a Windows service.
@@ -525,7 +531,7 @@ internal sealed class ParentPanel : Section
 {
     private readonly ServiceLink _service;
     private readonly Action _changed;
-    private readonly ChoiceBox _who = new(340) { Height = 38, Margin = new Padding(0, 0, 0, 12) };
+    private readonly ChoiceBox _who = new(340) { Margin = new Padding(0, 0, 0, 12) };
     private readonly Field _password = new(340) { Margin = new Padding(0, 0, 0, 6) };
     private List<string> _parents = new();
     // PIN mode: the parent PIN set in GuardianGate, no account list. Otherwise a Windows administrator account.
@@ -553,7 +559,6 @@ internal sealed class ParentPanel : Section
         _service = service; _changed = changed;
         _password.Box.UseSystemPasswordChar = true;
         _password.Box.KeyPress += (_, e) => { if (_pinMode && !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar)) e.Handled = true; };
-        _password.Height = 38;
         _who.Width = _password.Width = Math.Min(400, width - 16);
         _who.Margin = new Padding(0, 0, 0, 12);
         _message.Visible = false; _message.AccessibleRole = AccessibleRole.Alert;
@@ -1103,23 +1108,24 @@ internal sealed class BlockScreen
     }
 }
 
-// The window from the tray icon: time left in big dots on a glowing card, "Ask for more time", and the rules in two
-// cards so the child can read all of them.
+// The window from the tray icon, laid out as the website draws it (.win): a bar with the name and the close sign,
+// "Hi Kai" in dots, the time left in big dots on a display panel, "Ask for more time" and "A parent is here", and
+// the rules in two panels so the child can read all of them.
 internal sealed class StatusForm : Form
 {
-    private const int Inner = 576;
+    private const int Inner = 576, Side = 20, Gap = 14, ListWidth = 280, ListPad = 16;
     private readonly Label _hello = Look.Heading("", 17f);
-    private readonly DotText _dots = new() { Dot = 6.5f };
+    private readonly DotText _dots = new() { Dot = 6.5f, Margin = new Padding(0, 8, 0, 14) };
     private readonly TimeBar _bar = new(Inner - 44);
-    private readonly Label _detail = Look.Label("", 9.5f, Look.Muted);
+    private readonly Label _detail = Look.Label("", 9.75f, Ui.BodyFg);
     private readonly FlowLayoutPanel _actions = Look.Row();
     private readonly RoundButton _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
     private readonly RoundButton _parentButton = Look.ParentButton();
     private readonly Label _asksLeft = Look.Label("", 9.5f, Look.Muted);
     private readonly AskArea _ask;
     private readonly ParentPanel _parent;
-    private readonly Section _rules = new(280) { Margin = new Padding(0, 0, 16, 0) };
-    private readonly Section _can = new(280) { Margin = Padding.Empty };
+    private readonly Section _rules = new(ListWidth) { Margin = new Padding(0, 0, Inner - 2 * ListWidth, 0), Padding = new Padding(ListPad, 14, ListPad, 12) };
+    private readonly Section _can = new(ListWidth) { Margin = Padding.Empty, Padding = new Padding(ListPad, 14, ListPad, 12) };
     private bool _parentOpen;
 
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
@@ -1128,43 +1134,42 @@ internal sealed class StatusForm : Form
     public StatusForm(ServiceLink service, Action changed)
     {
         Text = "GuardianGate"; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
-        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Bg; ForeColor = Ui.Fg; TopMost = true;
+        AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; BackColor = Ui.Screen; ForeColor = Ui.Fg; TopMost = true;
         Font = Look.Font(10f); ShowInTaskbar = true; DoubleBuffered = true; Icon = Logo.Icon;
         Anim.ScaleTree(this); // sizes follow Windows display scaling
 
-        _ask = new AskArea(service, changed, Inner);
-        _parent = new ParentPanel(service, changed, Inner) { Visible = false };
+        _ask = new AskArea(service, changed, Inner) { Margin = new Padding(0, Gap, 0, 0) };
+        _parent = new ParentPanel(service, changed, Inner) { Visible = false, Margin = new Padding(0, Gap, 0, 0) };
         _askButton.Margin = new Padding(0, 0, 10, 0); _parentButton.Margin = Padding.Empty;
         _askButton.Click += (_, _) => OpenAsk();
         _parentButton.Click += (_, _) => { _parentOpen = true; Relayout(); _parent.FocusPassword(); };
         _parent.Closed += () => { _parentOpen = false; Relayout(); };
         _ask.Changed += Relayout;
-        _actions.Margin = new Padding(0, 10, 0, 4);
+        _actions.Margin = new Padding(0, Gap, 0, 0);
         _actions.Controls.AddRange(new Control[] { _askButton, _parentButton });
+        _asksLeft.Margin = new Padding(0, 8, 0, 0);
 
+        // The window's own colour and line show through the bar and the body (see OnPaintBackground).
         var bar = WinBar();
         var body = new FlowLayoutPanel
         {
-            AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ui.Bg,
-            Padding = new Padding(32, 26, 32, 28), Margin = Padding.Empty,
+            AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent,
+            Padding = new Padding(Side, 20, Side, 22), Margin = Padding.Empty,
         };
-        var grid = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding(0, 16, 0, 0) };
+        var grid = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding(0, Gap, 0, 0) };
         grid.Controls.AddRange(new Control[] { _rules, _can });
-        // the glowing card with the time left, like the big cards in the phone app
-        var time = new Section(Inner) { Tone = GlowTone.Violet, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(22, 18, 22, 18) };
+        // the display with the time left (.panel.screen): the label, the time in big dots, the bar, one line
+        var time = new Section(Inner) { Tone = GlowTone.Violet, Margin = Padding.Empty, Padding = new Padding(22, 20, 22, 20) };
         var caption = Ui.Caption(Txt.S("Time left today", "Heute noch übrig"));
-        caption.Margin = new Padding(0, 0, 0, 4);
-        _detail.ForeColor = Ui.BodyFg;
+        caption.Margin = Padding.Empty;
+        _hello.Margin = new Padding(0, 0, 0, 2); // a line of dots has its gap under it
         _detail.Margin = Padding.Empty;
         time.Controls.AddRange(new Control[] { caption, _dots, _bar, _detail });
-        body.Controls.AddRange(new Control[]
-        {
-            _hello,
-            Look.Label(Txt.S("Your family set these rules to keep you safe. You can read all of them here.",
-                             "Deine Familie hat diese Regeln eingestellt, damit du sicher bist. Hier kannst du alle lesen."), 10f, Look.Muted),
-            time, _actions, _asksLeft, _ask, _parent, grid,
-        });
-        var root = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty, BackColor = Ui.Bg };
+        var intro = Look.Label(Txt.S("Your family set these rules to keep you safe. You can read all of them here.",
+                                     "Deine Familie hat diese Regeln eingestellt, damit du sicher bist. Hier kannst du alle lesen."), 10.5f, Ui.BodyFg);
+        intro.Margin = new Padding(0, Gap, 0, 0);
+        body.Controls.AddRange(new Control[] { _hello, time, intro, _actions, _asksLeft, _ask, _parent, grid });
+        var root = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty, BackColor = Color.Transparent };
         root.Controls.AddRange(new Control[] { bar, body });
         Controls.Add(root);
         FillLists(null);
@@ -1174,35 +1179,50 @@ internal sealed class StatusForm : Form
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
     }
 
-    // The design's .winbar, which is also the title bar: drag it to move the window, x to close.
+    // The website's .win-bar, which is also the title bar: the name, who set it up, and the close sign at the right
+    // end, with a thin line under it. Drag it to move the window.
     private Panel WinBar()
     {
-        var bar = new Panel { Size = new Size(Inner + 64, 52), BackColor = Ui.Bg, Margin = Padding.Empty };
-        var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Look.Font(10f, FontStyle.Bold), ForeColor = Ui.Fg, Location = new Point(32, 18), BackColor = Color.Transparent };
-        var tag = new Label { Text = Txt.S("Protected by your family", "Geschützt von deiner Familie"), AutoSize = true, Font = Look.Font(9.5f), ForeColor = Ui.Muted, BackColor = Color.Transparent };
+        var bar = new Panel { Size = new Size(Inner + 2 * Side, 40), BackColor = Color.Transparent, Margin = Padding.Empty };
+        var name = new Label { Text = "GuardianGate", AutoSize = true, Font = Look.Font(9.75f, FontStyle.Bold), ForeColor = Ui.Fg, BackColor = Color.Transparent, UseMnemonic = false };
+        var tag = new Label { Text = Txt.S("Protected by your family", "Geschützt von deiner Familie"), AutoSize = true, Font = Look.Font(9.75f), ForeColor = Ui.Muted, BackColor = Color.Transparent, UseMnemonic = false };
         var close = new RoundButton
         {
-            Text = "✕", Size = new Size(34, 34), BackColor = Ui.Raised, ForeColor = Ui.Fg,
-            Font = Look.Font(9.5f), UseVisualStyleBackColor = false, AccessibleName = Txt.S("Close", "Schließen"), TabStop = false,
+            Quiet = true, Glyph = Icons.Close, Size = new Size(32, 32), ForeColor = Ui.Muted,
+            AccessibleName = Txt.S("Close", "Schließen"), TabStop = false,
         };
         close.Click += (_, _) => Close();
         bar.Controls.AddRange(new Control[] { name, tag, close });
         void Place()
         {
-            close.Location = new Point(bar.Width - close.Width - 16, (bar.Height - close.Height) / 2 + 4);
-            tag.Location = new Point(close.Left - tag.Width - 10, 19);
+            name.Location = new Point(14, (bar.Height - name.Height) / 2);
+            tag.Location = new Point(name.Right + 6, (bar.Height - tag.Height) / 2);
+            close.Location = new Point(bar.Width - close.Width - 4, (bar.Height - close.Height) / 2);
         }
         bar.Layout += (_, _) => Place();
+        bar.Paint += (_, e) => { using var line = new SolidBrush(Ui.Border); e.Graphics.FillRectangle(line, 1, bar.Height - 1, bar.Width - 2, 1); };
         foreach (Control c in new Control[] { bar, name, tag })
             c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1 /* NCLBUTTONDOWN */, (IntPtr)2 /* caption */, IntPtr.Zero); } };
         return bar;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    // The window (.win): the screen black, round corners and a thin line. The corners are cut after Windows has
+    // sized the window.
+    protected override void OnSizeChanged(EventArgs e)
     {
-        base.OnPaint(e);
-        using var pen = new Pen(Ui.Border);
-        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        base.OnSizeChanged(e);
+        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), DesignTokens.RadiusLarge);
+        Region = new Region(path);
+        Invalidate(true);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        var state = e.Graphics.Save();
+        Anim.Crisp(e.Graphics);
+        Anim.Plate(e.Graphics, new RectangleF(0, 0, Width, Height), DesignTokens.RadiusLarge, null, Ui.BorderHover);
+        e.Graphics.Restore(state);
     }
 
     public void OpenAsk() { _parentOpen = false; _parent.Reset(); _ask.Open(); Relayout(); }
@@ -1264,7 +1284,7 @@ internal sealed class StatusForm : Form
         rules.Add(Txt.S("A note 10, 5 and 1 minute and 30 seconds before the end", "Ein Hinweis 10, 5 und 1 Minute und 30 Sekunden vor dem Ende"));
         var can = new[]
         {
-            Txt.S("See your time and which apps you used", "Deine Zeit und genutzte Apps sehen"),
+            Txt.S("See your time and which apps you use (only their names)", "Deine Zeit sehen und welche Apps du nutzt (nur die Namen)"),
             Txt.S("Lock the PC or give more time", "Den PC sperren oder mehr Zeit geben"),
             Txt.S("Answer when you ask for more time", "Antworten, wenn du mehr Zeit anfragst"),
             Txt.S("They cannot see your screen or messages", "Deinen Bildschirm und deine Nachrichten sehen sie nicht"),
@@ -1277,11 +1297,20 @@ internal sealed class StatusForm : Form
     {
         foreach (var c in list.Controls.Cast<Control>().ToList()) c.Dispose();
         list.Controls.Clear();
-        list.Controls.Add(Look.Heading(title, 12f, width: 236));
+        const int width = ListWidth - 2 * ListPad;
+        list.Controls.Add(Look.Heading(title, 12f, width: width));
         foreach (var item in items)
         {
-            var l = Look.Label("•  " + item, 9.5f, Look.Muted, width: 236);
-            l.Margin = new Padding(0, 0, 0, 4);
+            // a line of the list (.win-rules li): running text, with a soft dot in front of its first line
+            var l = Look.Label(item, 9.75f, Ui.BodyFg, width: width);
+            l.Padding = new Padding(14, 0, 0, 0);
+            l.Margin = new Padding(0, 3, 0, 2);
+            l.Paint += (_, e) =>
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var dot = new SolidBrush(Ui.Muted);
+                e.Graphics.FillEllipse(dot, 3, l.Font.Height / 2f - 2, 4, 4);
+            };
             list.Controls.Add(l);
         }
     }
