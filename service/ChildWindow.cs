@@ -222,6 +222,17 @@ internal sealed class ServiceLink : IDisposable
     public void Dispose() => Drop();
 }
 
+// What the tray and the status window say while the service does not answer, instead of old numbers.
+internal static class ChildState
+{
+    public static readonly TimeSpan Silence = TimeSpan.FromSeconds(10);
+
+    public static string? Line(bool hadAnswer, TimeSpan silence) =>
+        silence >= Silence ? Txt.S("GuardianGate is not answering", "GuardianGate antwortet nicht")
+        : !hadAnswer ? Txt.S("GuardianGate is starting…", "GuardianGate startet …")
+        : null;
+}
+
 internal sealed class ChildApp : ApplicationContext
 {
     private readonly ServiceLink _service = new();
@@ -233,12 +244,13 @@ internal sealed class ChildApp : ApplicationContext
     private int? _lastWarning; // the last note step (Warnings)
     private bool _busy;
     private DateTime _lastAnswer = DateTime.Now;
+    private bool _hadAnswer;
     private string? _askWas;
 
     public ChildApp()
     {
         _block = new BlockScreen(_service, () => Refresh());
-        _tray = new NotifyIcon { Icon = Logo.Icon, Text = "GuardianGate", Visible = true };
+        _tray = new NotifyIcon { Icon = Logo.Icon, Text = ChildState.Line(false, TimeSpan.Zero), Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
         _tray.ContextMenuStrip = new ContextMenuStrip();
         _tray.ContextMenuStrip.Items.Add(Txt.S("Time left", "Restzeit"), null, (_, _) => ShowStatus());
@@ -261,10 +273,16 @@ internal sealed class ChildApp : ApplicationContext
             if (reply == null || reply["type"]?.GetValue<string>() != "status")
             {
                 // The service is gone (uninstalled or stopped for an update). Leave after a minute of silence.
-                if (DateTime.Now - _lastAnswer > TimeSpan.FromMinutes(1)) Quit();
+                if (DateTime.Now - _lastAnswer > TimeSpan.FromMinutes(1)) { Quit(); return; }
+                if (ChildState.Line(_hadAnswer, DateTime.Now - _lastAnswer) is string line)
+                {
+                    _tray.Text = line;
+                    _statusForm?.ShowState(line);
+                }
                 return;
             }
             _lastAnswer = DateTime.Now;
+            _hadAnswer = true;
             if (reply["linked"]?.GetValue<bool>() != true) { Quit(); return; }
             _last = reply;
             Show(reply);
@@ -316,6 +334,7 @@ internal sealed class ChildApp : ApplicationContext
         {
             _statusForm = new StatusForm(_service, () => Refresh());
             if (_last != null) _statusForm.Update(_last);
+            else _statusForm.ShowState(ChildState.Line(false, DateTime.Now - _lastAnswer) ?? "");
         }
         _statusForm.Show();
         _statusForm.Activate();
@@ -1175,6 +1194,14 @@ internal sealed class StatusForm : Form
         _parent.Prepare(s);
         FillLists(s);
         Relayout();
+    }
+
+    // The service is starting or not answering: say so instead of showing old numbers.
+    public void ShowState(string line)
+    {
+        _dots.Text = "";
+        _bar.Set(0, 1);
+        _detail.Text = line;
     }
 
     private string _listsFor = "";

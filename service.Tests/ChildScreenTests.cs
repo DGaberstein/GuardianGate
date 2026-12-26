@@ -4,6 +4,24 @@ using Xunit;
 
 namespace GuardianGate.Service.Tests;
 
+public class ChildStateTests
+{
+    [Fact]
+    public void BeforeTheFirstAnswerTheWindowSaysItIsStarting() =>
+        Assert.Equal(Txt.S("GuardianGate is starting…", "GuardianGate startet …"), ChildState.Line(false, TimeSpan.FromSeconds(3)));
+
+    [Fact]
+    public void AfterTenSecondsOfSilenceItSaysSo()
+    {
+        var silent = Txt.S("GuardianGate is not answering", "GuardianGate antwortet nicht");
+        Assert.Equal(silent, ChildState.Line(true, TimeSpan.FromSeconds(10)));
+        Assert.Equal(silent, ChildState.Line(false, TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public void WhileItAnswersThereIsNoLine() => Assert.Null(ChildState.Line(true, TimeSpan.FromSeconds(4)));
+}
+
 public class SignOutDecisionTests
 {
     private const string Kai = "S-1-5-21-5";
