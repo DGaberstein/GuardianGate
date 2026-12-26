@@ -84,7 +84,7 @@ cd relay; npm ci;      npm run deploy  # builds the phone app into relay/public/
 Every update must be signed with the release key, which never goes to GitHub. The program has only its public half (`service/UpdateKey.cs`); while that is empty, PCs refuse every update.
 
 1. Once: `installer\new-signing-key.ps1` makes the key. The private key is saved password-protected in `%USERPROFILE%\GuardianGate-signing` (never inside the repository) and the public key is written into `service/UpdateKey.cs`. Back up the key file and its password offline, then commit `service/UpdateKey.cs`.
-2. Per release: push the tag `v<version>` (it must match `<Version>` in `service/GuardianGate.Service.csproj`). The build makes a **draft** release with `GuardianGate-Setup.exe` and its `.sha256`; PCs never install drafts.
+2. Per release: push the tag `v<version>` (it must match `<Version>` in `service/GuardianGate.Service.csproj`, and the tag build fails while `service/UpdateKey.cs` has no public key). The build makes a **draft** release with `GuardianGate-Setup.exe` and its `.sha256`; PCs never install drafts.
 3. Download the draft's setup file (or build it with `installer/build-release.ps1`), check that its sha256 matches the `.sha256` file, and run `installer\sign-release.ps1 -Exe <path to GuardianGate-Setup.exe>`. It writes `GuardianGate-Setup.exe.sig` and checks it against the key in `service/UpdateKey.cs`.
 4. Upload `GuardianGate-Setup.exe.sig` to the draft and publish it.
 
