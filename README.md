@@ -47,6 +47,11 @@ If the clock is set back anyway, GuardianGate keeps counting the day it knew, no
 ## Updates
 Updates arrive by themselves, also while the child is signed in and without anyone typing a password. A few minutes after the PC starts and then every 6 hours, the GuardianGate service asks GitHub for the newest release of this project. When it is newer, the service downloads `GuardianGate-Setup.exe` with its checksum and signature files, checks that the file matches its checksum and is signed with the GuardianGate release key, saves a copy of the settings and installs the new version. A setup file without a valid signature is never started. The children, rules, used time and paired phones stay as they are, and protection starts again with the same settings. To switch this off: Settings, Protection, **Install updates automatically**.
 
+## Privacy, security and changes
+- [`PRIVACY.md`](PRIVACY.md): what stays on the PC, what passes the relay (end-to-end encrypted) and what the relay keeps.
+- [`SECURITY.md`](SECURITY.md): how to report a security hole privately, and what is in scope.
+- [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
+
 ## How it fits together
 | Folder | What it is | State |
 |---|---|---|

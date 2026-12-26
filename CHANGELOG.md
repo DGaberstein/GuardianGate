@@ -1,0 +1,47 @@
+# Changes
+
+## 0.6.0
+
+The version number jumps to 0.6.0 so that it is above every earlier build. Settings, rules, used time and paired
+phones from earlier versions are kept.
+
+### Updates
+- Updates are signed with a release key kept off GitHub; a PC never starts a setup file without a valid signature.
+- An update that does not start is rolled back to the version before, and the settings backups are removed by date.
+- The service unpacks its own files into a folder only Windows and administrators can write.
+- One version number for the whole project; a release build stops when the tag says something else.
+
+### The child's PC
+- A parent PIN, set in Settings, Protection, unlocks the PC, gives more time or skips bedtime on the child's screen.
+  It can do nothing else. Without a PIN the Windows administrator password works as before. Wrong tries are counted
+  on disk, and the typed account name is never sent or logged.
+- After time is up the child is really signed out after a time the parent chooses (10 minutes unless changed).
+- The notice checks every screen and virtual desktop, follows screen changes and says what is true.
+- Warnings at 10, 5 and 1 minute and 30 seconds, each once, with a sound, on the screen in use.
+- The child's window says when GuardianGate is not answering, shows the website rule that is really set, and shows
+  names in any script.
+- A clock set back does not start a new day; the parent hears about it.
+- Browser rules and system protection are checked again on a timer. Setup warns about accounts without rules and
+  about children with administrator accounts.
+- Turning the whole-PC filter off puts back exactly the DNS and browser settings that were there; public secure-DNS
+  servers are blocked while it is on. Other browsers are named honestly, and the parent hears when one is used.
+
+### The phone app and the settings window
+- A command counts once, even after a retry; extra time has a daily cap per child (3 hours unless changed).
+- The parent can answer the child's request for more time in the app and in the settings window.
+- Removing or adding a child, turning the filter off and the sign-out option need the parent PIN from a phone. The
+  app itself can be locked with a code.
+- Pairing codes are valid 10 minutes; the home link takes only paired phones; the relay limits pairing tries.
+- When the PC does not answer, the page says why and offers Try again; old numbers show the time they are from.
+- Unsaved changes survive a tab switch, the back gesture goes back a tab, and the pairing key leaves the address bar.
+- Saving the week sends only the changed days; a save made on an outdated plan is refused instead of overwriting
+  another phone's change.
+
+### Safety of the settings
+- The last good rules are kept and used when the settings file is damaged; the parent is told.
+- One child's problem does not stop the rules for the others. Every program that saves the settings takes the same lock.
+- Fields written by a newer version are kept by an older one.
+
+### Build
+- Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and
+  only the draft-release step may write to the repository.
