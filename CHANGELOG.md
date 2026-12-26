@@ -50,6 +50,8 @@ phones from earlier versions are kept.
   sizes for the PC program and for the relay are made from it.
 - The website's two fonts, Atkinson Hyperlegible Next and Mono, come with the app and the PC program. No page loads
   a font from another site.
+- The relay's start page has the website's look: the dot grid, the name in dots, the status with its lamp, dotted
+  dividing lines and the dot buttons. Nothing on it glows or moves on its own, and its fonts come from the relay itself.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

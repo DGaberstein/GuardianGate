@@ -1,5 +1,7 @@
-// The page a browser sees at the relay's address, in the dot-matrix look. It shows that the relay is up and what it does,
-// and nothing about any family. No scripts, no outside fonts or images.
+// The page a browser sees at the relay's address. It shows that the relay is up and what it does, and nothing about
+// any family. Its look is the one look of the product (design/gg.css, carried here by design.js): the dot grid, a
+// dot word, the status plate, the buttons. No scripts, no images, and no fonts but the two the relay serves itself.
+import { DESIGN_CSS } from "./design.js";
 
 const TEXT = {
   en: {
@@ -36,7 +38,8 @@ const TEXT = {
   },
 };
 
-// Dot-matrix drawing, all inline (the page may load nothing): 5 by 7 letters, 9 by 9 icons and the dotted shield.
+// Dot-matrix drawing, all inline, as the website draws it (design/website, dots.js): 5 by 7 letters, 9 by 9 signs
+// and the dotted shield, ten units to a dot.
 const GLYPHS = {
   R: ["#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #"],
   E: ["#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####"],
@@ -44,27 +47,36 @@ const GLYPHS = {
   A: [" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"],
   Y: ["#   #", "#   #", " # # ", "  #  ", "  #  ", "  #  ", "  #  "],
 };
+// "#" is a dot, "." is the tick cut out of the shield.
 const SHIELD = [
   "        #        ", "    #########    ", "  #############  ", "  #############  ", "  ##########.##  ", "  #########.###  ",
   "  ########..###  ", "  ##..###..####  ", "   ##..#..####   ", "   ###...#####   ", "    ###.#####    ", "    #########    ",
   "     #######     ", "       ###       ", "        #        ",
 ];
-const ICONS = [
-  ["         ", " ##   ## ", "#  # #  #", "#  ###  #", " ##   ## ", "         ", "  #####  ", "         ", "         "], // link
-  ["    #    ", "   ###   ", "  #   #  ", "  #   #  ", " ####### ", " ### ### ", " #######", " ####### ", "         "], // lock
-  ["  ###    ", " #   #   ", " #   #   ", "  ###    ", "   # #   ", "   #  #  ", "   # # # ", "   #  #  ", "         "], // key
-];
+const SIGNS = {
+  link: ["         ", " ##   ## ", "#  # #  #", "#  ###  #", " ##   ## ", "         ", "  #####  ", "         ", "         "],
+  lock: ["    #    ", "   ###   ", "  #   #  ", "  #   #  ", " ####### ", " ### ### ", " ####### ", " ####### ", "         "],
+  key: ["  ###    ", " #   #   ", " #   #   ", "  ###    ", "   # #   ", "   #  #  ", "   # # # ", "   #  #  ", "         "],
+  phone: ["  #####  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #   #  ", "  #####  ", "  # # #  ", "  #####  "],
+  play: ["  #      ", "  ##     ", "  ###    ", "  ####   ", "  #####  ", "  ####   ", "  ###    ", "  ##     ", "  #      "],
+};
+// The sign of each fact, in the order of the facts.
+const FACT_SIGNS = [SIGNS.link, SIGNS.lock, SIGNS.key];
 
-function dotsSvg(rows, cell, r, cls) {
-  const h = rows.length, w = Math.max(...rows.map((x) => x.length));
-  let c = "";
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "#") c += `<circle cx="${x * cell + cell / 2}" cy="${y * cell + cell / 2}" r="${r}"/>`; }));
-  return `<svg class="${cls}" viewBox="0 0 ${w * cell} ${h * cell}" aria-hidden="true">${c}</svg>`;
+const CELL = 10;
+
+function dotsSvg(rows, cls, radius = 3.3) {
+  const w = Math.max(...rows.map((row) => row.length));
+  let dots = "";
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === "#") dots += `<circle cx="${x * CELL + CELL / 2}" cy="${y * CELL + CELL / 2}" r="${radius}"/>`;
+  }));
+  return `<svg class="${cls}" viewBox="0 0 ${w * CELL} ${rows.length * CELL}" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false">${dots}</svg>`;
 }
 
+// One word as one drawing, letters one column apart.
 function dotWord(word) {
-  const rows = Array.from({ length: 7 }, (_, y) => [...word].map((ch) => (GLYPHS[ch] || GLYPHS.L)[y]).join(" "));
-  return dotsSvg(rows, 10, 3.4, "word");
+  return dotsSvg(Array.from({ length: 7 }, (_, y) => [...word].map((ch) => (GLYPHS[ch] || GLYPHS.L)[y]).join(" ")), "dw");
 }
 
 export function pickLanguage(acceptLanguage) {
@@ -74,14 +86,32 @@ export function pickLanguage(acceptLanguage) {
 
 const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// The two fonts of the look. The relay serves them with the parent app, under /app/fonts/; a font on the device
+// is used first, and without either the page shows the device's own fonts.
+const FONTS = [["Atkinson Hyperlegible Next", "atkinson-next-latin"], ["Atkinson Hyperlegible Mono", "atkinson-mono-latin"]]
+  .map(([family, file]) => `@font-face { font-family: "${family}"; src: local("${family}"), url(/app/fonts/${file}.woff2) format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }`)
+  .join("\n");
+
+// Where the parts of this page stand. Every colour, font, edge and movement comes from the look above it.
+const LAYOUT = `body { display: grid; place-items: center; padding: 28px 18px; }
+main { display: grid; gap: 26px; width: min(600px, 100%); }
+.head { display: flex; align-items: center; gap: 20px; }
+.head .shield { flex: none; width: clamp(48px, 8vw, 68px); }
+.head .lbl { margin-bottom: 10px; }
+.state { justify-self: start; margin: 0; }
+.lead, .fine { max-width: none; }
+.facts li { display: grid; grid-template-columns: 27px minmax(0, 1fr); gap: 16px; padding: 18px 0; }
+.facts .bi { width: 27px; height: 27px; }
+.facts h2 { margin-bottom: 4px; font-size: 1.125rem; line-height: 1.25; }
+.facts p { color: var(--text); }
+.foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+@media (max-width: 480px) { .actions .btn { flex: 1 1 100%; } }`;
+
 export function statusPage(language) {
   const t = TEXT[language] || TEXT.en;
   const facts = t.facts
     .map(([h, p], i) => `
-      <li>
-        <span class="icon">${dotsSvg(ICONS[i], 2, 0.8, "ic")}</span>
-        <div><h2>${escape(h)}</h2><p>${escape(p)}</p></div>
-      </li>`)
+    <li>${dotsSvg(FACT_SIGNS[i], "bi")}<div><h2>${escape(h)}</h2><p>${escape(p)}</p></div></li>`)
     .join("");
 
   return `<!doctype html>
@@ -93,84 +123,40 @@ export function statusPage(language) {
 <meta name="theme-color" content="#060607">
 <title>${escape(t.title)}</title>
 <style>
-  :root { color-scheme: dark; --bg:#060607; --surface:#111113; --raised:#1d1d20; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.18);
-    --ink:#f2f2f2; --soft:#96969c; --accent:#a076ff; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-    --body: system-ui, "Segoe UI", sans-serif; --ease: cubic-bezier(.22,1,.36,1); }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 28px 18px; font: 15.5px/1.55 var(--body); color: var(--ink);
-    background: radial-gradient(circle, rgba(255,255,255,.07) 1px, transparent 1.4px) 0 0/22px 22px, var(--bg); }
-  /* a soft purple spot of brighter dots behind the card */
-  body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
-    background: radial-gradient(circle, var(--accent) 1.3px, transparent 1.8px) 0 0/22px 22px;
-    -webkit-mask: radial-gradient(40% 45% at 50% 30%, rgba(0,0,0,.55), transparent 70%); mask: radial-gradient(40% 45% at 50% 30%, rgba(0,0,0,.55), transparent 70%); }
-  main { position: relative; width: min(580px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 30px 30px 24px;
-    animation: rise .5s var(--ease) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  header { display: flex; align-items: center; gap: 16px; }
-  .shield { width: 54px; height: 54px; flex: none; fill: #fff; padding: 6px; border-radius: 14px; background: #0b0b0d; border: 1px solid var(--line2);
-    filter: drop-shadow(0 0 10px rgba(160,118,255,.35)); }
-  .brand { font: 700 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; }
-  .word { display: block; height: 38px; width: auto; fill: #fff; filter: drop-shadow(0 0 3px rgba(255,255,255,.55)); }
-  .word circle { animation: lit .45s var(--ease) both; }
-  ${Array.from({ length: 5 }, (_, i) => `.word circle:nth-child(5n+${i + 1}){animation-delay:${i * 40}ms}`).join("")}
-  @keyframes lit { from { opacity: 0; } to { opacity: 1; } }
-  .pill { display: inline-flex; align-items: center; gap: 9px; margin-top: 20px; padding: 7px 13px; border-radius: 10px; background: var(--raised);
-    border: 1px solid var(--line2); font: 700 11.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); position: relative; }
-  .dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--accent); opacity: 0; animation: ping 2.4s var(--ease) infinite; }
-  @keyframes ping { 0% { transform: scale(.5); opacity: .7; } 80%, 100% { transform: scale(1.7); opacity: 0; } }
-  .lead { color: var(--soft); margin: 16px 0 6px; }
-  ul { list-style: none; margin: 20px 0 0; padding: 4px 16px; display: grid; background: #0c0c0e; border: 1px solid var(--line); border-radius: 18px; }
-  li { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); transition: background .2s; }
-  li:last-child { border-bottom: 0; }
-  .icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); transition: border-color .2s, box-shadow .2s; }
-  .ic { width: 20px; height: 20px; fill: var(--accent); }
-  li:hover .icon { border-color: rgba(160,118,255,.6); box-shadow: 0 0 14px -4px var(--accent); }
-  h2 { font: 700 12.5px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; margin: 3px 0 4px; }
-  li p { margin: 0; color: var(--soft); font-size: 14.5px; }
-  .actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; margin-top: 22px; }
-  .btn { display: block; padding: 14px; border-radius: 12px; text-align: center; text-decoration: none; font: 700 12.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase;
-    transition: transform .18s var(--ease), background .2s, box-shadow .2s; }
-  .btn.main { background: var(--ink); color: var(--bg); }
-  .btn.main:hover { background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.12); }
-  .btn.alt { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-  .btn.alt:hover { box-shadow: inset 0 0 0 1px var(--line2); }
-  .btn:active { transform: scale(.97); }
-  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  footer { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; color: var(--soft); font-size: 13.5px; }
-  footer a { color: var(--accent); font: 700 12px/1.6 var(--mono); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
-  footer a:hover { color: #c4a8ff; }
-  @media (max-width: 480px) { main { padding: 24px 20px 20px; } .word { height: 30px; } .actions { grid-template-columns: 1fr; } }
-  @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+${FONTS}
+${DESIGN_CSS}
+${LAYOUT}
 </style>
 </head>
 <body>
 <main>
-  <header>
-    ${dotsSvg(SHIELD, 4, 1.45, "shield")}
-    <div><div class="brand">GuardianGate</div>${dotWord(t.big)}</div>
+  <header class="head">
+    ${dotsSvg(SHIELD, "shield", 3.7)}
+    <div>
+      <p class="lbl">GuardianGate</p>
+      <h1 class="dh dh-xl"><span class="vh">${escape(t.title)}</span><span class="dots">${dotWord(t.big)}</span></h1>
+    </div>
   </header>
-  <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${escape(t.title)}</h1>
-  <div class="pill" role="status"><span class="dot"></span>${escape(t.status)}</div>
+  <p class="state st-ok" role="status"><span class="led"></span>${escape(t.status)}</p>
   <p class="lead">${escape(t.lead)}</p>
-  <ul>${facts}
+  <ul class="ruled facts">${facts}
   </ul>
   <div class="actions">
-    <a class="btn main" href="/app/">${escape(t.open)}</a>
-    <a class="btn alt" href="/app/#demo">${escape(t.demo)}</a>
+    <a class="btn btn-main" href="/app/">${dotsSvg(SIGNS.phone, "bi")}${escape(t.open)}</a>
+    <a class="btn" href="/app/#demo">${dotsSvg(SIGNS.play, "bi")}${escape(t.demo)}</a>
   </div>
-  <footer>
-    <span>${escape(t.footer)}</span>
-    <a href="https://github.com/DGaberstein/GuardianGate">${escape(t.source)}</a>
+  <footer class="foot">
+    <p class="fine">${escape(t.footer)}</p>
+    <p class="fine"><a href="https://github.com/DGaberstein/GuardianGate">${escape(t.source)}</a></p>
   </footer>
 </main>
 </body>
 </html>`;
 }
-// Locked down: the page loads nothing from anywhere and cannot be framed.
+// Locked down: the page loads nothing but its fonts, and those only from the relay itself. It cannot be framed.
 export const STATUS_PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "cache-control": "public, max-age=300",

@@ -58,6 +58,9 @@ public static class WebUi
     // For the picture of the relay's start page: tools/render-status-page.mjs writes the page to a file, this
     // variable names the file, and a picture run (only then) shows it under this path. The page gets no link to PcBridge.
     internal const string RelayPageVariable = "GG_SHOT_RELAY_PAGE", RelayPagePath = "_shots/relay.html";
+    // The relay serves the app, and with it the two fonts, under /app/. In a picture run that page gets the fonts
+    // from the program's own copy, so its picture shows them.
+    internal const string RelayFontsPath = "app/fonts/";
 
     internal static Stream? File(string path)
     {
@@ -67,6 +70,7 @@ public static class WebUi
         if (path == RelayPagePath)
             return Preview.Shooting && Environment.GetEnvironmentVariable(RelayPageVariable) is { Length: > 0 } file && System.IO.File.Exists(file)
                 ? System.IO.File.OpenRead(file) : null;
+        if (Preview.Shooting && path.StartsWith(RelayFontsPath, StringComparison.Ordinal)) path = path["app/".Length..];
         var asm = Assembly.GetExecutingAssembly();
         // Files in subfolders (fonts/) are embedded with the Windows folder separator.
         return asm.GetManifestResourceStream("webui/" + path) ?? asm.GetManifestResourceStream("webui/" + path.Replace('/', '\\'));

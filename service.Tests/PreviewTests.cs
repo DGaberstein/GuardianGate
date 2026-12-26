@@ -88,6 +88,23 @@ public class PreviewTests
     }
 
     [Fact]
+    public void TheRelayPagesFontsComeFromTheProgramOnlyWhilePicturesAreTaken()
+    {
+        // the relay serves the fonts under /app/fonts/; the program has no such folder, and only a picture run reads
+        // them from its own fonts folder instead
+        Assert.False(Preview.Shooting);
+        Assert.Equal("app/fonts/", WebUi.RelayFontsPath);
+        Assert.Null(WebUi.File(WebUi.RelayFontsPath + "atkinson-next-latin.woff2"));
+        Assert.Null(WebUi.File("/" + WebUi.RelayFontsPath + "atkinson-mono-latin.woff2"));
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "WebUi.cs"));
+        Assert.Contains("if (Preview.Shooting && path.StartsWith(RelayFontsPath, StringComparison.Ordinal)) path = path[\"app/\".Length..];", source);
+        // the path is refused for ".." or a backslash before it is changed
+        var refused = source.IndexOf("if (path.Contains(\"..\") || path.Contains('\\\\')) return null;", StringComparison.Ordinal);
+        var changed = source.IndexOf("path.StartsWith(RelayFontsPath", StringComparison.Ordinal);
+        Assert.True(refused >= 0 && refused < changed);
+    }
+
+    [Fact]
     public void ANameThatIsNoPictureAndNoGroupIsTold()
     {
         Assert.Empty(Preview.UnknownNames(null));
