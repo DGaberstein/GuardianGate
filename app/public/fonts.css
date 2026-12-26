@@ -1,6 +1,6 @@
-/* The three fonts of the look, carried with the app instead of loaded from Google Fonts. The files go into
-   app/public/fonts (all three are under the SIL Open Font License). A font installed on the PC is used first;
-   without either, the page falls back to the Windows fonts in style.css (Segoe UI, Consolas). */
-@font-face{font-family:"Doto";font-weight:100 900;font-style:normal;font-display:swap;src:local("Doto"),url("fonts/Doto.woff2") format("woff2")}
-@font-face{font-family:"Inter";font-weight:100 900;font-style:normal;font-display:swap;src:local("Inter"),url("fonts/Inter.woff2") format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-weight:100 800;font-style:normal;font-display:swap;src:local("JetBrains Mono"),url("fonts/JetBrainsMono.woff2") format("woff2")}
+/* The two fonts of the look, the website's own files, carried with the app instead of loaded from another site.
+   The files are in app/public/fonts (SIL Open Font License, see the README there). A font installed on the PC is
+   used first; without either, the page falls back to the fonts named in design/gg.css (Segoe UI; Cascadia Mono,
+   Consolas). Each file holds every weight from 200 to 800. */
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;font-style:normal;font-display:swap;src:local("Atkinson Hyperlegible Next"),url("fonts/atkinson-next-latin.woff2") format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:200 800;font-style:normal;font-display:swap;src:local("Atkinson Hyperlegible Mono"),url("fonts/atkinson-mono-latin.woff2") format("woff2")}

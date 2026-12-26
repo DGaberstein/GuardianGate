@@ -14,8 +14,9 @@ New-Item -ItemType Directory $out | Out-Null
     '--define:process.env.NODE_ENV=\"production\"' --loader:.svg=dataurl --loader:.png=dataurl "--outfile=$out\app.js" --log-level=error
 if ($LASTEXITCODE -ne 0) { throw 'esbuild failed' }
 Copy-Item (Join-Path $app 'public\icon.svg') $out
-# The fonts come with the program (app\public\fonts, SIL Open Font License); nothing is loaded from Google.
-# Without the font files the page uses the Windows fonts (Segoe UI, Consolas).
+# The website's two fonts come with the program (app\public\fonts: Atkinson Hyperlegible Next and Mono, SIL Open
+# Font License); nothing is loaded from another site. Without the font files the page uses the Windows fonts
+# (Segoe UI, Cascadia Mono, Consolas).
 $fonts = @(Get-ChildItem (Join-Path $app 'public\fonts\*.woff2') -ErrorAction SilentlyContinue)
 $fontLink = ''
 if ($fonts.Count -gt 0) {
