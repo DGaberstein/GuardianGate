@@ -28,7 +28,7 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 | **Setup** | **The child's PC: time is up** | **The child's window** |
 | ![Setup wizard](docs/screens/1-setup-welcome.png) | ![Time is up](docs/screens/7-child-time-is-up.png) | ![Child window](docs/screens/6-child-window.png) |
 
-All pictures come from one run of `GuardianGate.exe --preview-shots docs/screens` with the same sample family (Kai and Mia).
+All pictures are made by `GuardianGate.exe --preview-shots docs/screens` with one sample family (Kai and Mia) and a fixed sample date, so a picture only changes when its screen does. `--only <name or group>` takes just the named pictures; nothing appears on the desktop while they are taken.
 
 To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://api.guardiangate.gaberstein.dev/app/#demo.
 

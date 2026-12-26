@@ -87,6 +87,34 @@ internal sealed class WebWindow : Form
     internal static string TitleWithVersion(string title) => $"{title} \u00b7 {SetupActions.Version}";
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+
+    // For picture and measuring runs: the window is made off the desktop, has no taskbar button, never takes the
+    // keyboard and is never on top. Its size is not held to the screen's, so a phone-size page fits on a small screen.
+    private readonly bool _quiet;
+    public bool Quiet
+    {
+        get => _quiet;
+        init
+        {
+            _quiet = value;
+            if (!value) return;
+            ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Location = Preview.OffScreen;
+            MaximumSize = new Size(10000, 10000);
+            ClientSize = ClientSize; // the frame of a quiet window is thinner: keep the page's size
+        }
+    }
+
+    protected override bool ShowWithoutActivation => _quiet;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            if (_quiet) cp.ExStyle = Preview.QuietStyle(cp.ExStyle);
+            return cp;
+        }
+    }
 
     public WebWindow(string title, string page = "")
     {
@@ -107,9 +135,14 @@ internal sealed class WebWindow : Form
     {
         try
         {
-            var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GuardianGate", "WebView2");
-            var env = await CoreWebView2Environment.CreateAsync(null, data);
+            // A preview keeps its own profile and draws its page also when the window cannot be seen.
+            var data = Preview.On ? Preview.WebFolder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GuardianGate", "WebView2");
+            var options = Preview.On
+                ? new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding" }
+                : null;
+            var env = await CoreWebView2Environment.CreateAsync(null, data, options);
             await _view.EnsureCoreWebView2Async(env);
+            if (Preview.Shooting) await _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Preview.ClockScript(Preview.SampleNow));
         }
         catch (Exception ex)
         {
@@ -175,37 +208,113 @@ internal sealed class WebWindow : Form
     // For the preview screenshots (no message loop there): every step runs here on the window's thread,
     // waiting with DoEvents, so nothing touches WebView2 from another thread.
     public readonly TaskCompletionSource Loaded = new();
+
+    internal static void Wait(Func<bool> until, int ms)
+    {
+        var end = Environment.TickCount64 + ms;
+        while (!until() && Environment.TickCount64 < end) { Application.DoEvents(); Thread.Sleep(15); }
+    }
+
+    // Runs a script in the page and waits for its value (as JSON); null when the page does not answer in time.
+    internal string? Eval(string script, int ms = 5000)
+    {
+        if (_view.CoreWebView2 == null) return null;
+        var run = _view.CoreWebView2.ExecuteScriptAsync(script);
+        Wait(() => run.IsCompleted, ms);
+        return run.IsCompletedSuccessfully ? run.Result : null;
+    }
+
+    // One call of the browser's developer protocol (a picture, the page's size); null when it fails.
+    internal string? DevTools(string method, string parameters, int ms = 10000)
+    {
+        if (_view.CoreWebView2 == null) return null;
+        var call = _view.CoreWebView2.CallDevToolsProtocolMethodAsync(method, parameters);
+        Wait(() => call.IsCompleted, ms);
+        return call.IsCompletedSuccessfully ? call.Result : null;
+    }
+
+    // A picture with fewer than 50 different colours is no picture of a page (one flat colour: nothing was drawn).
+    internal const int FewColours = 50;
+
+    internal static bool Blank(Bitmap picture)
+    {
+        var seen = new HashSet<int>();
+        var data = picture.LockBits(new Rectangle(0, 0, picture.Width, picture.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            var row = new int[picture.Width];
+            for (var y = 0; y < picture.Height; y++)
+            {
+                Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
+                foreach (var colour in row) if (seen.Add(colour) && seen.Count >= FewColours) return false;
+            }
+        }
+        finally { picture.UnlockBits(data); }
+        return true;
+    }
+
+    private static bool Blank(byte[]? png)
+    {
+        if (png == null || png.Length == 0) return true;
+        try { using var picture = new Bitmap(new MemoryStream(png)); return Blank(picture); }
+        catch (ArgumentException) { return true; }
+    }
+
+    // How the page's picture is taken. The ways are tried in this order and the first that gives a real picture
+    // is kept for the rest of the run:
+    //   preview    WebView2's own picture, with the window off the desktop
+    //   devtools   the browser's developer protocol (Page.captureScreenshot), with the window off the desktop
+    //   on-screen  the window on the desktop behind every other window, then WebView2's own picture
+    internal static readonly string[] CaptureSteps = { "preview", "devtools", "on-screen" };
+    private static int _captureStep;
+    private bool _onScreen;
+    public static string? CaptureStep { get; private set; }
+    public static bool WasOnScreen { get; private set; }
+
+    private byte[]? Picture(int step)
+    {
+        if (step == 1)
+        {
+            var answer = DevTools("Page.captureScreenshot", "{\"format\":\"png\",\"fromSurface\":true}");
+            try { return answer == null ? null : Convert.FromBase64String(JsonNode.Parse(answer)?["data"]?.GetValue<string>() ?? ""); }
+            catch (Exception ex) when (ex is JsonException or FormatException) { return null; }
+        }
+        if (step == 2 && !_onScreen)
+        {
+            const uint noSize = 0x0001, noActivate = 0x0010;
+            SetWindowPos(Handle, new IntPtr(1) /* at the bottom */, 0, 0, 0, 0, noSize | noActivate);
+            _onScreen = true;
+            WasOnScreen = true;
+            Wait(() => false, 800);
+        }
+        var png = new MemoryStream();
+        var capture = _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
+        Wait(() => capture.IsCompleted, 10000);
+        return capture.IsCompletedSuccessfully ? png.ToArray() : null;
+    }
+
     public bool Shot(string file, string? click = null, string? then = null)
     {
-        static void Wait(Func<bool> until, int ms)
-        {
-            var end = Environment.TickCount64 + ms;
-            while (!until() && Environment.TickCount64 < end) { Application.DoEvents(); Thread.Sleep(15); }
-        }
         Wait(() => Loaded.Task.IsCompleted, 20000);
         if (!Loaded.Task.IsCompleted || _view.CoreWebView2 == null) return false;
-        if (click != null)
-        {
-            var js = _view.CoreWebView2.ExecuteScriptAsync($"[...document.querySelectorAll('.nav button')].find(b => b.textContent.includes({JsonSerializer.Serialize(click)}))?.click()");
-            Wait(() => js.IsCompleted, 5000);
-        }
+        if (click != null) Eval($"[...document.querySelectorAll('.nav button')].find(b => b.textContent.includes({JsonSerializer.Serialize(click)}))?.click()");
         if (then != null)
         {
             Wait(() => false, 800);
-            var more = _view.CoreWebView2.ExecuteScriptAsync(then);
-            Wait(() => more.IsCompleted, 5000);
+            Eval(then);
         }
         Wait(() => false, 1800);
         if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1")
+            Console.WriteLine("probe " + Eval("JSON.stringify({w: innerWidth, h: innerHeight, dpr: devicePixelRatio, nav: document.querySelector('.nav')?.getBoundingClientRect().width, cls: document.body.className, now: new Date().toString()})", 3000));
+        for (; _captureStep < CaptureSteps.Length; _captureStep++)
         {
-            var probe = _view.CoreWebView2.ExecuteScriptAsync("JSON.stringify({w: innerWidth, dpr: devicePixelRatio, nav: document.querySelector('.nav')?.getBoundingClientRect().width, cls: document.body.className})");
-            Wait(() => probe.IsCompleted, 3000);
-            Console.WriteLine("probe " + probe.Result);
+            var png = Picture(_captureStep);
+            if (Blank(png)) { Console.WriteLine($"web pictures: \"{CaptureSteps[_captureStep]}\" gave an empty picture, trying the next way"); continue; }
+            File.WriteAllBytes(file, png!);
+            CaptureStep = CaptureSteps[_captureStep];
+            return true;
         }
-        using var fs = File.Create(file);
-        var cap = _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
-        Wait(() => cap.IsCompleted, 10000);
-        return cap.IsCompletedSuccessfully;
+        return false;
     }
     // Window buttons from the page (if it has its own).
     public void Command(string what)

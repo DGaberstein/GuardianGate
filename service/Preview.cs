@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
@@ -13,6 +14,94 @@ public static class Preview
 {
     public static bool On { get; private set; }
 
+    // A picture or measuring run: no window comes onto the desktop. Every window is made off screen, without a
+    // taskbar button, is never activated and never on top, so the person at the PC is not disturbed.
+    public static bool Quiet { get; private set; }
+    public static readonly Point OffScreen = new(-5000, -5000);
+
+    // The clock of the pictures: always the same Wednesday afternoon, so a picture is the same on every day.
+    public static readonly DateTime SampleNow = new(2026, 11, 11, 16, 5, 0);
+    public static DateTime Now => NowWhen(Shooting);
+    internal static DateTime NowWhen(bool shooting) => shooting ? SampleNow : DateTime.Now;
+
+    // The window style of a quiet window: does not take the keyboard, not in Alt+Tab, never on top.
+    internal const int WsExTopmost = 0x00000008, WsExToolWindow = 0x00000080, WsExNoActivate = 0x08000000;
+    internal static int QuietStyle(int exStyle) => (exStyle | WsExNoActivate | WsExToolWindow) & ~WsExTopmost;
+
+    // Where a quiet run keeps a window. Some windows centre themselves on the screen when they load: put back.
+    internal static void Place(Form f)
+    {
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = OffScreen;
+        f.ShowInTaskbar = false;
+        f.TopMost = false;
+        f.Load += (_, _) => f.Location = OffScreen;
+    }
+
+    private delegate IntPtr CbtProc(int code, IntPtr w, IntPtr l);
+    private static CbtProc? _noActivate; // kept, so the hook stays alive
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int kind, CbtProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+    // For the thread of a quiet run: Windows asks before it activates a window of this thread, and the answer is no.
+    internal static void KeepInBackground()
+    {
+        const int cbt = 5, activate = 5;
+        _noActivate = (code, w, l) => code == activate ? 1 : CallNextHookEx(IntPtr.Zero, code, w, l);
+        SetWindowsHookEx(cbt, _noActivate, IntPtr.Zero, GetCurrentThreadId());
+    }
+
+    // Sample data in a temporary folder, for a run that shows nothing on the desktop.
+    internal static void BeginQuiet(string folder, bool shooting)
+    {
+        On = true;
+        Quiet = true;
+        Shooting = shooting;
+        var dir = Path.Combine(Path.GetTempPath(), folder);
+        try { Directory.Delete(dir, true); } catch { }
+        ProtectedFolder.TrialDir = dir;
+        Seed();
+    }
+
+    // The WebView2 profile of every preview (never the real settings window's).
+    internal static string WebFolder => Path.Combine(Path.GetTempPath(), "GuardianGate-preview-wv2");
+
+    // For the page in a picture run: its clock starts at the sample moment.
+    internal static string ClockScript(DateTime at) =>
+        $"(()=>{{const R=Date,off=new R({at.Year},{at.Month - 1},{at.Day},{at.Hour},{at.Minute},{at.Second}).getTime()-R.now();"
+        + "class D extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+off)}static now(){return R.now()+off}}"
+        + "globalThis.Date=D})();";
+
+    // Every picture of --preview-shots with its group. "--only" takes picture names and group names.
+    public static readonly (string Name, string Group)[] Pictures =
+    {
+        ("0-preview", "setup"), ("1-setup-welcome", "setup"), ("1b-setup-children", "setup"), ("1c-setup-rules", "setup"), ("1d-setup-done", "setup"),
+        ("5d-uninstall", "setup"),
+        ("3-settings-children", "settings"), ("3b-settings-websites", "settings"), ("4-settings-activity", "settings"),
+        ("4c-settings-menu-folded", "settings"), ("4b-settings-phones", "settings"), ("5-settings-protection", "settings"),
+        ("1e-new-account", "dialogs"), ("5b-add-child", "dialogs"), ("5c-other-day", "dialogs"), ("9-problem-report", "dialogs"), ("9b-question", "dialogs"),
+        ("w1-settings-today", "web"), ("w2-settings-rules", "web"), ("w3-settings-report", "web"), ("w4-settings-phones", "web"),
+        ("w5-settings-protection", "web"), ("w6-settings-web", "web"), ("w7-settings-family", "web"), ("w8-settings-pairing", "web"), ("w9-settings-narrow", "web"),
+        ("6-child-window", "child"), ("6b-child-ask", "child"), ("6c-child-waiting", "child"),
+        ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"),
+        ("7-child-time-is-up", "notice"), ("7b-child-time-is-up-ask", "notice"), ("7c-child-time-is-up-parent", "notice"), ("7d-child-bedtime", "notice"),
+        ("7e-child-other-screen", "notice"),
+    };
+
+    // "a,b" of --only as a set; null (take everything) without it.
+    public static HashSet<string>? ParseOnly(string? list) =>
+        string.IsNullOrWhiteSpace(list) ? null : list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // True when a picture is to be taken: no --only, or it names the picture or its group.
+    public static bool Wanted(IReadOnlyCollection<string>? only, string name, string group) =>
+        only == null || only.Contains(name, StringComparer.OrdinalIgnoreCase) || only.Contains(group, StringComparer.OrdinalIgnoreCase);
+
+    public static List<string> Selected(IReadOnlyCollection<string>? only) => Pictures.Where(p => Wanted(only, p.Name, p.Group)).Select(p => p.Name).ToList();
+
+    // What --only names that is neither a picture nor a group.
+    public static List<string> UnknownNames(IReadOnlyCollection<string>? only) =>
+        (only ?? Array.Empty<string>()).Where(o => !Pictures.Any(p => p.Name.Equals(o, StringComparison.OrdinalIgnoreCase) || p.Group.Equals(o, StringComparison.OrdinalIgnoreCase))).ToList();
     public static void Guard(string what)
     {
         if (On) throw new InvalidOperationException(Txt.S($"Preview: {what} is not done. Nothing on this PC is changed.",
@@ -70,7 +159,7 @@ public static class Preview
     // Two children with a weekly plan, a holiday, websites and a week of activity.
     public static void Seed()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = DateOnly.FromDateTime(Now);
         var kai = SampleKai(today);
         var mia = WeekModel.ToLink(new ChildLink("mia", "Mia", MiaSid, 90, Web: new WebFilterSettings(OnlyAllowed: new() { "wikipedia.org", "kinder.wdr.de" })),
             Presets.Week(Presets.All[0]));
@@ -95,32 +184,37 @@ public static class Preview
     }
 
     // Draws the main screens into PNG files (for documentation and review), without showing them on screen.
-    // While taking screenshots, glows stand still (the same picture every time).
+    // While taking screenshots, glows stand still and the clock is the sample moment (the same picture every time).
     public static bool Shooting { get; private set; }
 
-    public static int Shots(string outDir)
+    // only: picture names and group names, comma separated ("w1-settings-today,notes"); without it every picture.
+    public static int Shots(string outDir, string? only = null)
     {
-        On = true;
-        Shooting = true;
-        var dir = Path.Combine(Path.GetTempPath(), "GuardianGate-preview-shots");
-        try { Directory.Delete(dir, true); } catch { }
-        ProtectedFolder.TrialDir = dir;
-        Seed();
+        var want = ParseOnly(only);
+        if (UnknownNames(want) is { Count: > 0 } unknown)
+        {
+            Console.WriteLine("--only: no picture or group is called " + string.Join(", ", unknown));
+            Console.WriteLine("groups: " + string.Join(", ", Pictures.Select(p => p.Group).Distinct()));
+            return 2;
+        }
+        BeginQuiet("GuardianGate-preview-shots", shooting: true);
+        try { Directory.Delete(WebFolder, true); } catch { } // the page starts without anything an earlier preview kept
         Directory.CreateDirectory(outDir);
         var done = 0;
         var ui = new Thread(() =>
         {
             Application.EnableVisualStyles();
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            KeepInBackground();
+            bool Want(string name) => Wanted(want, name, Pictures.First(p => p.Name == name).Group);
+            void Settle(int rounds = 20) { for (var i = 0; i < rounds; i++) { Application.DoEvents(); Thread.Sleep(15); } }
             void Shot(Form f, string name, Action? before = null)
             {
-                f.StartPosition = FormStartPosition.Manual;
-                f.Location = new Point(-5000, -5000);
-                f.ShowInTaskbar = false;
-                f.Show();
-                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                if (!Want(name)) return;
+                if (!f.Visible) { Place(f); f.Show(); }
+                Settle();
                 before?.Invoke();
-                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                Settle();
                 using var bmp = new Bitmap(f.Width, f.Height);
                 f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                 bmp.Save(Path.Combine(outDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
@@ -129,26 +223,41 @@ public static class Preview
             void Call(object o, string method) =>
                 o.GetType().GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, Type.EmptyTypes)!.Invoke(o, null);
 
-            using (var l = new PreviewLauncher()) Shot(l, "0-preview");
-            // Each screen on its own, so one that fails does not stop the others.
-            void Try(string name, Action a) { try { a(); } catch (Exception ex) { Console.WriteLine($"{name}: {ex.GetType().Name}: {ex.Message}"); if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1") Console.WriteLine(ex); } }
-            Try("setup", () =>
+            // Each screen on its own, so one that fails does not stop the others. A window is only made when one of
+            // its pictures is wanted, and each picture sets up what it shows, so it is the same alone and in a full run.
+            void Try(string name, string[] pictures, Action a)
+            {
+                if (!pictures.Any(Want)) return;
+                try { a(); }
+                catch (Exception ex) { Console.WriteLine($"{name}: {ex.GetType().Name}: {ex.Message}"); if (Environment.GetEnvironmentVariable("GG_SHOT_TRACE") == "1") Console.WriteLine(ex); }
+            }
+            Try("launcher", new[] { "0-preview" }, () => { using var l = new PreviewLauncher(); Shot(l, "0-preview"); });
+            Try("setup", new[] { "1-setup-welcome", "1b-setup-children", "1c-setup-rules", "1d-setup-done" }, () =>
             {
                 using var w = new SetupWizard();
-                Shot(w, "1-setup-welcome");
-                Shot(w, "1b-setup-children", () => Call(w, "Children"));
-                Shot(w, "1c-setup-rules", () =>
+                void ChooseAll()
                 {
                     var choices = (System.Collections.IList)typeof(SetupWizard).GetField("_choices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
                     foreach (var c in choices) c.GetType().GetField("Selected")!.SetValue(c, true);
-                    Call(w, "Rules");
-                });
-                Shot(w, "1d-setup-done", () => Call(w, "Done"));
+                }
+                Shot(w, "1-setup-welcome");
+                Shot(w, "1b-setup-children", () => Call(w, "Children"));
+                Shot(w, "1c-setup-rules", () => { ChooseAll(); Call(w, "Rules"); });
+                Shot(w, "1d-setup-done", () => { ChooseAll(); Call(w, "Done"); });
             });
-            Try("new-account", () => { using var d = new NewAccountDialog(); Shot(d, "1e-new-account"); });
-            Try("settings", () =>
+            Try("new-account", new[] { "1e-new-account" }, () => { using var d = new NewAccountDialog(); Shot(d, "1e-new-account"); });
+            Try("settings", new[] { "3-settings-children", "3b-settings-websites", "4-settings-activity", "4c-settings-menu-folded", "4b-settings-phones", "5-settings-protection" }, () =>
             {
                 using var s = new SettingsForm();
+                var folded = false;
+                void Fold()
+                {
+                    if (folded) return;
+                    folded = true;
+                    static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+                    All(s).OfType<RoundButton>().First(b => b.AccessibleName == Txt.S("Fold the menu", "Menü einklappen")).PerformClick();
+                    Settle(30);
+                }
                 Shot(s, "3-settings-children");
                 Shot(s, "3b-settings-websites", () =>
                 {
@@ -156,89 +265,88 @@ public static class Preview
                     page.AutoScrollPosition = new Point(0, page.DisplayRectangle.Height);
                 });
                 Shot(s, "4-settings-activity", () => Call(s, "ActivityPage"));
-                Shot(s, "4c-settings-menu-folded", () =>
-                {
-                    static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
-                    All(s).OfType<RoundButton>().First(b => b.AccessibleName == Txt.S("Fold the menu", "Menü einklappen")).PerformClick();
-                    for (var i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(15); }
-                });
-                Shot(s, "4b-settings-phones", () => Call(s, "PhonesPage"));
-                Shot(s, "5-settings-protection", () => Call(s, "ProtectionPage"));
+                Shot(s, "4c-settings-menu-folded", () => { Call(s, "ActivityPage"); Fold(); });
+                Shot(s, "4b-settings-phones", () => { Fold(); Call(s, "PhonesPage"); });
+                Shot(s, "5-settings-protection", () => { Fold(); Call(s, "ProtectionPage"); });
             });
-            Try("question", () =>
+            Try("question", new[] { "9b-question" }, () =>
             {
                 using var q = InApp.Card(Txt.S("Save your changes?", "Änderungen speichern?"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
                     yes: Txt.S("Save", "Speichern"), no: Txt.S("Don't save", "Nicht speichern"), cancel: Txt.S("Keep editing", "Weiter bearbeiten"));
                 Shot(q, "9b-question");
             });
-            Try("problem-report", () => { using var d = new CrashDialog(SampleReport()); Shot(d, "9-problem-report"); });
-            Try("web-settings", () =>
+            Try("problem-report", new[] { "9-problem-report" }, () => { using var d = new CrashDialog(SampleReport()); Shot(d, "9-problem-report"); });
+
+            // The web pictures: one quiet window per layout, a click on the menu entry, then the picture.
+            void Web(string name, (string? Tab, string Name, string? Then)[] pages, Func<WebWindow> make)
             {
-                if (!WebUi.Available) { Console.WriteLine("web-settings: WebView2 or the page files are missing"); return; }
-                using var w = new WebWindow("GuardianGate") { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), ShowInTaskbar = false };
-                w.Show();
-                var pages = new (string? Tab, string Name, string? Then)[]
+                Try(name, pages.Select(p => p.Name).ToArray(), () =>
                 {
-                    (null, "w1-settings-today", null), ("Rules", "w2-settings-rules", null), (Txt.S("Week", "Woche"), "w3-settings-report", null),
-                    ("Phones", "w4-settings-phones", null), ("Protection", "w5-settings-protection", null), ("Web", "w6-settings-web", null),
-                    (Txt.S("Family", "Familie"), "w7-settings-family", null),
-                    ("Phones", "w8-settings-pairing", "document.querySelector('.view.on > .btn:last-of-type')?.click()"),
-                };
-                foreach (var (tab, name, then) in pages)
-                {
-                    if (w.Shot(Path.Combine(outDir, name + ".png"), tab, then)) done++; else { Console.WriteLine("web-settings: the page did not load"); break; }
-                }
-                // the same window made narrow, about the width of a phone: the menu shows icons only
-                w.MinimumSize = Size.Empty;
-                w.ClientSize = new Size(430, 860);
-                if (w.Shot(Path.Combine(outDir, "w9-settings-narrow.png"), Txt.S("Today", "Heute"))) done++;
-            });
-            Try("add-child", () => { using var d = new AddChildDialog(ChildCandidates); Shot(d, "5b-add-child"); });
-            Try("exception", () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
-            Try("uninstall", () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
-            Try("child-window", () =>
+                    if (!WebUi.Available) { Console.WriteLine($"{name}: WebView2 or the page files are missing"); return; }
+                    using var w = make();
+                    w.Show();
+                    foreach (var (tab, picture, then) in pages)
+                    {
+                        if (!Want(picture)) continue;
+                        if (w.Shot(Path.Combine(outDir, picture + ".png"), tab, then)) done++; else { Console.WriteLine($"{name}: the page did not load, or its picture stayed empty"); break; }
+                    }
+                });
+            }
+            Web("web-settings", new (string?, string, string?)[]
             {
-                var status = new StatusForm(new ServiceLink(), () => { });
+                (null, "w1-settings-today", null), ("Rules", "w2-settings-rules", null), (Txt.S("Week", "Woche"), "w3-settings-report", null),
+                ("Phones", "w4-settings-phones", null), ("Protection", "w5-settings-protection", null), ("Web", "w6-settings-web", null),
+                (Txt.S("Family", "Familie"), "w7-settings-family", null),
+                ("Phones", "w8-settings-pairing", "document.querySelector('.view.on > .btn:last-of-type')?.click()"),
+            }, () => new WebWindow("GuardianGate") { Quiet = true });
+            // the same window made narrow, about the width of a phone: the menu shows icons only
+            Web("web-narrow", new (string?, string, string?)[] { (Txt.S("Today", "Heute"), "w9-settings-narrow", null) },
+                () => new WebWindow("GuardianGate") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(430, 860) });
+            Try("add-child", new[] { "5b-add-child" }, () => { using var d = new AddChildDialog(ChildCandidates); Shot(d, "5b-add-child"); });
+            Try("exception", new[] { "5c-other-day" }, () => { using var d = new ExceptionDialog(new DayRule(120)); Shot(d, "5c-other-day"); });
+            Try("uninstall", new[] { "5d-uninstall" }, () => { using var u = new UninstallForm(); Shot(u, "5d-uninstall"); });
+            Try("child-window", new[] { "6-child-window", "6b-child-ask", "6c-child-waiting" }, () =>
+            {
+                using var status = new StatusForm(new ServiceLink(), () => { });
                 status.Update(ChildStatus("Allowed"));
                 Shot(status, "6-child-window");
                 Shot(status, "6b-child-ask", () => status.OpenAsk());
                 Shot(status, "6c-child-waiting", () =>
                 {
+                    status.OpenAsk();
                     var s = ChildStatus("Allowed");
                     s["ask"] = new JsonObject { ["minutes"] = 30, ["status"] = "pending", ["given"] = 0 };
                     s["asksLeft"] = 2;
                     status.Update(s);
                 });
-                status.Dispose();
             });
-            using (var note = WarningToast.TimeLeft(5)) { note.Opacity = 1; Shot(note, "8-child-warning"); }
-            using (var note = WarningToast.TimeLeft(1)) { note.Opacity = 1; Shot(note, "8b-child-last-minute"); }
-            using (var note = WarningToast.Answer(true, 30)) { note.Opacity = 1; Shot(note, "8c-child-more-time"); }
-            void Block(string verdict, string file, string? press)
+            void Note(string name, Func<WarningToast> make) => Try(name, new[] { name }, () => { using var note = make(); note.Opacity = 1; Shot(note, name); });
+            Note("8-child-warning", () => WarningToast.TimeLeft(5));
+            Note("8b-child-last-minute", () => WarningToast.TimeLeft(1));
+            Note("8c-child-more-time", () => WarningToast.Answer(true, 30));
+            void Block(string verdict, string file, string? press) => Try(file, new[] { file }, () =>
             {
                 var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
                 bs.Show(ChildStatus(verdict));
                 // press a button as the child or a parent would
                 if (press != null)
                     ((Button)typeof(BlockScreen).GetField(press, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bs)!).PerformClick();
-                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
+                Settle(40);
+                // the quiet notice is one window of 1280 x 800, off the desktop
                 var main = Application.OpenForms.Cast<Form>().Last(f => f.Text == "GuardianGate" && f.FormBorderStyle == FormBorderStyle.None);
-                main.Location = new Point(-5000, -5000);
-                main.Size = new Size(1280, 800);
-                for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(15); }
-                using var bmp = new Bitmap(1280, 800);
-                main.DrawToBitmap(bmp, new Rectangle(0, 0, 1280, 800));
+                using var bmp = new Bitmap(main.Width, main.Height);
+                main.DrawToBitmap(bmp, new Rectangle(0, 0, main.Width, main.Height));
                 bmp.Save(Path.Combine(outDir, file + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                 done++;
                 bs.Hide();
-            }
-            Try("block", () => Block("OutOfTime", "7-child-time-is-up", null));
-            Try("block-ask", () => Block("OutOfTime", "7b-child-time-is-up-ask", "_askButton"));
-            Try("block-parent", () => Block("OutOfTime", "7c-child-time-is-up-parent", "_parentButton"));
-            Try("bedtime", () => Block("Bedtime", "7d-child-bedtime", null));
-            Try("other-screen", () =>
+            });
+            Block("OutOfTime", "7-child-time-is-up", null);
+            Block("OutOfTime", "7b-child-time-is-up-ask", "_askButton");
+            Block("OutOfTime", "7c-child-time-is-up-parent", "_parentButton");
+            Block("Bedtime", "7d-child-bedtime", null);
+            Try("other-screen", new[] { "7e-child-other-screen" }, () =>
             {
-                using var f = new LockForm { FormBorderStyle = FormBorderStyle.None, Size = new Size(576, 1024), BackColor = Look.Deep, StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000), ShowInTaskbar = false };
+                using var f = new LockForm { FormBorderStyle = FormBorderStyle.None, Size = new Size(576, 1024), BackColor = Look.Deep };
                 var (title, info) = BlockScreen.OtherScreen(f, 1f, 576);
                 title.Text = Txt.S("Your time is up for today", "Deine Zeit für heute ist um");
                 info.Text = Txt.S("Well done, Kai. Save your things, see you tomorrow.", "Gut gemacht, Kai. Speichere deine Sachen, bis morgen.");
@@ -249,6 +357,10 @@ public static class Preview
         ui.Start();
         ui.Join();
         Console.WriteLine($"{done} screenshots in {outDir}");
+        if (WebWindow.CaptureStep is string step) Console.WriteLine("web pictures: " + step);
+        Console.WriteLine(WebWindow.WasOnScreen
+            ? "quiet: no, the web window was on the screen behind the other windows while its pictures were taken"
+            : "quiet: yes");
         return done > 0 ? 0 : 1;
     }
 
@@ -256,7 +368,7 @@ public static class Preview
     public static string SampleReport()
     {
         try { throw new InvalidOperationException(Txt.S("Sample error for the preview", "Beispielfehler für die Vorschau")); }
-        catch (Exception ex) { return CrashLog.Format(ex, "preview", "window", DateTime.UtcNow); }
+        catch (Exception ex) { return CrashLog.Format(ex, "preview", "window", Now.ToUniversalTime()); }
     }
 
     public static List<(bool Ok, string Text)> SampleChecks() => new()
@@ -271,7 +383,8 @@ public static class Preview
     // What the service would tell the child's window.
     public static JsonObject ChildStatus(string verdict)
     {
-        var limit = RuleEngine.RuleFor(SampleKai(DateOnly.FromDateTime(DateTime.Now)), DateOnly.FromDateTime(DateTime.Now)).LimitMinutes;
+        var today = DateOnly.FromDateTime(Now);
+        var limit = RuleEngine.RuleFor(SampleKai(today), today).LimitMinutes;
         return ChildStatus(verdict, limit);
     }
 

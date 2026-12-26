@@ -775,10 +775,10 @@ internal sealed class BlockScreen
     private readonly List<(Label Title, Label Info)> _others = new();
 
     // Bigger text on big screens (a 4K or ultrawide screen at 100% would show it tiny): 1 up to 1.8.
-    private static float Scale(Form f, Screen s)
+    private static float Scale(Form f, Rectangle screen)
     {
         var dpi = f.DeviceDpi > 0 ? f.DeviceDpi : 96;
-        return Math.Clamp(s.Bounds.Height / (1000f * dpi / 96f), 1f, 1.8f);
+        return Math.Clamp(screen.Height / (1000f * dpi / 96f), 1f, 1.8f);
     }
     private DateTime? _deadline;
     private readonly System.Windows.Forms.Timer _clock = new() { Interval = 250 };
@@ -924,7 +924,7 @@ internal sealed class BlockScreen
         foreach (var o in _others) { o.Title.Text = title; o.Info.Text = info; }
         var seconds = s["secondsUntilSignOut"]?.GetValue<int>();
         // The service says how long is left every 2 seconds; the clock here counts down each second in between.
-        _deadline = seconds is int sec ? DateTime.Now.AddSeconds(sec) : null;
+        _deadline = seconds is int sec ? Preview.Now.AddSeconds(sec) : null;
         Tick();
         _dots!.Visible = seconds != null;
         _countdown!.Text = seconds != null
@@ -966,15 +966,19 @@ internal sealed class BlockScreen
     private void Build()
     {
         _closing = false;
-        var screens = Screen.AllScreens.OrderByDescending(x => x.Primary).ToList();
+        // A picture or measuring run: one notice of 1280 x 800 off the desktop, not on top of anything.
+        var quiet = Preview.Quiet;
+        var screens = quiet
+            ? new List<Rectangle> { new(Preview.OffScreen, new Size(1280, 800)) }
+            : Screen.AllScreens.OrderByDescending(x => x.Primary).Select(s => s.Bounds).ToList();
         _builtFor.Clear();
-        _builtFor.AddRange(screens.Select(s => s.Bounds));
+        _builtFor.AddRange(screens);
         foreach (var screen in screens)
         {
             var form = new LockForm
             {
-                FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = screen.Bounds,
-                TopMost = true, ShowInTaskbar = false, BackColor = Look.Deep, ForeColor = Look.OnDeep, KeyPreview = true, Text = "GuardianGate",
+                FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = screen,
+                TopMost = !quiet, ShowInTaskbar = false, BackColor = Look.Deep, ForeColor = Look.OnDeep, KeyPreview = true, Text = "GuardianGate",
             };
             Anim.ScaleTree(form);
             // Alt+F4 and Task Manager do nothing (except in the preview); Windows shutting down may close it.
@@ -992,7 +996,7 @@ internal sealed class BlockScreen
             Text = Txt.S("GuardianGate  ·  Protected by your family", "GuardianGate  ·  Geschützt von deiner Familie"), AutoSize = true,
             Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Ui.Raised, Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(24 * k)),
         };
-        _title = Look.Heading("", 30f * k, Look.OnDeep, Math.Min((int)(1100 * k), screens[0].Bounds.Width - 160));
+        _title = Look.Heading("", 30f * k, Look.OnDeep, Math.Min((int)(1100 * k), screens[0].Width - 160));
         _title.TextAlign = ContentAlignment.MiddleCenter;
         _info = Look.Label("", 14f * k, Look.OnDeepSoft, width: (int)(1100 * k));
         _info.Margin = new Padding(0, 0, 0, (int)(18 * k));
@@ -1034,7 +1038,7 @@ internal sealed class BlockScreen
 
         // The other screens: the same glow, the dotted shield, the title and the message (no buttons).
         _others.Clear();
-        for (var i = 1; i < _forms.Count; i++) _others.Add(OtherScreen(_forms[i], Scale(_forms[i], screens[i]), screens[i].Bounds.Width));
+        for (var i = 1; i < _forms.Count; i++) _others.Add(OtherScreen(_forms[i], Scale(_forms[i], screens[i]), screens[i].Width));
 
         if (!_preview) { _keepFront.Start(); _screenCheck.Start(); }
     }
@@ -1060,7 +1064,7 @@ internal sealed class BlockScreen
     private void Tick()
     {
         if (_dots == null) return;
-        var left = _deadline is DateTime d ? Math.Max(0, (int)Math.Ceiling((d - DateTime.Now).TotalSeconds)) : (int?)null;
+        var left = _deadline is DateTime d ? Math.Max(0, (int)Math.Ceiling((d - Preview.Now).TotalSeconds)) : (int?)null;
         var text = left is int l ? Txt.Clock(l) : "";
         if (_dots.Text != text) { _dots.Text = text; _dots.AccessibleName = left is int n ? Txt.Countdown(n) : ""; }
     }
@@ -1068,6 +1072,13 @@ internal sealed class BlockScreen
     // Shows the finished screens with a short fade.
     private void Reveal()
     {
+        if (Preview.Quiet)
+        {
+            // shown as it is, off the desktop: it does not come to the front and takes no keyboard
+            foreach (var f in _forms) { f.Opacity = 1; f.Show(); }
+            _clock.Start();
+            return;
+        }
         foreach (var f in _forms.Skip(1).Append(_forms[0])) { f.Opacity = 0; f.Show(); } // the main screen last, so it is in front
         ForceFront(_forms[0]);
         _clock.Start();
@@ -1336,6 +1347,7 @@ internal sealed class WarningToast : Form
         {
             var cp = base.CreateParams;
             cp.ExStyle |= 0x00000008 /* topmost */ | 0x08000000 /* no activate */ | 0x00000080 /* not in Alt+Tab */;
+            if (Preview.Quiet) cp.ExStyle = Preview.QuietStyle(cp.ExStyle); // a picture or measuring run: not on top
             return cp;
         }
     }
@@ -1374,6 +1386,8 @@ internal sealed class WarningToast : Form
         };
         Shown += (_, _) =>
         {
+            // A picture or measuring run: the note stays where it was put, off the desktop; in a picture the ring stays full.
+            if (Preview.Quiet) { Opacity = 1; if (!Preview.Shooting) _tick.Start(); return; }
             // On the screen with the mouse, so it is seen on the screen in use.
             var area = Screen.FromPoint(Cursor.Position)?.WorkingArea ?? Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             var x = area.Right - Width - 18;

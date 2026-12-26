@@ -1,0 +1,118 @@
+using System.Drawing;
+using GuardianGate.Service;
+using Xunit;
+
+namespace GuardianGate.Service.Tests;
+
+// Picture runs (--preview-shots): which pictures are taken, that their windows stay off the desktop, and that the
+// sample clock gives the same picture on every day.
+public class PreviewTests
+{
+    private static readonly string[] Groups = { "web", "phone", "relay", "setup", "settings", "dialogs", "child", "notice", "notes" };
+
+    [Fact]
+    public void WithoutOnlyEveryPictureIsTaken()
+    {
+        Assert.Null(Preview.ParseOnly(null));
+        Assert.Null(Preview.ParseOnly("  "));
+        Assert.Equal(Preview.Pictures.Select(p => p.Name), Preview.Selected(null));
+    }
+
+    [Fact]
+    public void OnlyTakesAPictureByItsName()
+    {
+        var only = Preview.ParseOnly("w1-settings-today, 7-child-time-is-up,8-child-warning");
+        Assert.Equal(new[] { "w1-settings-today", "8-child-warning", "7-child-time-is-up" }, Preview.Selected(only));
+        Assert.True(Preview.Wanted(only, "w1-settings-today", "web"));
+        Assert.False(Preview.Wanted(only, "w2-settings-rules", "web"));
+    }
+
+    [Fact]
+    public void OnlyTakesAWholeGroup()
+    {
+        Assert.Equal(new[] { "8-child-warning", "8b-child-last-minute", "8c-child-more-time" }, Preview.Selected(Preview.ParseOnly("notes")));
+        var mixed = Preview.Selected(Preview.ParseOnly("notice,6-child-window"));
+        Assert.Contains("6-child-window", mixed);
+        Assert.DoesNotContain("6b-child-ask", mixed);
+        Assert.Equal(5, mixed.Count(n => n.StartsWith("7")));
+        Assert.Equal(9, Preview.Selected(Preview.ParseOnly("WEB")).Count);
+    }
+
+    [Fact]
+    public void EveryPictureHasItsOwnNameAndAKnownGroup()
+    {
+        Assert.Equal(Preview.Pictures.Length, Preview.Pictures.Select(p => p.Name).Distinct().Count());
+        Assert.All(Preview.Pictures, p => Assert.Contains(p.Group, Groups));
+        // a group never has the name of a picture, so --only is never ambiguous
+        Assert.DoesNotContain(Preview.Pictures, p => Groups.Contains(p.Name));
+    }
+
+    [Fact]
+    public void ANameThatIsNoPictureAndNoGroupIsTold()
+    {
+        Assert.Empty(Preview.UnknownNames(null));
+        Assert.Empty(Preview.UnknownNames(Preview.ParseOnly("web,8-child-warning")));
+        Assert.Equal(new[] { "w1" }, Preview.UnknownNames(Preview.ParseOnly("web,w1")));
+    }
+
+    [Fact]
+    public void AQuietWindowNeverTakesTheKeyboardAndIsNeverOnTop()
+    {
+        const int noActivate = 0x08000000, toolWindow = 0x00000080, topmost = 0x00000008, other = 0x00010000;
+        foreach (var style in new[] { 0, topmost, other | topmost, noActivate | toolWindow | topmost })
+        {
+            var quiet = Preview.QuietStyle(style);
+            Assert.Equal(noActivate, quiet & noActivate);
+            Assert.Equal(toolWindow, quiet & toolWindow);
+            Assert.Equal(0, quiet & topmost);
+            Assert.Equal(style & other, quiet & other); // everything else stays
+        }
+        Assert.True(Preview.OffScreen.X <= -5000 && Preview.OffScreen.Y <= -5000);
+    }
+
+    [Fact]
+    public void WhilePicturesAreTakenTheClockIsTheSampleWednesday()
+    {
+        var now = Preview.NowWhen(shooting: true);
+        Assert.Equal(new DateTime(2026, 11, 11, 16, 5, 0), now);
+        Assert.Equal(DayOfWeek.Wednesday, now.DayOfWeek);
+        Assert.Equal(now, Preview.NowWhen(shooting: true)); // it stands still
+        // outside a picture run it is the PC's clock
+        Assert.InRange(Preview.NowWhen(shooting: false), DateTime.Now.AddSeconds(-5), DateTime.Now.AddSeconds(5));
+
+        // on that afternoon Kai may use the PC and has 25 minutes left: what the Today pictures show
+        var kai = Preview.SampleKai(DateOnly.FromDateTime(now));
+        Assert.Equal(Verdict.Allowed, RuleEngine.Evaluate(kai, Preview.UsedToday * 60, now));
+        Assert.Equal(25, RuleEngine.MinutesLeft(kai, Preview.UsedToday * 60, now));
+        Assert.Contains("getTime()-R.now()", Preview.ClockScript(now));
+        Assert.Contains("new R(2026,10,11,16,5,0)", Preview.ClockScript(now)); // months count from 0 in the page
+    }
+
+    [Fact]
+    public void TheScreensAskThePreviewForTheTime()
+    {
+        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", file));
+        Assert.Contains("DateOnly.FromDateTime(Now)", Source("Preview.cs"));
+        Assert.Contains("var now = Preview.Now;", Source("SettingsUi.cs"));
+        Assert.Contains("now: () => Preview.Now", Source("SettingsUi.cs"));
+        Assert.Contains("Preview.Now.Date", Source("RulesEditor.cs"));
+        Assert.Contains("now: Preview.On ? () => Preview.Now : null", Source("PcBridge.cs"));
+        Assert.Contains("Preview.ClockScript(Preview.SampleNow)", Source("WebUi.cs"));
+    }
+
+    [Fact]
+    public void APictureOfOneColourCountsAsEmpty()
+    {
+        using var flat = new Bitmap(200, 100);
+        using (var g = Graphics.FromImage(flat)) g.Clear(Color.FromArgb(6, 6, 7));
+        Assert.True(WebWindow.Blank(flat));
+
+        using var page = new Bitmap(200, 100);
+        for (var x = 0; x < 200; x++) page.SetPixel(x, 50, Color.FromArgb(x, 255 - x, 40));
+        Assert.False(WebWindow.Blank(page));
+
+        using var few = new Bitmap(200, 100);
+        for (var x = 0; x < WebWindow.FewColours - 2; x++) few.SetPixel(x, 0, Color.FromArgb(x, 0, 0));
+        Assert.True(WebWindow.Blank(few)); // the background and 48 more colours: still fewer than 50
+    }
+}

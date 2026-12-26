@@ -198,7 +198,7 @@ internal sealed class SettingsForm : ParentWindow
     private readonly System.Windows.Forms.Timer _live = new() { Interval = 4000 };
 
     private static string TodayKey(ChildLink l) =>
-        $"{l.Locked}|{l.ExtraMinutes}|{l.ExtraDate}|{l.BedtimeSkipDate}|{l.ChildName}|{new UsageStore().Get(l.Sid, DateOnly.FromDateTime(DateTime.Now)) / 60}";
+        $"{l.Locked}|{l.ExtraMinutes}|{l.ExtraDate}|{l.BedtimeSkipDate}|{l.ChildName}|{new UsageStore().Get(l.Sid, DateOnly.FromDateTime(Preview.Now)) / 60}";
 
     private void RefreshToday()
     {
@@ -222,7 +222,7 @@ internal sealed class SettingsForm : ParentWindow
     // Today at a glance, with the same quick actions as the phone app and the child's screen.
     private Control TodayCard(ChildLink saved)
     {
-        var now = DateTime.Now;
+        var now = Preview.Now; // the PC's clock; the sample moment while pictures are taken
         var day = DateOnly.FromDateTime(now);
         var used = new UsageStore().Get(saved.Sid, day);
         var verdict = RuleEngine.Evaluate(saved, used, now);
@@ -349,7 +349,7 @@ internal sealed class SettingsForm : ParentWindow
         content.Add(Ui.Text(Txt.S("The last 7 days. Your child sees in their GuardianGate window that you can see this. Only app names are kept, never window titles or screens.",
                                   "Die letzten 7 Tage. Dein Kind sieht in seinem GuardianGate-Fenster, dass du das sehen kannst. Gespeichert werden nur App-Namen, nie Fenstertitel oder Bildschirminhalte."), 10f));
 
-        var report = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get).Report(link, 7);
+        var report = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, now: () => Preview.Now, activity: new ActivityStore().Get).Report(link, 7);
         var days = Ui.Column(Ui.CardWidth - Ui.CardPad * 2);
         int weekUsed = 0, overDays = 0;
         foreach (var d in report["days"]!.AsArray().Reverse())

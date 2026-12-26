@@ -388,7 +388,7 @@ internal sealed class RulesEditor : FlowLayoutPanel
         _modeBlock.Checked = !_modeOnly.Checked;
         ShowListMode();
         EnableWeb(w.On);
-        _exceptionList = ScheduleText.Tidy(link.Exceptions ?? new(), DateOnly.FromDateTime(DateTime.Now));
+        _exceptionList = ScheduleText.Tidy(link.Exceptions ?? new(), DateOnly.FromDateTime(Preview.Now));
         ShowExceptions();
     }
 
@@ -508,7 +508,7 @@ internal sealed class ExceptionDialog : Form
         Text = Txt.S("Days with other rules", "Tage mit anderen Regeln");
         _note.Box.MaxLength = 60;
 
-        var today = DateTime.Today;
+        var today = Preview.Now.Date; // today; the sample day while pictures are taken
         var dates = Enumerable.Range(0, ScheduleText.MaxExceptionDays).Select(i => (Txt.Date(DateOnly.FromDateTime(today.AddDays(i))), i)).ToList();
         _from.SetItems(dates); _from.SelectedIndex = 0;
         _to.SetItems(dates); _to.SelectedIndex = 0;
@@ -541,7 +541,7 @@ internal sealed class ExceptionDialog : Form
             var to = DateOnly.FromDateTime(today.AddDays(_to.SelectedValue));
             if (to < from) { _error.Text = Txt.S("The last day is before the first.", "Der letzte Tag liegt vor dem ersten."); return; }
             if (to.DayNumber - from.DayNumber >= ScheduleText.MaxExceptionDays) { _error.Text = Txt.S("At most one year.", "Höchstens ein Jahr."); return; }
-            if (to < DateOnly.FromDateTime(DateTime.Today)) { _error.Text = Txt.S("These days are already over.", "Diese Tage sind schon vorbei."); return; }
+            if (to < DateOnly.FromDateTime(Preview.Now.Date)) { _error.Text = Txt.S("These days are already over.", "Diese Tage sind schon vorbei."); return; }
             var rule = new DayRule(_time.SelectedValue, _bed.Checked, new TimeOnly(_bedFrom.SelectedValue / 60, _bedFrom.SelectedValue % 60), new TimeOnly(_bedTo.SelectedValue / 60, _bedTo.SelectedValue % 60));
             if (ScheduleText.EqualBedtime(rule)) { _error.Text = Txt.S("A bedtime cannot start and end at the same time.", "Eine Schlafenszeit kann nicht zur selben Zeit beginnen und enden."); return; }
             var note = _note.Box.Text.Trim();

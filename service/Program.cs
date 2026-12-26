@@ -39,7 +39,15 @@ if (args.Contains(RulesWorker.ChildWindowArgument)) return ChildWindow.Run();
 if (args.Contains(SetupActions.TrayArgument)) return ParentTray.Run(); // the icon next to the clock, started at sign-in
 if (args.Contains("--preview")) return Preview.Run();
 if (args.Length == 3 && args[0] == "--make-icons") { Logo.WriteFiles(args[1], args[2]); return 0; } // for building: writes the icon files
-if (args.Length == 2 && args[0] == "--preview-shots") { AttachConsole(-1); return Preview.Shots(args[1]); }
+if (args.Length > 0 && args[0] == "--preview-shots")
+{
+    // pictures of every screen, or only of the named pictures and groups; nothing appears on the desktop
+    AttachConsole(-1);
+    if (args.Length == 2) return Preview.Shots(args[1]);
+    if (args.Length == 4 && args[2] == "--only") return Preview.Shots(args[1], args[3]);
+    Console.WriteLine("usage: --preview-shots <folder> [--only picture,group,...]");
+    return 2;
+}
 if (args.Contains("--self-update")) return SetupActions.IsAdmin ? Updater.SelfUpdate() : 1; // started by the service for an update
 if (args.Contains("--uninstall")) return ParentApp.Uninstall(args);
 if (args.Contains("--cleanup")) return ParentApp.Cleanup(args);

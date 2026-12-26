@@ -16,7 +16,9 @@ internal sealed class PcBridge
     public PcBridge(WebWindow window)
     {
         _window = window;
-        _handler = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, activity: new ActivityStore().Get, pcWindow: true);
+        // In the preview the clock is the preview's (the sample moment while pictures are taken).
+        _handler = new CommandHandler(_store, _accounts.ListAccounts, new UsageStore().Get, now: Preview.On ? () => Preview.Now : null,
+            activity: new ActivityStore().Get, pcWindow: true);
     }
 
     // What the page shows in its header.
