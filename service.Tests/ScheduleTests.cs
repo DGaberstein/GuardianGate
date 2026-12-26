@@ -187,6 +187,54 @@ public class SchedulePhoneCommandTests : IDisposable
         Assert.Equal(90, c["week"]!["thursday"]!["limitMinutes"]!.GetValue<int>());
     }
 
+    [Fact]
+    public void AWeekSavedOnAnOutdatedPlanIsRefused()
+    {
+        var h = Make();
+        var c = Child(h.Handle("""{"type":"link","user":"kai"}"""));
+        var id = c["childId"]!.GetValue<string>();
+        var rev = c["rulesRev"]!.GetValue<string>();
+        Assert.Matches("^[0-9a-f]{16}$", rev);
+        // Another phone saves Friday first.
+        h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","week":{"fri":{"limitMinutes":200}}}""");
+        var r = h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","rulesRev":"{{{{rev}}}}","week":{"mon":{"limitMinutes":30}}}""");
+        Assert.Equal("changed", r["error"]!.GetValue<string>());
+        var now = Child(h.Handle("""{"type":"get-state"}"""));
+        Assert.Equal(120, now["week"]!["monday"]!["limitMinutes"]!.GetValue<int>());
+        Assert.Equal(200, now["week"]!["friday"]!["limitMinutes"]!.GetValue<int>());
+        // The same for the exceptions list.
+        r = h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","rulesRev":"{{{{rev}}}}","exceptions":[]}""");
+        Assert.Equal("changed", r["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AWeekSavedOnTheCurrentPlanChangesOnlyTheSentDays()
+    {
+        var h = Make();
+        var id = Child(h.Handle("""{"type":"link","user":"kai"}"""))["childId"]!.GetValue<string>();
+        var rev = Child(h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","week":{"fri":{"limitMinutes":200}}}"""))["rulesRev"]!.GetValue<string>();
+        var c = Child(h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","rulesRev":"{{{{rev}}}}","week":{"mon":{"limitMinutes":30}}}"""));
+        Assert.Equal(30, c["week"]!["monday"]!["limitMinutes"]!.GetValue<int>());
+        Assert.Equal(200, c["week"]!["friday"]!["limitMinutes"]!.GetValue<int>());
+        Assert.False(c["week"]!["tuesday"]!["custom"]!.GetValue<bool>());
+        Assert.NotEqual(rev, c["rulesRev"]!.GetValue<string>());
+        // Changes outside the week and exceptions do not make the plan outdated.
+        var rev2 = c["rulesRev"]!.GetValue<string>();
+        h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","locked":true}""");
+        c = Child(h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","rulesRev":"{{{{rev2}}}}","week":{"tue":{"limitMinutes":45}}}"""));
+        Assert.Equal(45, c["week"]!["tuesday"]!["limitMinutes"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void AnOlderAppWithoutARulesRevIsStillAccepted()
+    {
+        var h = Make();
+        var id = Child(h.Handle("""{"type":"link","user":"kai"}"""))["childId"]!.GetValue<string>();
+        h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","week":{"fri":{"limitMinutes":200}}}""");
+        var c = Child(h.Handle($$$$"""{"type":"update-child","childId":"{{{{id}}}}","week":{"mon":{"limitMinutes":30}}}"""));
+        Assert.Equal(30, c["week"]!["monday"]!["limitMinutes"]!.GetValue<int>());
+    }
+
     [Theory]
     [InlineData("""{"week":{"funday":{"limitMinutes":1}}}""")]
     [InlineData("""{"week":{"fri":5}}""")]

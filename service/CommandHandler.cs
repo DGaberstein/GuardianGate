@@ -70,6 +70,7 @@ public class CommandHandler
                 ["extraCapMinutes"] = RuleEngine.ExtraCap(l), ["extraTodayMinutes"] = RuleEngine.ExtraToday(l, day),
                 ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
                 ["week"] = WeekJson(l),
+                ["rulesRev"] = RulesRev(l),
                 ["exceptions"] = new JsonArray(ScheduleText.Tidy(l.Exceptions ?? new(), day).Select(e => (JsonNode)new JsonObject
                 {
                     ["from"] = e.From.ToString("yyyy-MM-dd"), ["to"] = e.To.ToString("yyyy-MM-dd"), ["note"] = e.Note, ["rule"] = RuleJson(e.Rule),
@@ -117,6 +118,23 @@ public class CommandHandler
         }
         return o;
     }
+
+    // A short fingerprint of the week plan and the exceptions. An app sends back the one it edited; when the plan
+    // has changed since (another phone, the PC), the save is refused instead of overwriting that change.
+    internal static string RulesRev(ChildLink l)
+    {
+        var exceptions = new JsonArray((l.Exceptions ?? new()).Select(e => (JsonNode)new JsonObject
+        {
+            ["from"] = e.From.ToString("yyyy-MM-dd"), ["to"] = e.To.ToString("yyyy-MM-dd"), ["note"] = e.Note, ["rule"] = RuleJson(e.Rule),
+        }).ToArray());
+        var text = WeekJson(l).ToJsonString() + exceptions.ToJsonString();
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
+    }
+
+    // True when a week or exceptions save carries a rulesRev that no longer matches. Older apps send none: accepted.
+    internal static bool Outdated(ChildLink l, JsonObject m) =>
+        (m["week"] != null || m["exceptions"] != null)
+        && m["rulesRev"] is JsonValue v && v.TryGetValue<string>(out var rev) && rev != RulesRev(l);
 
     private static DayRule ParseRule(JsonObject j, DayRule? basis = null)
     {
@@ -256,16 +274,19 @@ public class CommandHandler
                     var id = msg["childId"]?.GetValue<string>();
                     ChildLink? found = null;
                     var capped = false;
+                    var outdated = false;
                     _store.Update(s =>
                     {
                         var link = s.Links.FirstOrDefault(l => l.ChildId == id);
                         if (link == null) return s;
                         found = link;
+                        if (type == "update-child" && Outdated(link, msg)) { outdated = true; return s; }
                         var updated = type == "extra-time" ? AddExtra(link, msg, out capped) : Update(link, msg);
                         if (capped) return s;
                         return s with { Links = s.Links.Select(l => l.ChildId == id ? updated : l).ToList() };
                     });
                     if (found == null) return Error("unknown child");
+                    if (outdated) return Error("changed");
                     if (capped) return CapError(found);
                     if (type == "extra-time" || msg["locked"]?.GetValue<bool>() == false || msg["skipBedtimeTonight"]?.GetValue<bool>() == true)
                         _tries.Clear(found.Sid);

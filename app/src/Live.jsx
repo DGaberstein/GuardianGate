@@ -13,6 +13,7 @@ import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 import { ParentRequest } from "./MoreTime.jsx";
 import { WAIT_MS, waitText, ageLabel, isStale } from "./staleness.js";
 import { stripPairHash } from "./pairLink.js";
+import { changedDays } from "./weekDiff.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 
 // The real parent app: paired with one family PC through the relay.
@@ -215,6 +216,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
   const [tab, setTabOnly] = useState("today");
   // Unsaved input per tab and child (Rules week, Web form), so a tab switch does not drop it.
   const drafts = useRef(new Map());
+  const [reloads, setReloads] = useState(0); // a new count opens the Rules page afresh
   // Each tab change is a history entry: the phone's back gesture goes back a tab instead of leaving the app.
   useEffect(() => {
     history.replaceState({ ...(history.state ?? {}), ggTab: "today" }, "");
@@ -281,7 +283,13 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
         : e.message === "needs-pin" ? t("err_needs_pin")
         : e.message === "wrong-pin" || e.message === "pin-required"
           ? (e.reply?.waitSeconds > 0 ? t("err_pin_wait", { n: e.reply.waitSeconds }) : t("err_wrong_pin"))
+        : e.message === "changed" ? t("err_changed")
         : e.message === "pc-only" ? t("err_pc_only") : t("err_other", { e: e.message }));
+      // The rules were changed elsewhere: drop this page's edits, load the plan again and show it afresh.
+      if (e.message === "changed") {
+        drafts.current.delete("rules:" + msg.childId);
+        conn.current.request({ type: "get-state" }).then((r) => { if (r?.type === "state") setState(r); }).catch(() => {}).finally(() => setReloads((n) => n + 1));
+      }
       return null;
     }
   };
@@ -324,7 +332,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, onLock }) {
           </div>
         )}
         {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} color={color(kid)} send={send} say={say} />}
-        {kid && tab === "rules" && <Rules key={kid.childId} t={t} lang={lang} kid={kid} send={send} drafts={drafts} />}
+        {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} send={send} say={say} drafts={drafts} />}
         {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} send={send} drafts={drafts} />}
         {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} send={send} />}
         {tab === "family" && (pc
@@ -457,7 +465,8 @@ function MinuteSelect({ t, value, onChange, label, disabled }) {
 }
 
 // Input that is not saved yet, kept in Home's draft store under key, so it survives a tab switch.
-// clear() after a good save: the page then follows the PC again next time it opens.
+// reset(value) after a good save: the value is shown but no longer a draft, so the page follows the PC again
+// next time it opens.
 function useDraft(drafts, key, init) {
   const [value, setValue] = useState(() => (drafts?.current.has(key) ? drafts.current.get(key) : init()));
   const set = (v) => setValue((old) => {
@@ -465,32 +474,48 @@ function useDraft(drafts, key, init) {
     drafts?.current.set(key, next);
     return next;
   });
-  const clear = () => drafts?.current.delete(key);
-  return [value, set, clear];
+  const reset = (v) => { drafts?.current.delete(key); setValue(v); };
+  return [value, set, reset];
 }
 
-function Rules({ t, lang, kid, send: sendNow, drafts }) {
+// The plan as the PC sent it: the days as the page edits them, the same days to compare with, and the PC's
+// fingerprint of the plan (rulesRev; older PCs send none).
+const rulesDraft = (kid) => ({ days: DAYS.map((d) => ({ ...kid.week[d] })), base: { ...kid.week }, rev: kid.rulesRev });
+
+function Rules({ t, lang, kid, send: sendNow, say, drafts }) {
   const [send, busy] = useOneSend(sendNow);
-  const [week, setWeek, clearWeek] = useDraft(drafts, "rules:" + kid.childId, () => DAYS.map((d) => ({ ...kid.week[d] })));
+  const [draft, setDraft, resetDraft] = useDraft(drafts, "rules:" + kid.childId, () => rulesDraft(kid));
+  const week = draft.days;
+  const setWeek = (f) => setDraft((d) => ({ ...d, days: f(d.days) }));
   const [adding, setAdding] = useState(false);
   const dayNames = useMemo(() => {
     const f = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
     return DAYS.map((_, i) => f.format(Date.UTC(2026, 10, 9 + i))); // 9 Nov 2026 is a Monday
   }, [lang]);
   const set = (i, patch) => setWeek((w) => w.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  const savedKid = (reply) => reply?.children?.find((k) => k.childId === kid.childId);
 
+  // Only the changed days go to the PC, with the plan they were changed on; the PC refuses an outdated save.
   const save = async () => {
-    const reply = await send({
-      type: "update-child", childId: kid.childId,
-      week: Object.fromEntries(DAYS.map((d, i) => [d, {
-        limitMinutes: week[i].limitMinutes, bedtimeOn: week[i].bedtimeOn, bedtimeStart: week[i].bedtimeStart, bedtimeEnd: week[i].bedtimeEnd,
-      }])),
-    }, t("t_saved"));
-    if (reply) clearWeek();
+    const days = changedDays(draft.base, Object.fromEntries(DAYS.map((d, i) => [d, week[i]])));
+    if (Object.keys(days).length === 0) { resetDraft(draft); say(t("t_saved")); return; }
+    const reply = await send({ type: "update-child", childId: kid.childId, week: days, ...(draft.rev ? { rulesRev: draft.rev } : {}) }, t("t_saved"));
+    const after = savedKid(reply);
+    if (after) resetDraft(rulesDraft(after));
   };
 
   const exceptions = kid.exceptions ?? [];
-  const saveExceptions = (list) => send({ type: "update-child", childId: kid.childId, exceptions: list }, t("t_saved"));
+  const saveExceptions = async (list) => {
+    const reply = await send({ type: "update-child", childId: kid.childId, exceptions: list, ...(draft.rev ? { rulesRev: draft.rev } : {}) }, t("t_saved"));
+    // The plan has a new fingerprint now; the week being edited stays as it is.
+    const after = savedKid(reply);
+    if (after) {
+      const edited = Object.keys(changedDays(draft.base, Object.fromEntries(DAYS.map((d, i) => [d, week[i]])))).length > 0;
+      if (edited) setDraft((d) => ({ ...d, rev: after.rulesRev }));
+      else resetDraft(rulesDraft(after));
+    }
+    return reply;
+  };
   const fmtDate = (s) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(Date.parse(s + "T00:00:00Z"));
 
   return (
