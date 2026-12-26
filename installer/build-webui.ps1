@@ -14,16 +14,25 @@ New-Item -ItemType Directory $out | Out-Null
     '--define:process.env.NODE_ENV=\"production\"' --loader:.svg=dataurl --loader:.png=dataurl "--outfile=$out\app.js" --log-level=error
 if ($LASTEXITCODE -ne 0) { throw 'esbuild failed' }
 Copy-Item (Join-Path $app 'public\icon.svg') $out
+# The fonts come with the program (app\public\fonts, SIL Open Font License); nothing is loaded from Google.
+# Without the font files the page uses the Windows fonts (Segoe UI, Consolas).
+$fonts = @(Get-ChildItem (Join-Path $app 'public\fonts\*.woff2') -ErrorAction SilentlyContinue)
+$fontLink = ''
+if ($fonts.Count -gt 0) {
+    New-Item -ItemType Directory (Join-Path $out 'fonts') | Out-Null
+    $fonts | Copy-Item -Destination (Join-Path $out 'fonts')
+    Copy-Item (Join-Path $app 'public\fonts.css') $out
+    $fontLink = '<link rel="stylesheet" href="fonts.css">'
+}
 @"
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'">
 <title>GuardianGate</title>
-<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css">
+$fontLink<link rel="stylesheet" href="app.css">
 </head>
 <body class="pc">
 <div id="root" style="display:contents"></div>

@@ -41,6 +41,14 @@ public class WebUiLinkTests
     }
 
     [Fact]
+    public void FontFilesAreServedFromInsideTheProgram()
+    {
+        Assert.Equal("font/woff2", WebUi.ContentType("fonts/Inter.woff2"));
+        Assert.Null(WebUi.File("fonts\\..\\x"));
+        Assert.Null(WebUi.File("fonts\\Inter.woff2"));
+    }
+
+    [Fact]
     public void TheSettingsWindowShowsItsVersion()
     {
         Assert.Equal($"GuardianGate settings \u00b7 {SetupActions.Version}", WebWindow.TitleWithVersion("GuardianGate settings"));

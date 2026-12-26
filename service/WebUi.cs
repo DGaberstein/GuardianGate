@@ -59,14 +59,16 @@ public static class WebUi
     {
         path = path.TrimStart('/');
         if (path.Length == 0) path = "index.html";
-        if (path.Contains("..")) return null;
-        return Assembly.GetExecutingAssembly().GetManifestResourceStream("webui/" + path);
+        if (path.Contains("..") || path.Contains('\\')) return null;
+        var asm = Assembly.GetExecutingAssembly();
+        // Files in subfolders (fonts/) are embedded with the Windows folder separator.
+        return asm.GetManifestResourceStream("webui/" + path) ?? asm.GetManifestResourceStream("webui/" + path.Replace('/', '\\'));
     }
 
     internal static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8",
-        ".svg" => "image/svg+xml", ".png" => "image/png", ".json" => "application/json", ".webmanifest" => "application/manifest+json",
+        ".svg" => "image/svg+xml", ".png" => "image/png", ".woff2" => "font/woff2", ".json" => "application/json", ".webmanifest" => "application/manifest+json",
         _ => "application/octet-stream",
     };
 }
