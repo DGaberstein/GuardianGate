@@ -59,7 +59,7 @@ internal static class Look
     public static Label Label(string text, float size, Color color, FontStyle style = FontStyle.Regular, int width = 576) => new()
     {
         Text = text, AutoSize = true, ForeColor = color, Font = Font(size, style), MaximumSize = new Size(width, 0),
-        Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent,
+        Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent, UseMnemonic = false,
     };
 
     // Big titles in dots, small ones in mono capitals (as everywhere else).
@@ -68,7 +68,7 @@ internal static class Look
         : new Label
         {
             Text = text.ToUpper(CultureInfo.CurrentCulture), AutoSize = true, ForeColor = color ?? Ui.Fg, Font = Ui.Mono(size * 0.8f), MaximumSize = new Size(width, 0),
-            Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent, UseMnemonic = false,
         };
 
     // White pill for the main action, dark pill for the others.

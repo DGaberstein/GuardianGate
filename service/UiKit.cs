@@ -799,6 +799,14 @@ internal sealed class DotText : Control
 
     private void Fit()
     {
+        if (!DotFont.CanDraw(Text))
+        {
+            using var f = DotFont.Fallback(_dot);
+            var size = TextRenderer.MeasureText(Text ?? "", f, Size.Empty, TextFormatFlags.NoPrefix);
+            Size = new Size(size.Width + 4, Math.Max(size.Height, (int)Math.Ceiling(7 * Cell + 4)));
+            AccessibleName = Text;
+            return;
+        }
         var cols = Shapes.Sum(s => s[0].Length + 1) - 1;
         Size = new Size((int)Math.Ceiling(Math.Max(1, cols) * Cell + 4), (int)Math.Ceiling(7 * Cell + 4));
         AccessibleName = Text;
@@ -807,7 +815,16 @@ internal sealed class DotText : Control
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
 
     // centred when the control is wider than the text (a countdown keeps one width while the digits change)
-    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, Text ?? "", _dot, Math.Max(2, (Width - Measure(Text ?? "", _dot).Width) / 2f), 2, DotColor);
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (!DotFont.CanDraw(Text))
+        {
+            using var f = DotFont.Fallback(_dot);
+            TextRenderer.DrawText(e.Graphics, Text ?? "", f, ClientRectangle, DotColor, TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            return;
+        }
+        Draw(e.Graphics, Text ?? "", _dot, Math.Max(2, (Width - Measure(Text ?? "", _dot).Width) / 2f), 2, DotColor);
+    }
 
     // Draws text as dots at (x, y), the top left corner; Measure gives the size it takes.
     public static void Draw(Graphics g, string text, float dot, float x, float y, Color color)
@@ -993,7 +1010,21 @@ internal static class Icons
     public static void Close(Graphics g, RectangleF r, Color c) => Dots(g, r, c,
         "       ", " #   # ", "  # #  ", "   #   ", "  # #  ", " #   # ", "       ");
 }
+// Whether the dot font has every letter of a text (A to Z, digits, Ä Ö Ü and a few signs). A name like "Zoé",
+// or one in another script is drawn in the normal bold font instead, so no letter goes missing.
+internal static class DotFont
+{
+    public static string Upper(string s) => s.ToUpper(System.Globalization.CultureInfo.CurrentCulture).Replace("ß", "SS").Replace("ẞ", "SS");
+
+    public static bool CanDraw(string? text) =>
+        Upper(text ?? "").All(c => char.IsWhiteSpace(c) || DotText.Glyphs.ContainsKey(c) || c is '"' or '“' or '”' or '„');
+
+    // The normal bold font about as tall as dots of this size.
+    public static Font Fallback(float dot) => new(Ui.Family, Math.Max(8f, 7 * dot * 1.55f * 0.8f), FontStyle.Bold, GraphicsUnit.Pixel);
+}
+
 // A title written in dots (the dot-matrix headings). In capitals; wraps at word ends to MaximumSize.
+// Text the dot font cannot draw (DotFont.CanDraw) is written in the normal bold font, as typed.
 internal sealed class DotLabel : Label
 {
     private float _dot = 3f;
@@ -1002,14 +1033,17 @@ internal sealed class DotLabel : Label
     public DotLabel()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent; AutoSize = false;
+        BackColor = Color.Transparent; AutoSize = false; UseMnemonic = false;
     }
+
+    private bool Plain => !DotFont.CanDraw(Text);
+    private const TextFormatFlags PlainFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left;
 
     private string Upper => Clean(Text ?? "");
 
     private static string Clean(string s)
     {
-        var u = s.ToUpper(System.Globalization.CultureInfo.CurrentCulture).Replace("ß", "SS").Replace("ẞ", "SS");
+        var u = DotFont.Upper(s);
         return new string(u.Select(c => DotText.Glyphs.ContainsKey(c) ? c : c is '"' or '“' or '”' or '„' ? '\'' : ' ').ToArray());
     }
 
@@ -1032,6 +1066,16 @@ internal sealed class DotLabel : Label
 
     private void Rewrap()
     {
+        if (Plain)
+        {
+            using var f = DotFont.Fallback(_dot);
+            var max = MaximumSize.Width > 0 ? MaximumSize.Width : int.MaxValue;
+            var size = TextRenderer.MeasureText(Text ?? "", f, new Size(max, int.MaxValue), PlainFlags);
+            Size = new Size(Math.Min(max, size.Width + 4), size.Height + 2);
+            AccessibleName = Text;
+            Invalidate();
+            return;
+        }
         var lines = Lines();
         var w = lines.Count == 0 ? 1 : lines.Max(l => DotText.Measure(l, _dot).Width);
         Size = new Size((int)Math.Ceiling(w + 4), (int)Math.Ceiling(Math.Max(1, lines.Count) * LineHeight));
@@ -1045,6 +1089,13 @@ internal sealed class DotLabel : Label
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (Plain)
+        {
+            using var f = DotFont.Fallback(_dot);
+            var flags = PlainFlags | (TextAlign is ContentAlignment.MiddleCenter or ContentAlignment.TopCenter ? TextFormatFlags.HorizontalCenter : 0);
+            TextRenderer.DrawText(e.Graphics, Text ?? "", f, new Rectangle(1, 1, Width - 2, Height - 1), ForeColor, flags);
+            return;
+        }
         var lines = Lines();
         var y = 1f;
         foreach (var l in lines)

@@ -28,7 +28,7 @@ internal static class Ui
     public static readonly Color Deep = Color.FromArgb(0, 0, 0);            // the full-screen notice
     public static readonly bool German = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 
-    private static readonly string Family = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
+    internal static readonly string Family = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
     private static readonly string Heavy = FontFamily.Families.Any(f => f.Name == "Segoe UI Variable Display Semib") ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold";
 
     public static Font Body(float size = 10f, FontStyle style = FontStyle.Regular) => new(Family, size, style);
@@ -45,7 +45,7 @@ internal static class Ui
     public static Label Text(string text, float size = 10f, Color? color = null, int width = 580) => new()
     {
         Text = text, AutoSize = true, Font = Body(size), ForeColor = color ?? Muted, MaximumSize = new Size(width, 0),
-        Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent,
+        Margin = new Padding(0, 0, 0, 10), BackColor = Color.Transparent, UseMnemonic = false,
     };
 
     // A small grey caption above a group ("Morning" in the phone app): small, light, spaced.
