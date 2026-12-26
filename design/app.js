@@ -38,12 +38,6 @@ lockBtn.addEventListener('click',()=>{
   toast(locked?'PC locked. Mia sees your message.':'PC unlocked');
 });
 
-$('#shot').addEventListener('click',()=>{
-  toast('Screenshot requested. Mia sees a notice on her PC.');
-  $('#pcnotice').classList.remove('hidden');
-  setTimeout(()=>$('#pcnotice').classList.add('hidden'),4000);
-});
-
 function toast(t){
   let el=$('#toast');
   if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');

@@ -71,3 +71,10 @@ export function makeWeek(name, limit, weekIdx) {
   const apps = APPS.map(([app], i) => ({ app, minutes: Math.round((total * weights[i]) / wsum) })).sort((a, b) => b.minutes - a.minutes);
   return { days, apps, total };
 }
+
+// The first of the 7 demo days: the report always ends today, so the sample never looks out of date.
+// Dates are midnight UTC of the local calendar day (the report formats them with timeZone UTC).
+export function demoWeekStart(now = Date.now()) {
+  const d = new Date(now);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - 6 * 86400000;
+}

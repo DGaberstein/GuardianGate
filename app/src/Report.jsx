@@ -1,8 +1,7 @@
 import Dots, { dotTime } from "./Dots.jsx";
 import { useState, useMemo } from "react";
-import { makeWeek } from "./data.js";
+import { makeWeek, demoWeekStart } from "./data.js";
 
-const WEEK0_START = Date.UTC(2026, 10, 2); // Monday 2 Nov 2026, the last full week
 const DAY = 86400000;
 const sum = (list, pick) => list.reduce((s, x) => s + pick(x), 0);
 
@@ -11,7 +10,7 @@ export default function Report({ t, lang, kid, weekly, onWeekly, onTest }) {
   const cur = useMemo(() => makeWeek(kid.name, kid.limit, week), [kid.name, kid.limit, week]);
   const prev = useMemo(() => makeWeek(kid.name, kid.limit, week + 1), [kid.name, kid.limit, week]);
 
-  const start = WEEK0_START - week * 7 * DAY;
+  const start = demoWeekStart() - week * 7 * DAY; // the sample week ends today
   const dayName = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" });
   const dayLong = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
   const dateFmt = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" });

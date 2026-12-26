@@ -52,14 +52,13 @@ export default function App() {
   const [activeId, setActiveId] = useState(INITIAL_CHILDREN[0].id);
   const [adding, setAdding] = useState(false);
   const [locked, setLocked] = useState({});
-  const [shot, setShot] = useState(false);
   const [toast, setToast] = useState("");
   const [reqs, setReqs] = useState({});
   const [asked, setAsked] = useState({});
   const [grew, setGrew] = useState(0);
   const [sw, setSw] = useState({
-    bedtime: true, homework: true, installs: false,
-    adult: true, gambling: true, safesearch: true, browsers: true,
+    bedtime: true, installs: false,
+    adult: true, safesearch: true, browsers: true,
     tamper: true, limits: true, weekly: true,
   });
   const timer = useRef();
@@ -100,12 +99,6 @@ export default function App() {
   const deny = () => {
     setReq({ ...req, status: "denied" });
     say(t("toast_denied"));
-  };
-
-  const requestShot = () => {
-    say(t("toast_shot", { name: kid.name }));
-    setShot(true);
-    setTimeout(() => setShot(false), 4000);
   };
 
   const added = (child) => {
@@ -163,7 +156,6 @@ export default function App() {
                         </Row>
                       ))}
                     </ul>
-                    <button className="btn alt" style={{ width: "100%", marginTop: 18 }} onClick={requestShot}>{t("askShot")}</button>
                   </div>
                 )}
 
@@ -178,7 +170,6 @@ export default function App() {
                     <p className="sub">{t("dailyLine", { limit: t.fmt(kid.limit) })}</p>
                     <ul className="list">
                       <Row title={t("bedtime")} hint={t("bedtimeHint")}><Switch label={t("bedtime")} on={sw.bedtime} onChange={flip("bedtime")} /></Row>
-                      <Row title={t("homework")} hint={t("homeworkHint")}><Switch label={t("homework")} on={sw.homework} onChange={flip("homework")} /></Row>
                       <Row title={t("installs")} hint={t("installsHint")}><Switch label={t("installs")} on={sw.installs} onChange={flip("installs")} /></Row>
                     </ul>
                   </div>
@@ -190,7 +181,6 @@ export default function App() {
                     <p className="sub">{t("webSub")}</p>
                     <ul className="list">
                       <Row title={t("adult")} hint={t("byCategory")}><Switch label={t("adult")} on={sw.adult} onChange={flip("adult")} /></Row>
-                      <Row title={t("gambling")} hint={t("byCategory")}><Switch label={t("gambling")} on={sw.gambling} onChange={flip("gambling")} /></Row>
                       <Row title={t("safesearch")} hint={t("safesearchHint")}><Switch label={t("safesearch")} on={sw.safesearch} onChange={flip("safesearch")} /></Row>
                       <Row title={t("browsers")} hint={t("browsersHint")}><Switch label={t("browsers")} on={sw.browsers} onChange={flip("browsers")} /></Row>
                     </ul>
@@ -262,7 +252,6 @@ export default function App() {
               <div><h3>{t("pcRules")}</h3><ul><li>{t("pcRule1")}</li><li>{t("pcRule2")}</li><li>{t("pcRule3")}</li></ul></div>
               <div><h3>{t("pcCan")}</h3><ul><li>{t("pcCan1")}</li><li>{t("pcCan2")}</li><li>{t("pcCan3")}</li></ul></div>
             </div>
-            {shot && <div className="notice"><b>{t("shotNoticeA")}</b>{t("shotNoticeB")}</div>}
             {isLocked && <div className="lockpc"><h2>{t("lockedTitle")}</h2><p>{t("lockedMsg")}</p></div>}
           </div>
         </div>
