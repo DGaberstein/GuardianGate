@@ -30,14 +30,22 @@ public sealed class Updater : BackgroundService
         try { await Task.Delay(FirstCheck, stop); } catch (OperationCanceledException) { return; }
         while (!stop.IsCancellationRequested)
         {
-            if (_settings.Load().AutoUpdate != false)
-            {
-                try { await CheckAndInstall(stop); }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-                catch (Exception ex) { _log.LogWarning("Update check failed: {Msg}", ex.Message); }
-            }
+            await Round(stop);
             try { await Task.Delay(Every, stop); } catch (OperationCanceledException) { return; }
         }
+    }
+
+    // One look for a newer version. No error may leave it: an error that ends one of the service's loops stops the
+    // whole service, and Windows does not start a service again that stopped by itself. That holds for settings
+    // that cannot be read too (the rules tell the parent about those, RulesWorker): nothing is installed then.
+    internal async Task Round(CancellationToken stop)
+    {
+        try
+        {
+            if (_settings.Load().AutoUpdate != false) await CheckAndInstall(stop);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) { _log.LogWarning("Update check failed: {Msg}", ex.Message); }
     }
 
     public record Release(Version Version, string ExeUrl, string ShaUrl, string SigUrl);

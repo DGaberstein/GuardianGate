@@ -1,5 +1,36 @@
 using GuardianGate.Service;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+
+// No error may end one of the service's loops: the whole service would stop, and Windows does not start a service
+// again that stopped by itself. The look for updates read the settings outside its own catch.
+[Collection("data-dir")]
+public class UpdaterLoopTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-update-" + Guid.NewGuid().ToString("N"));
+
+    public UpdaterLoopTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void ALookForUpdatesThatCannotReadTheSettingsEndsWithoutAnError()
+    {
+        Directory.CreateDirectory(_dir);
+        foreach (var file in new[] { "settings.json", "settings.json.bak", "settings.good.json" }) File.WriteAllText(Path.Combine(_dir, file), "garbage");
+        var store = new SettingsStore();
+        Assert.Throws<InvalidDataException>(() => store.Load()); // what the rules tell the parent about, once an hour
+        var look = new Updater(NullLogger<Updater>.Instance, store).Round(CancellationToken.None);
+        Assert.True(look.IsCompletedSuccessfully); // ended at once: no error left it, and nothing was asked of GitHub
+    }
+
+    [Fact]
+    public void WithUpdatesTurnedOffNothingIsLookedFor()
+    {
+        new SettingsStore().Save(new FamilySettings(new()) { AutoUpdate = false });
+        var look = new Updater(NullLogger<Updater>.Instance, new SettingsStore()).Round(CancellationToken.None);
+        Assert.True(look.IsCompletedSuccessfully); // ended at once: no request was made
+    }
+}
 
 public class UpdaterTests
 {
