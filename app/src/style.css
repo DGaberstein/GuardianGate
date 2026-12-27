@@ -207,6 +207,15 @@ body.pc .page > .seg { max-width: 520px; }
 .sheet { display: grid; gap: 14px; width: min(100%, 400px); border-color: var(--line2); }
 .sheet .actions .btn { flex: 1 1 auto; }
 
+/* ---------- Fingers ----------
+   The look draws a chip 38 px high, an option of a choice 40 px and a switch 28 px, as the website does. On a touch
+   screen each of them takes the finger on 44 px: an unseen strip above and below belongs to it. Nothing looks
+   different, and with a mouse nothing changes. */
+@media (pointer: coarse) {
+  button.chip, .seg > button { position: relative; }
+  button.chip::before, .seg > button::before, button.sw::before { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 22px); height: 44px; }
+}
+
 /* ---------- Entrance ----------
    Only the first page after the start fades in, once. After a tab change a page is there at once. */
 .ph-body.enter > .page { animation: fade .35s var(--ease) both; }

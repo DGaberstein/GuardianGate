@@ -31,3 +31,24 @@ test("the three figures under the time shrink on a small screen", () => {
   assert.match(css, /\.stats \{[^}]*container-type: inline-size/);
   assert.match(css, /\.stats b \{[^}]*font-size: clamp\(\.875rem, [\d.]+cqw, 1\.1875rem\)/);
 });
+
+// The measuring run counts controls drawn lower than 44 px on the phone pages: chips (38 px), the options of a
+// choice (40 px) and switches (28 px), as the website draws them. A finger needs 44 px, so on a touch screen each of
+// them takes the touch on 44 px, without looking different.
+test("on a touch screen a chip, an option of a choice and a switch take the finger on 44 px", () => {
+  // what the look draws lower than 44 px
+  assert.match(look, /\.chip \{[^}]*min-height: 38px/);
+  assert.match(look, /\.seg > \* \{[^}]*min-height: 40px/);
+  assert.match(look, /\.sw \{[^}]*position: relative;[^}]*height: 28px/);
+  // the knob of the switch is its ::after, so the unseen strip is the ::before
+  assert.match(look, /\.sw::after \{/);
+  for (const taken of [/\.chip::before/, /\.sw::before/, /\.seg[^{]*::before/]) assert.doesNotMatch(look, taken);
+
+  const touch = css.match(/@media \(pointer: coarse\) \{\n((?:  .*\n)+)\}/)?.[1] ?? "";
+  assert.match(touch, /button\.chip, \.seg > button \{ position: relative; \}/);
+  const strip = touch.match(/button\.chip::before, \.seg > button::before, button\.sw::before \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(strip, /content: ""/);
+  assert.match(strip, /position: absolute; left: 0; right: 0; top: calc\(50% - 22px\); height: 44px;/);
+  // unseen: no colour, no edge, nothing a mouse would notice
+  assert.doesNotMatch(strip, /background|border|outline|cursor/);
+});
