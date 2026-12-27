@@ -127,5 +127,5 @@ phones from earlier versions are kept.
 - The build stops when the colours and sizes in the PC program or the relay differ from `design/gg.css`.
 - The pictures of every screen are taken without showing anything on the desktop, with a fixed sample date, so a
   picture only changes when its screen does; `--only` takes single ones. `GuardianGate.exe --preview-perf` measures
-  how long the windows take to open, a tab change, what an open window costs while nothing happens and whether
-  every page fits at 11 screen sizes.
+  how long the windows take to open, a tab change, what an open window costs while nothing happens (the settings
+  window also minimised) and whether every page fits at 11 screen sizes.
