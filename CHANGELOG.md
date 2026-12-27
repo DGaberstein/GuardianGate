@@ -106,8 +106,8 @@ phones from earlier versions are kept.
   when the time changes. It says that parents see which apps are used, and only their names.
 - The warning note in the corner stands still, as the website shows it: a raised panel with the number in dots, a
   bold line and one line under it. Nothing on it blinks or runs down, and it is not drawn 25 times a second any
-  more. The number is white, orange in the last minute, red for the last 30 seconds and green when a parent gave
-  more time. The note goes after 10 seconds; the pointer on it holds it, a click closes it.
+  more. The number is white, orange in the last minute and when a parent took time away, red for the last
+  30 seconds and green when a parent gave more time. The note goes after 10 seconds; the pointer on it holds it, a click closes it.
 - The notice that covers the screen has the website's look: the screen black with a still grid of purple dots, the
   shield, the title in dots, the line under it, the countdown and the two buttons. What is behind it is drawn once
   and never again; the line of dots that swept down the screen and the dots that lit around the pointer are gone,
@@ -119,3 +119,7 @@ phones from earlier versions are kept.
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and
   only the draft-release step may write to the repository.
 - The build stops when the colours and sizes in the PC program or the relay differ from `design/gg.css`.
+- The pictures of every screen are taken without showing anything on the desktop, with a fixed sample date, so a
+  picture only changes when its screen does; `--only` takes single ones. `GuardianGate.exe --preview-perf` measures
+  how long the windows take to open, a tab change, what an open window costs while nothing happens and whether
+  every page fits at 11 screen sizes.
