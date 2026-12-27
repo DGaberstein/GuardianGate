@@ -324,12 +324,13 @@ public class RulesWorker : BackgroundService
     // (the time is counted here, and a blocked child without the notice goes to the sign-in screen), but the child
     // gets no notes before the end and the report gets no app names. The parent hears it and the day's report says
     // it, once per child and day. The report is what remembers that, also when the service has started again.
+    // The alert goes out first: the report keeps the row in memory even when its file cannot be written just then.
     private void WindowKeptFromRunning(ChildLink link, UserSession session, DateOnly day)
     {
         if (_activity.Get(link.Sid, day)?.Events.ContainsKey(ActivityEvents.WindowMissing) == true) return;
         _log.LogWarning("TAMPER CHECK: the child's window is not running in session {Id}", session.Id);
-        _activity.AddEvent(link.Sid, day, ActivityEvents.WindowMissing);
         _alerts.Raise(AlertKinds.Problem, link.Sid, ProblemDetails.Window, oncePerDay: false);
+        _activity.AddEvent(link.Sid, day, ActivityEvents.WindowMissing);
     }
 
     // Starts the window in the child's session when it is not running (first sign-in, or it was closed).

@@ -489,6 +489,19 @@ public class RulesWorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public void AReportFileThatCannotBeWrittenDoesNotKeepTheAlertBack()
+    {
+        // The report's file cannot be written: a folder stands where its temporary file goes. Kai has two sessions;
+        // the pass for the first ends where the time is counted, the pass for the second goes on to the window.
+        Directory.CreateDirectory(Path.Combine(_dir, "activity.json.tmp"));
+        _host.SessionList.Add(new UserSession(Session + 1, "Kai", "PC", Kai, Active: true));
+        _worker.RunTick(5);
+        Pass(300, window: false);
+        Assert.Single(WindowAlerts()); // told, and only once: the row is kept in memory
+        Assert.Equal(1, WindowEvents(Kai, Day));
+    }
+
+    [Fact]
     public void TheOlderSettingsWindowNamesAWindowKeptFromRunningToo()
     {
         var window = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "SettingsUi.cs"));
