@@ -32,6 +32,19 @@ test("the three figures under the time shrink on a small screen", () => {
   assert.match(css, /\.stats b \{[^}]*font-size: clamp\(\.875rem, [\d.]+cqw, 1\.1875rem\)/);
 });
 
+// The tab names are set in the look's smallest size, 13 px, in capitals with a little space between the letters.
+// "Familie" is then 62 px wide, and a phone 320 px wide has 60 px for the name of a tab: it was cut ("FAMIL...").
+// Without the space between the letters it is 58 px wide.
+test("the names of the tabs fit a phone 320 px wide", () => {
+  assert.match(look, /\.ph-tabs > \* \{[^}]*font: 700 var\(--t-xs\)\/1 var\(--mono\); letter-spacing: \.05em/);
+  assert.match(css, /@media \(max-width: 339px\) \{\n  \.ph-tabs > button \{ letter-spacing: 0; \}\n\}/);
+  // five tabs share the width, and each keeps 2 px at its sides
+  assert.match(look, /\.ph-tabs \{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.ph-tabs > button \{[^}]*padding: 20px 2px 8px/);
+  // a name that still does not fit is cut with three dots, never drawn over its neighbour
+  assert.match(css, /\.ph-tabs > button > span \{[^}]*overflow: hidden; text-overflow: ellipsis; white-space: nowrap/);
+});
+
 // The measuring run counts controls drawn lower than 44 px on the phone pages: chips (38 px), the options of a
 // choice (40 px) and switches (28 px), as the website draws them. A finger needs 44 px, so on a touch screen each of
 // them takes the touch on 44 px, without looking different.

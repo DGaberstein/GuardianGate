@@ -48,6 +48,11 @@ button.ph-online { padding: 0; border: 0; background: none; cursor: pointer; }
 .ph-tabs { flex: none; }
 .ph-tabs > button { flex-direction: column; gap: 5px; min-width: 0; min-height: 62px; padding: 20px 2px 8px; }
 .ph-tabs > button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A phone 320 px wide has 60 px for a tab's name. The longest one, "Familie", is 62 px wide with the look's space
+   between the letters and 58 px without it, so on the narrowest phones the letters stand side by side. */
+@media (max-width: 339px) {
+  .ph-tabs > button { letter-spacing: 0; }
+}
 .tabicon { flex: none; width: 18px; height: 18px; fill: currentColor; }
 /* a purple lamp on the tab whose page has unsaved changes */
 .ph-tabs .unsaved-dot { position: absolute; top: 16px; left: calc(50% + 11px); }
@@ -61,7 +66,7 @@ body.pc .app { display: block; min-height: 0; padding: 0; }
 body.pc .handy { position: fixed; inset: 0; max-width: none; padding: 0; border: 0; border-radius: unset; background: none; }
 body.pc .ph { flex-direction: row; height: 100%; min-height: 0; border-radius: unset; background: none; }
 body.pc .ph-tabs { order: -1; display: flex; flex-direction: column; width: 200px; padding: 14px 10px; border-top: 0; border-right: 1px solid var(--line); overflow-y: auto; }
-body.pc .ph-tabs > button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 10px 0 22px; font: 600 .9375rem/1.2 var(--body); letter-spacing: 0; text-align: left; text-transform: none; }
+body.pc .ph-tabs > button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 10px 0 22px; font: 600 var(--t-md)/1.2 var(--body); letter-spacing: 0; text-align: left; text-transform: none; }
 body.pc .ph-tabs > button + button { border-top: 2px solid transparent; border-image: var(--rule) 1; }
 body.pc .ph-tabs [aria-current]::before { top: 50%; left: 7px; margin: -3px 0 0; }
 body.pc .ph-tabs .unsaved-dot { top: 50%; left: auto; right: 10px; margin-top: -4px; }
@@ -95,7 +100,7 @@ body.pc .page > .seg { max-width: 520px; }
 /* ---------- The time panel ----------
    The website's panel (.panel.screen) with the label, the time in dots and the bar of dots. Under them one line
    of text and three small figures. */
-.hero-line { margin-top: 14px; font-size: .9375rem; line-height: 1.45; color: var(--soft); }
+.hero-line { margin-top: 14px; font-size: var(--t-md); line-height: 1.45; color: var(--soft); }
 .hero-line + .hero-line { margin-top: 2px; }
 /* small screens: the three figures get smaller before one of them breaks in two */
 .stats { container-type: inline-size; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
@@ -121,7 +126,7 @@ body.pc .page > .seg { max-width: 520px; }
 .rows > li > div:first-child, .rows > li > :only-child { flex: 1 1 8rem; min-width: 0; }
 .rows > li > .field { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .rows > li > .btn, .rows > li > .state, .rows > li > .pill { flex: none; }
-.rows b { display: block; font-size: .9375rem; line-height: 1.35; overflow-wrap: anywhere; }
+.rows b { display: block; font-size: var(--t-md); line-height: 1.35; overflow-wrap: anywhere; }
 .rows small { display: block; line-height: 1.4; color: var(--soft); overflow-wrap: anywhere; }
 .rows b + .bar { margin-top: 8px; }
 /* a row whose control stands under its text: a choice with many options */
@@ -231,7 +236,7 @@ body.pc .page > .seg { max-width: 520px; }
 /* the child's window, as the website draws it */
 .win-hi .dots { --dh: 19px; }
 .win-hi .plain { font-size: 1.1875rem; }
-.win-intro { font-size: .9375rem; line-height: 1.45; color: var(--text); }
+.win-intro { font-size: var(--t-md); line-height: 1.45; color: var(--text); }
 .win .panel.screen { padding: 20px 22px; }
 .win-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .win-rules .panel { padding: 14px 16px; }
@@ -257,7 +262,7 @@ body.pc .page > .seg { max-width: 520px; }
 .pick[aria-pressed="true"] { border-color: var(--ink); background: var(--raised); }
 .summary { display: grid; gap: 2px; }
 .summary small { color: var(--soft); }
-.todo { padding-left: 20px; font-size: .9375rem; line-height: 1.6; color: var(--text); }
+.todo { padding-left: 20px; font-size: var(--t-md); line-height: 1.6; color: var(--text); }
 .detail { display: grid; gap: 8px; font-size: .875rem; line-height: 1.5; color: var(--text); }
 /* the demo's week: a column of dots for each day, and a dotted line where the day's limit is */
 .chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 16px 12px 12px; }
@@ -269,4 +274,4 @@ body.pc .page > .seg { max-width: 520px; }
 .plot .bar i { flex: none; width: 8px; height: 8px; }
 .capline { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dotted var(--line3); }
 .capline.inline { position: static; display: inline-block; width: 22px; margin-right: 4px; vertical-align: middle; }
-.highlights { padding-left: 18px; font-size: .9375rem; line-height: 1.6; color: var(--text); }
+.highlights { padding-left: 18px; font-size: var(--t-md); line-height: 1.6; color: var(--text); }

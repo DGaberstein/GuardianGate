@@ -142,7 +142,7 @@ export function designTokensCs(css) {
 export const RELAY_PAGE = {
   classes: ["vh", "lbl", "lead", "fine", "led", "dh", "dh-xl", "dots", "dw", "shield", "btn", "btn-main", "bi", "actions", "state", "st-ok", "ruled"],
   elements: ["html", "body", "main", "header", "footer", "h1", "h2", "p", "ul", "li", "a", "span", "div", "svg", "circle"],
-  keyframes: ["lit"],
+  keyframes: ["wipe"],
 };
 
 // What one selector asks of a page. What stands inside :not(...) is not asked for.

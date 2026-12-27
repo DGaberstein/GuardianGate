@@ -81,13 +81,13 @@ test("the two fonts come from the relay, a font on the device first", () => {
   }
 });
 
-test("nothing loops, pings or glows; the word lights up once, and not at all with reduced motion", () => {
+test("nothing loops, pings or glows; the word is wiped in once, and not at all with reduced motion", () => {
   for (const [language, page] of Object.entries(pages)) {
     const style = styleOf(page);
     assert.doesNotMatch(style, /infinite|ping|box-shadow|drop-shadow|filter:/, language);
     const played = [...style.matchAll(/animation: ([\w-]+)/g)].map((m) => m[1]);
-    assert.deepEqual(played, ["lit", "none"], `${language}: one entrance, and its end for reduced motion`);
-    assert.match(style, /@media \(prefers-reduced-motion: no-preference\) \{ \.dh-xl \.dw \{ animation: lit \.7s var\(--ease\) both; \}/);
+    assert.deepEqual(played, ["wipe", "none"], `${language}: one entrance, and its end for reduced motion`);
+    assert.match(style, /@media \(prefers-reduced-motion: no-preference\) \{ \.dh-xl \{ animation: wipe \.8s steps\(18, end\) backwards; \} \}/);
     assert.match(style, /@media \(prefers-reduced-motion: reduce\) \{[^@]*animation: none !important; transition: none !important;/);
     assert.equal(bodyOf(page).match(/class="dw"/g).length, 1, `${language}: one dot word`);
   }

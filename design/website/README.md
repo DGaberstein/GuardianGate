@@ -6,8 +6,8 @@ change of the website shows up as a difference. They are never edited and the pr
 
 | File | Copied from | Date | Bytes |
 |---|---|---|---|
-| `site-2026-12-26.css` | https://guardiangate.gaberstein.dev/assets/site.css | 2026-12-26 | 74311 |
-| `dots-2026-12-26.js` | https://guardiangate.gaberstein.dev/assets/dots.js | 2026-12-26 | 7587 |
+| `site-2026-12-27.css` | https://guardiangate.gaberstein.dev/assets/site.css | 2026-12-27 | 84344 |
+| `dots-2026-12-27.js` | https://guardiangate.gaberstein.dev/assets/dots.js | 2026-12-27 | 7716 |
 
 `site.css` is the whole look: the tokens in `:root`, the dot grid, the buttons, the panels, the phone and the PC
 window. `dots.js` holds the 5 by 7 dot letters, the shield and the 9 by 9 dot signs.

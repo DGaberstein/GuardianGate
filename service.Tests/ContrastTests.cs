@@ -51,7 +51,7 @@ public class ContrastTests
     }
 
     // The app's look is design/gg.css (the website's); app/src/style.css only lays the app out. Sizes are written
-    // in rem (16 px) or px, and a size taken from a token (--min-text) counts with the token's value.
+    // in rem (16 px) or px, and a size taken from a token (--t-xs, --t-md) counts with the token's value.
     [Fact]
     public void NoAppTextIsSmallerThanTwelvePixels()
     {

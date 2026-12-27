@@ -907,7 +907,7 @@ internal sealed class PillLabel : Label
     {
         var g = e.Graphics;
         Anim.Crisp(g);
-        Anim.Plate(g, new RectangleF(0, 0, Width, Height), 7, Fill, Ui.BorderHover);
+        Anim.Plate(g, new RectangleF(0, 0, Width, Height), DesignTokens.Radius, Fill, Ui.BorderHover);
         if (Lamp is Color lamp) using (var b = new SolidBrush(lamp)) g.FillEllipse(b, Padding.Left - LampRoom, (Height - 8) / 2, 8, 8);
         TextRenderer.DrawText(g, Text, Font, new Rectangle(Padding.Left, 0, Width - Padding.Horizontal, Height), ForeColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);

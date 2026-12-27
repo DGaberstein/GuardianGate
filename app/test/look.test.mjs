@@ -50,7 +50,7 @@ test("nothing loops, nothing glows and nothing is zoomed", () => {
   assert.doesNotMatch(own, /(?<![\w-])zoom\s*:/);
   // the movements are the look's four entrances; the app adds none
   assert.doesNotMatch(own, /@keyframes/);
-  for (const m of own.matchAll(/animation\s*:\s*([\w-]+)/g)) assert.ok(["fade", "rise", "drop", "lit", "none"].includes(m[1]), m[0]);
+  for (const m of own.matchAll(/animation\s*:\s*([\w-]+)/g)) assert.ok(["fade", "rise", "drop", "wipe", "none"].includes(m[1]), m[0]);
   assert.doesNotMatch(own, /alternate/);
 });
 

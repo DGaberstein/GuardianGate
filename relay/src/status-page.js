@@ -102,7 +102,7 @@ main { display: grid; gap: 26px; width: min(600px, 100%); }
 .lead, .fine { max-width: none; }
 .facts li { display: grid; grid-template-columns: 27px minmax(0, 1fr); gap: 16px; padding: 18px 0; }
 .facts .bi { width: 27px; height: 27px; }
-.facts h2 { margin-bottom: 4px; font-size: 1.125rem; line-height: 1.25; }
+.facts h2 { margin-bottom: 4px; font-size: var(--t-lg); line-height: 1.25; }
 .facts p { color: var(--text); }
 .foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
 @media (max-width: 480px) { .actions .btn { flex: 1 1 100%; } }`;

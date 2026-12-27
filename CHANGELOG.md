@@ -85,6 +85,9 @@ phones from earlier versions are kept.
   column on the left on the PC. Nothing glows or loops, and a page is there at once after a tab change.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
   are the same on the website, in the app and in the PC program.
+- The sizes of type and the corners are the website's own steps: running text in the app is 16 px, the small print
+  14 px, the names of the tabs 13 px, and a status has the corner of a button. On a phone 320 px wide the names of
+  the tabs fit, in German too.
 - With a Windows contrast theme, switches, chosen chips and choices and the open tab can be told apart in the app.
 - A page opens at its top after a tab change, also when the page before was scrolled down. A phone held sideways
   shows the app over the whole screen instead of a small phone drawn on it.

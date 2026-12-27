@@ -22,7 +22,7 @@ const media = (query) => rules.find((r) => r.at === `@media (${query})`);
 // The tokens of the website's look, and the ones only the product has.
 const LOOK = ["bg", "surface", "raised", "raised-hi", "deep", "line", "line2", "line3", "ink", "text", "soft", "accent", "accent-hi",
   "good", "warm", "bad", "body", "mono", "ease", "grid", "r", "r-lg"];
-const PRODUCT = { edge: "#76767c", "edge-hi": "#a0a0a6", screen: "#020203", speed: ".15s", sweep: ".28s", "sweep-steps": "9", "min-text": ".75rem" };
+const PRODUCT = { edge: "#76767c", "edge-hi": "#a0a0a6", screen: "#020203", speed: ".15s", sweep: ".28s", "sweep-steps": "9" };
 
 test("the dated copies are the website's files, byte for byte", () => {
   const rows = [...read("design/website/README.md").matchAll(
@@ -42,6 +42,8 @@ test("every token the look shares with the website has the website's value", () 
   const shared = [...ours.keys()].filter((name) => theirs.has(name));
   for (const name of LOOK) assert.ok(shared.includes(name), `--${name} is in both`);
   for (const name of shared) assert.equal(ours.get(name), theirs.get(name), `--${name}`);
+  // the look's :root is the website's, token for token: a token the website adds is carried here too
+  for (const name of theirs.keys()) assert.ok(ours.has(name), `--${name} of the website is in ${SOURCE}`);
 });
 
 test("the product's own tokens are exactly the listed ones", () => {
@@ -106,7 +108,7 @@ test("the relay gets the token block and only rules made of what its start page 
     assert.doesNotMatch(r.selector.replace(/:not\([^)]*\)/g, ""), /\[/, r.selector);
   }
   for (const c of RELAY_PAGE.classes) assert.ok(sent.some((r) => r.selector?.includes(`.${c}`)), `.${c} has a rule`);
-  assert.deepEqual(sent.filter((r) => r.at).map((r) => r.at), ["@keyframes lit"]);
+  assert.deepEqual(sent.filter((r) => r.at).map((r) => r.at), ["@keyframes wipe"]);
   const text = lines.join("\n");
   for (const kept of [".btn-main {", ".state {", ".st-ok .led {", ".ruled > * {", "@media (prefers-reduced-motion: reduce)", "@media (forced-colors: active)"]) assert.ok(text.includes(kept), kept);
   for (const left of [".switch", ".ph-tabs", ".field", ".btn-danger", "html.press", "button"]) assert.ok(!text.includes(left), left);
@@ -124,7 +126,7 @@ test("focus is a dotted outline, and the look answers to reduced motion and to f
 test("nothing loops or blinks: four entrances, each played once", () => {
   assert.doesNotMatch(gg.replace(/\/\*[\s\S]*?\*\//g, ""), /infinite/);
   const frames = rules.filter((r) => r.at?.startsWith("@keyframes ")).map((r) => r.at.slice("@keyframes ".length));
-  assert.deepEqual([...frames].sort(), ["drop", "fade", "lit", "rise"]);
+  assert.deepEqual([...frames].sort(), ["drop", "fade", "rise", "wipe"]);
   const played = all.flatMap((r) => [...(r.body ?? "").matchAll(/animation: ([\w-]+)([^;]*)/g)]).filter(([, name]) => name !== "none");
   for (const [, name, how] of played) {
     assert.ok(frames.includes(name), `${name} is one of the four`);
@@ -165,11 +167,15 @@ test("what differs from the website on purpose is in the stylesheet", () => {
   assert.ok(ratio(t.get("edge-hi"), t.get("surface")) > ratio(t.get("edge"), t.get("surface")));
   for (const selector of [".field", ".sw", ".stepper"]) assert.match(body(selector), /border: 1px solid var\(--edge\)/, selector);
   assert.match(body(".btn"), /--edge: var\(--line2\); --edge-hi: var\(--line3\);/);
-  // 2. the smallest label
-  assert.match(body(".ph-tabs > *"), /font: 700 var\(--min-text\)\/1 var\(--mono\)/);
+  // 2. the smallest label has the website's smallest size, and that is not under 12 px
+  assert.match(body(".ph-tabs > *"), /font: 700 var\(--t-xs\)\/1 var\(--mono\)/);
+  assert.match(t.get("t-xs"), /^\d*\.?\d+rem$/);
+  assert.ok(parseFloat(t.get("t-xs")) * 16 >= 12, `--t-xs: ${t.get("t-xs")}`);
+  for (const [name, value] of t) if (name.startsWith("t-")) assert.ok(parseFloat(value.replace(/^clamp\(/, "")) * 16 >= 12, `--${name}: ${value}`);
   // 3. what blinks, loops or flashes on the website is not taken
   for (const name of ["tick", "blink", "hop", "hop-down", "read", "send", "flash"]) assert.ok(!rules.some((r) => r.at === `@keyframes ${name}`), name);
-  assert.ok(!all.some((r) => /\.bar i\.now|\.hint\b|\.flash\b/.test(r.selector ?? "")));
+  assert.ok(!all.some((r) => /\.bar i\.now|\.hint\b|\.flash\b|\.rv\b|\.orb\b|\.tour\b/.test(r.selector ?? "")));
+  assert.ok(!rules.some((r) => r.at === "@view-transition") && !/view-transition/.test(gg.replace(/\/\*[\s\S]*?\*\//g, "")));
   // 4. danger buttons: red letters on the dark panel, a red fill with dark letters for the one final action
   assert.match(body(".btn-danger"), /^--fg: var\(--bad\);$/);
   assert.match(body(".btn-danger.btn-main"), /--panel: var\(--bad\); --fg: #0b0b0d;/);
