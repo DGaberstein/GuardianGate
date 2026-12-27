@@ -142,6 +142,7 @@ internal sealed class Pills : FlowLayoutPanel
             var b = Look.Button(label);
             b.Font = Ui.Body(9.75f, FontStyle.Bold);
             b.Padding = new Padding(14, 2, 14, 2);
+            b.AutoSizeMode = AutoSizeMode.GrowAndShrink; // a button only grows by itself, and it was made 48 high
             b.MinimumSize = new Size(0, ChipHeight);
             b.Radius = ChipHeight / 2;
             b.Margin = new Padding(0, 0, 8, 8);
