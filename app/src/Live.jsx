@@ -809,6 +809,9 @@ function Report({ t, lang, kid, pc, send }) {
             e["screen-closed"] && t("ev_closed", { n: e["screen-closed"] }),
             e["wrong-password"] && t("ev_wrong", { n: e["wrong-password"] }),
             e["signed-out"] && t("ev_signedout"),
+            // what otherwise only comes as a notification: another browser was used, the PC's clock was set back
+            e["other-browser"] && t("ev_other_browser", { n: t.fmt(e["other-browser"]) }),
+            e["clock-back"] && t("ev_clock"),
           ].filter(Boolean);
           const unlimited = d.limitMinutes >= 1440;
           // the day's bar: the lit dots are the share of the limit that was used; purple when it was more

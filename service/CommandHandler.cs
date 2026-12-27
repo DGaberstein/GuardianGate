@@ -44,6 +44,13 @@ public class CommandHandler
                 .Select(kv => (JsonNode)new JsonObject { ["app"] = kv.Key, ["minutes"] = kv.Value / 60 }).ToArray());
             var events = new JsonObject();
             foreach (var (k, v) in a?.Events ?? new()) events[k] = v;
+            // The website rules only work in Edge and Chrome. While they are on, the day says how long another
+            // browser was in front (the phones hear of it once a day as an alert, too).
+            if (l.Web?.On == true)
+            {
+                var other = (a?.AppSeconds ?? new()).Where(kv => WebFilterPolicy.IsOtherBrowser(kv.Key)).Sum(kv => kv.Value) / 60;
+                if (other > 0) events[ActivityEvents.OtherBrowser] = other;
+            }
             list.Add(new JsonObject
             {
                 ["date"] = day.ToString("yyyy-MM-dd"), ["usedMinutes"] = _usedSeconds(l.Sid, day) / 60,

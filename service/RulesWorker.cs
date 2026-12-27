@@ -33,6 +33,7 @@ public class RulesWorker : BackgroundService
     // The last known local time (clock.json), against a clock set back (ClockGuard).
     private DateTime? _lastKnown;
     private bool _clockLoaded, _clockWarned;
+    private bool _clockNoteDue; // the clock went back and the report does not say so yet
     private int _clockTicks;
     private readonly HashSet<string> _adminWarned = new();
     private readonly HashSet<int> _launchFailedLogged = new();
@@ -110,6 +111,7 @@ public class RulesWorker : BackgroundService
         {
             _log.LogWarning("TAMPER CHECK: clock went back from {Known} to {Now}; the rules keep the day of {Known}", _lastKnown, now, _lastKnown);
             _alerts.Raise(AlertKinds.Problem, "", ProblemDetails.Clock, oncePerDay: false);
+            _clockNoteDue = true;
         }
         _clockWarned = wentBack;
         var day = ClockGuard.Day(now, _lastKnown);
@@ -136,6 +138,15 @@ public class RulesWorker : BackgroundService
             _accountsLoaded = DateTime.UtcNow;
         }
         var sessions = _host.Sessions();
+
+        // A clock set back is in the report too, on the day the rules keep: for the children signed in at that
+        // moment, and for every child when none is (it can be done from another account, or before anyone signs in).
+        if (_clockNoteDue)
+        {
+            _clockNoteDue = false;
+            var there = settings.Links.Where(l => sessions.Any(s => s.Sid == l.Sid)).ToList();
+            foreach (var child in there.Count > 0 ? there : settings.Links) _activity.AddEvent(child.Sid, day, ActivityEvents.ClockBack);
+        }
 
         if (DateTime.UtcNow - _dnsChecked > TimeSpan.FromMinutes(1))
         {

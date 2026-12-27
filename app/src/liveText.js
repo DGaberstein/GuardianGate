@@ -152,6 +152,8 @@ export const LIVE = {
     ev_closed: "tried to get around the notice {n}×",
     ev_wrong: "wrong parent password {n}×",
     ev_signedout: "programs closed after the sign-out",
+    ev_other_browser: "{n} in a browser without the website rules",
+    ev_clock: "PC clock set back",
 
     fam_pc: "PC",
     fam_phone: "This phone",
@@ -452,6 +454,8 @@ export const LIVE = {
     ev_closed: "Hinweis umgangen {n}×",
     ev_wrong: "falsches Eltern-Passwort {n}×",
     ev_signedout: "Programme nach dem Abmelden geschlossen",
+    ev_other_browser: "{n} in einem Browser ohne die Webseiten-Regeln",
+    ev_clock: "PC-Uhr zurückgestellt",
 
     fam_pc: "PC",
     fam_phone: "Dieses Handy",

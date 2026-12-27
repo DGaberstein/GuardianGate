@@ -15,6 +15,9 @@ public static class ActivityEvents
     public const string BedtimeSkipped = "bedtime-skipped";
     public const string WrongPassword = "wrong-password";
     public const string SignedOut = "signed-out";        // really signed out (programs closed) after the set minutes
+    public const string ClockBack = "clock-back";        // the PC's clock was set back
+    // Not kept in the file: the report makes it from the day's app times, while the child's website rules are on.
+    public const string OtherBrowser = "other-browser";  // minutes in a browser those rules do not cover
 }
 
 public class ActivityStore
