@@ -111,7 +111,7 @@ phones from earlier versions are kept.
 - The purple dots behind a page follow the pointer without a timer, so an open window that is left alone does no
   work for them.
 - The Phones page of the older settings window is built once instead of twice while no phone is paired, and opens
-  in about a tenth of the time.
+  in about a fifth of the time.
 - The menus of the two icons beside the clock, the parent's and the child's, have the same dark look as the lists
   of choices.
 - With Windows animations turned off, the PC program shows every change at once.
