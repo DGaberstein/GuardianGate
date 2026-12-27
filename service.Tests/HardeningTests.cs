@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GuardianGate.Service;
 using Microsoft.Win32;
 using Xunit;
@@ -8,6 +10,53 @@ namespace GuardianGate.Service.Tests;
 // Tests that change GUARDIANGATE_DATA share this collection so they never run at the same time.
 [CollectionDefinition("data-dir", DisableParallelization = true)]
 public class DataDirCollection { }
+
+// .NET loads a "startup hook", a file named in the variable DOTNET_STARTUP_HOOKS, into a program before the program
+// itself runs. GuardianGate's window in a child's session runs with the child's own variables, and a child can also
+// start it alone, so a hook would put a file of the child's choice into the one program whose word about the notice
+// the service believes (ChildBridge.TrustedClient). The program is built without startup hooks.
+public class StartupHookTests
+{
+    // The program as it was built together with these tests: it lies beside them.
+    private static string Built(string file) => Path.Combine(AppContext.BaseDirectory, file);
+
+    [Fact]
+    public void TheProgramIsBuiltWithoutStartupHooks()
+    {
+        var project = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "GuardianGate.Service.csproj"));
+        Assert.Contains("<StartupHookSupport>false</StartupHookSupport>", project);
+        var switches = JsonNode.Parse(File.ReadAllText(Built("GuardianGate.runtimeconfig.json")))!["runtimeOptions"]!["configProperties"]!;
+        Assert.False(switches["System.StartupHookProvider.IsSupported"]!.GetValue<bool>());
+        // A newer .NET SDK gives a Debug build a second settings file that turns the hooks on again ("hot reload").
+        // The project asks for none; if one lies beside the program all the same, it must not do that.
+        Assert.Contains("<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>", project);
+        var second = Built("GuardianGate.runtimeconfig.dev.json");
+        if (File.Exists(second))
+            Assert.NotEqual(true, JsonNode.Parse(File.ReadAllText(second))?["runtimeOptions"]?["configProperties"]?["System.StartupHookProvider.IsSupported"]?.GetValue<bool>());
+    }
+
+    [Fact]
+    public void AStartupHookFromTheEnvironmentIsNotLoaded()
+    {
+        var start = new ProcessStartInfo(Built("GuardianGate.exe"), "help")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        // A file that is not there: a program that tried to load it would end with an error before its first line.
+        start.Environment["DOTNET_STARTUP_HOOKS"] = @"C:\nowhere\x.dll";
+        start.Environment.Remove("GUARDIANGATE_DATA");
+        var said = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
+        using var program = new Process { StartInfo = start };
+        program.OutputDataReceived += (_, e) => { if (e.Data != null) lock (said) said.AppendLine(e.Data); };
+        program.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (errors) errors.AppendLine(e.Data); };
+        program.Start();
+        program.BeginOutputReadLine();
+        program.BeginErrorReadLine();
+        if (!program.WaitForExit(60_000)) { program.Kill(entireProcessTree: true); Assert.Fail("the program did not end within a minute"); }
+        program.WaitForExit(); // until both readers have everything
+        Assert.True(program.ExitCode == 0, $"exit code {program.ExitCode}: {errors}");
+        Assert.Contains("GuardianGate commands", said.ToString()); // it started and did what it was asked
+    }
+}
 
 public class TimeZoneRightTests
 {

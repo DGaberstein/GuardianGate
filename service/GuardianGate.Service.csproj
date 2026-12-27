@@ -15,6 +15,12 @@
     <ApplicationHighDpiMode>DpiUnawareGdiScaled</ApplicationHighDpiMode>
     <!-- The dotted-shield icon, written by GuardianGate.exe with the make-icons option (see Logo.cs). -->
     <ApplicationIcon>icon.ico</ApplicationIcon>
+    <!-- No startup hooks. The variable DOTNET_STARTUP_HOOKS would make .NET load a file of the setter's choice into this
+         program before it starts. The child's window runs with the child's own variables, and the service believes it. -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- Newer .NET SDKs turn startup hooks on again in a Debug build, for "hot reload", through a second settings file
+         (GuardianGate.runtimeconfig.dev.json). Without that file a Debug build behaves like the one that is installed. -->
+    <EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
