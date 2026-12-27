@@ -181,6 +181,8 @@ export class Connection {
     this.closed = false;
     this.pcOnline = false;
     this.lastSeen = null;
+    this.stateAt = null; // when the PC last sent the numbers, changed or not
+    this.lastState = null; // the numbers the page has, as text
     this.key = importKey(pairing.key);
     this.open();
   }
@@ -257,9 +259,16 @@ export class Connection {
         localStorage.setItem(KEY, JSON.stringify(this.pairing));
       }
       this.pcOnline = true;
-      this.lastSeen = Date.now();
+      this.lastSeen = this.stateAt = Date.now();
       this.onStatus(this.via === "home" ? "home" : "online", this.lastSeen);
-      this.onState(msg);
+      // The page hears of the numbers only when something in them changed. What differs in every message
+      // (its time, its one-off id, the question it answers) is no change.
+      const { ts, id, reqId, ...content } = msg;
+      const text = JSON.stringify(content);
+      if (text !== this.lastState) {
+        this.lastState = text;
+        this.onState(msg);
+      }
     }
     const waiting = msg.reqId != null && this.pending.get(msg.reqId);
     if (!waiting) return;

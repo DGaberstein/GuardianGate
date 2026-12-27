@@ -13,6 +13,11 @@ export function waitText(msSinceStart, status, pc = false) {
 // Numbers on the page are fresh only while the PC is reachable.
 export const isStale = (status) => status !== "online" && status !== "home";
 
+// The status the page keeps after the connection said (kind, lastSeen). While the PC is reached the same way as
+// before, it is the one the page already has, so nothing is drawn again: the time in it is only shown once the PC
+// is no longer reached, and that is a new status with the time of then.
+export const nextStatus = (old, kind, lastSeen) => (old.kind === kind && !isStale(kind) ? old : { kind, lastSeen });
+
 // "14:02" for a time today; for an earlier day the date as the language writes it ("1.5. 20:30", "01/05 20:30").
 // Times are always 24-hour, like the bedtime fields. null when there was never an answer.
 export function ageLabel(lastSeen, now = Date.now(), lang = undefined) {

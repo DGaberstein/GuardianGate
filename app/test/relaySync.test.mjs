@@ -87,6 +87,24 @@ test("after an alert from the PC the app asks for the state at once", async () =
   c.close();
 });
 
+test("the same numbers from the PC again are told to the page once", async () => {
+  const { c, seen } = connect();
+  await until(() => c.via === "relay", "the relay connection");
+  const numbers = { type: "state", children: [{ childId: "kai", today: { leftMinutes: 45 } }] };
+  await c.receive(await fromPc(numbers));
+  assert.equal(seen.states.length, 1);
+  const first = c.stateAt;
+  // another message with the same numbers: its time, its id and the question it answers are new, nothing else
+  await c.receive(await fromPc({ ...numbers, reqId: 7 }));
+  assert.equal(seen.states.length, 1, "nothing changed: the page is not told again");
+  assert.equal(seen.status.filter((kind) => kind === "online").length, 2, "the PC was heard both times");
+  assert.ok(first > 0 && c.stateAt >= first);
+  await c.receive(await fromPc({ type: "state", children: [{ childId: "kai", today: { leftMinutes: 44 } }] }));
+  assert.equal(seen.states.length, 2);
+  assert.equal(seen.states[1].children[0].today.leftMinutes, 44);
+  c.close();
+});
+
 test("an alert that does not open with this phone's key asks for nothing", async () => {
   const { c, seen } = connect();
   await until(() => c.via === "relay", "the relay connection");

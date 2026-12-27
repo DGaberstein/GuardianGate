@@ -12,7 +12,7 @@ import { once } from "./busy.js";
 import { PcConnection } from "./pcBridge.js";
 import { PcPhones, PcProtection, PcChildren } from "./PcPages.jsx";
 import { ParentRequest } from "./MoreTime.jsx";
-import { WAIT_MS, waitText, ageLabel, isStale } from "./staleness.js";
+import { WAIT_MS, waitText, ageLabel, isStale, nextStatus } from "./staleness.js";
 import { stripPairHash } from "./pairLink.js";
 import { changedDays } from "./weekDiff.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
@@ -233,6 +233,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
   const [status, setStatus] = useState({ kind: "connecting", lastSeen: null });
   const [state, setStateOnly] = useState(null);
   // When the numbers on the page came from the PC, and when the app started waiting (Retry starts again).
+  // The connection tells the page only of numbers that changed; it knows when the PC last sent them (stateAt).
   const [stateAt, setStateAt] = useState(null);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -270,7 +271,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
 
   useEffect(() => {
     const handlers = {
-      onStatus: (kind, lastSeen) => setStatus({ kind, lastSeen }),
+      onStatus: (kind, lastSeen) => setStatus((old) => nextStatus(old, kind, lastSeen)),
       onState: (s) => setState(s),
       onNotify: (n) => say(t(notifyKey(n.kind, n.detail), { child: n.child || "", detail: n.detail || "", min: String(n.detail || "").split("|")[0] })),
     };
@@ -371,7 +372,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
           {state && stale && (
             <p className="fine stale" role="status">
               <span>
-                {t("as_of", { time: ageLabel(stateAt, now, lang) })}
+                {t("as_of", { time: ageLabel(conn.current?.stateAt ?? stateAt, now, lang) })}
                 {status.kind !== "connecting" && <>{" · "}{t(waitText(WAIT_MS, status.kind, !!pc))}</>}
               </span>{" "}
               <button className="btn btn-quiet btn-small" onClick={retry}>{t("retry")}</button>

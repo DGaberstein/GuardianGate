@@ -56,6 +56,8 @@ phones from earlier versions are kept.
   numbers stood still from the moment it was opened. The PC sends the state to the phones within seconds of a
   change instead of once a minute, the app asks for the state as soon as an alert arrives, and on the home Wi-Fi
   link it asks every 20 seconds.
+- A page is drawn again only when the numbers from the PC changed. The settings window asks nothing while it is
+  minimised or hidden and asks at once when it is shown again.
 
 ### Safety of the settings
 - The last good rules are kept and used when the settings file is damaged; the parent is told.
