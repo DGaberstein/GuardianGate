@@ -196,6 +196,101 @@ public class SettingsStoreTests : IDisposable
     }
 }
 
+// The lock is a file in the data folder, which the child's programs cannot open. A named object in the session could
+// be made first and kept by any program there, and then no setting would be saved.
+[Collection("data-dir")]
+public class CrossProcessLockTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gg-lock-" + Guid.NewGuid().ToString("N"));
+    private string LockFile => Path.Combine(_dir, "locks", "Settings.lock");
+
+    public CrossProcessLockTests() { Environment.SetEnvironmentVariable("GUARDIANGATE_DATA", _dir); }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    // The name the settings lock had for a test folder before (the real one was Global\GuardianGate.Settings).
+    private string OldName()
+    {
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(_dir).ToLowerInvariant())))[..16];
+        return $@"Local\GuardianGate.Settings.{hash}";
+    }
+
+    [Fact]
+    public void AProgramHoldingTheOldLockNameDoesNotStopASave()
+    {
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            using var squat = new Mutex(true, OldName());
+            held.Set();
+            release.Wait();
+            squat.ReleaseMutex();
+        });
+        holder.Start();
+        held.Wait();
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            new SettingsStore().Update(s => s with { LocalLink = true });
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"the save took {watch.Elapsed}");
+            Assert.True(new SettingsStore().Load().LocalLink);
+        }
+        finally { release.Set(); holder.Join(); }
+    }
+
+    [Fact]
+    public async Task ALockFileHeldElsewhereMakesRunWaitAndThenGoOn()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(LockFile)!);
+        var other = new FileStream(LockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var watch = Stopwatch.StartNew();
+        var letGo = Task.Run(async () => { await Task.Delay(300); other.Dispose(); });
+        Assert.Equal(7, CrossProcessLock.Run("Settings", () => 7));
+        Assert.True(watch.ElapsedMilliseconds >= 250, $"it went on after {watch.ElapsedMilliseconds} ms");
+        await letGo;
+    }
+
+    [Fact]
+    public void ALockFileHeldPastTheWaitGivesTimeout()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(LockFile)!);
+        using var other = new FileStream(LockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var before = CrossProcessLock.Wait;
+        CrossProcessLock.Wait = TimeSpan.FromMilliseconds(200);
+        try { Assert.Throws<TimeoutException>(() => CrossProcessLock.Run("Settings", () => 0)); }
+        finally { CrossProcessLock.Wait = before; }
+    }
+
+    [Fact]
+    public void ANestedRunOfTheSameNameGoesStraightIn()
+    {
+        var before = CrossProcessLock.Wait;
+        CrossProcessLock.Wait = TimeSpan.FromSeconds(1);
+        try { Assert.Equal(3, CrossProcessLock.Run("Settings", () => CrossProcessLock.Run("Settings", () => 3))); }
+        finally { CrossProcessLock.Wait = before; }
+    }
+
+    [Fact]
+    public void TheLockIsAFileInTheDataFolderHeldWhileTheWorkRuns()
+    {
+        CrossProcessLock.Run("Settings", () =>
+        {
+            Assert.True(File.Exists(LockFile));
+            Assert.ThrowsAny<IOException>(() => new FileStream(LockFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Dispose());
+        });
+        using (new FileStream(LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // let go afterwards
+    }
+
+    [Fact]
+    public void TheLockUsesNoNamedObject()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "CrossProcessLock.cs"));
+        Assert.DoesNotContain("Mutex", source);
+        Assert.DoesNotContain("Global\\", source);
+    }
+}
+
 public class RelayEnvelopeTests
 {
     [Fact]
