@@ -474,8 +474,9 @@ public static class PreviewPerf
         try { return text == null ? null : JsonNode.Parse(text); } catch (JsonException) { return null; }
     }
 
-    // Opens a web window and takes its times: shown, page loaded, first numbers on the page.
-    private static WebWindow OpenWeb(Samples s, string key, string page = "", Size? size = null)
+    // Opens a web window and takes its times: shown, page loaded, first numbers on the page. A page that shows no
+    // numbers (the phone app before it is paired) is taken without the last two.
+    private static WebWindow OpenWeb(Samples s, string key, string page = "", Size? size = null, bool numbers = true)
     {
         var sw = Stopwatch.StartNew();
         var w = size is Size z
@@ -489,6 +490,7 @@ public static class PreviewPerf
         WebWindow.Wait(() => w.Loaded.Task.IsCompleted, 30000);
         if (!w.Loaded.Task.IsCompleted) { w.Dispose(); throw new InvalidOperationException("the page did not load"); }
         s.Add($"windows/{key}/navigatedMs", navigated);
+        if (!numbers) return w;
         var marked = false;
         WebWindow.Wait(() => marked = w.Eval("performance.getEntriesByName('gg-first-state').length") is string n && n != "0" && n != "null", 20000);
         if (!marked) { w.Dispose(); throw new InvalidOperationException("the page showed no numbers"); }
@@ -539,6 +541,19 @@ public static class PreviewPerf
             Pump(1200);
             Tabs(s, w, "pc", PcTabs);
             Idle(s, "webSettings", w);
+            // The Phones page while it is open, as it moves; then as someone who asked for less motion sees it. The
+            // page reads that wish when it is opened, so it is left and opened again. The first page comes last, so
+            // what follows is measured on the same page as before.
+            var phones = Array.IndexOf(PcTabs, "phones");
+            Tab(w, phones);
+            Idle(s, "webPhones", w);
+            w.DevTools("Emulation.setEmulatedMedia", StillMedia);
+            Tab(w, 0);
+            Tab(w, phones);
+            Idle(s, "webPhonesStill", w);
+            w.DevTools("Emulation.setEmulatedMedia", "{\"features\":[]}");
+            Tab(w, 0);
+            Pump(400);
             // The same window minimised. A quiet window is never really minimised (it would show on the desktop), so
             // it is told what a minimised window tells itself (WebWindow.SeeView): the view is hidden. pageHidden
             // and pageSeenAgain are 1 when the page then knew it; its calls a minute should be none.
@@ -578,7 +593,19 @@ public static class PreviewPerf
             Tabs(s, w, "phone", PhoneTabs);
         }
         finally { w.Close(); w.Dispose(); Application.DoEvents(); }
+        // the phone app before it is paired, while it is open
+        var pair = OpenWeb(s, "webPhonePair", "#phone-pair", new Size(390, 844), numbers: false);
+        try
+        {
+            Pump(1200);
+            Idle(s, "phonePair", pair);
+        }
+        finally { pair.Close(); pair.Dispose(); Application.DoEvents(); }
     }
+
+    // The browser told that its user asked for less motion (the developer protocol's emulation; the PC's own
+    // setting is not touched).
+    internal const string StillMedia = "{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\"reduce\"}]}";
 
     // How each page fits each size. The size is set through the browser's developer protocol, so the real
     // window (and the screen of this PC) does not matter.

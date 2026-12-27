@@ -130,6 +130,9 @@ public static class Preview
         ("t1-tray-parent", "tray"), ("t2-tray-child", "tray"),
     };
 
+    // The pictures of pages with the sphere of dots, which are taken with the sphere standing still.
+    public static readonly string[] StillPictures = { "w4-settings-phones", "w8-settings-pairing", "p6-phone-pairing" };
+
     // "a,b" of --only as a set; null (take everything) without it.
     public static HashSet<string>? ParseOnly(string? list) =>
         string.IsNullOrWhiteSpace(list) ? null : list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -331,7 +334,18 @@ public static class Preview
                     foreach (var (tab, picture, then) in pages)
                     {
                         if (!Want(picture)) continue;
+                        // A page with the moving sphere is taken as someone who asked for less motion sees it: the
+                        // sphere stands still as the page was built, so the picture is the same in every run. The
+                        // sphere reads that wish when its page opens: a page that is already open is loaded again.
+                        if (StillPictures.Contains(picture))
+                        {
+                            WebWindow.Wait(() => w.Loaded.Task.IsCompleted, 20000);
+                            if (w.DevTools("Emulation.setEmulatedMedia", PreviewPerf.StillMedia) == null)
+                            { Console.WriteLine($"{name}: the page could not be told to stand still"); break; }
+                            if (tab == null && then == null) { w.Eval("location.reload()"); WebWindow.Wait(() => false, 1200); }
+                        }
                         if (w.Shot(Path.Combine(outDir, picture + ".png"), tab, then)) done++; else { Console.WriteLine($"{name}: the page did not load, or its picture stayed empty"); break; }
+                        if (StillPictures.Contains(picture)) w.DevTools("Emulation.setEmulatedMedia", "{\"features\":[]}");
                     }
                 });
             }
