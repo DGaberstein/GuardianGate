@@ -372,7 +372,8 @@ export const LIVE = {
     t_unlocked: "Der PC von {name} ist entsperrt.",
     t_extra: "+{n} Min. für {name} heute.",
     t_extra_part: "+{n} Min. für {name}: Das ist die ganze Extrazeit für heute (höchstens {cap}).",
-    extra_today: "Extrazeit heute: {n} von höchstens {cap}.",
+    // no full stop of its own: a German time ends with one ("3 Std.", "45 Min.")
+    extra_today: "Extrazeit heute: {n} von höchstens {cap}",
     extra_full: "Die ganze Extrazeit für heute ist vergeben (höchstens {cap}). Das Höchste änderst du unter Regeln.",
     extra_head: "Extrazeit",
     extra_cap: "Extrazeit pro Tag, höchstens",

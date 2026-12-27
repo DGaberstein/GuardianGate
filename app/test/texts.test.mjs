@@ -149,3 +149,12 @@ test("the menu buttons keep a name and a tooltip when the window is narrow", () 
   for (const id of ["today", "rules", "web", "report", "family", "phones", "protection"])
     assert.notEqual(makeLiveT("de")("tab_" + id), "tab_" + id, id);
 });
+
+// A German time ends with a full stop of its own ("3 Std."), an English one does not ("3 h"). The line under
+// "More time today" ends with a time, so only the English text closes it with a full stop.
+test("the line about the day's extra time ends with one full stop in both languages", () => {
+  const en = makeLiveT("en"), de = makeLiveT("de");
+  assert.equal(en("extra_today", { n: en.fmt(0), cap: en.fmt(180) }), "Extra time today: 0 min of at most 3 h.");
+  assert.equal(de("extra_today", { n: de.fmt(0), cap: de.fmt(180) }), "Extrazeit heute: 0 Min. von höchstens 3 Std.");
+  assert.equal(de("extra_today", { n: de.fmt(45), cap: de.fmt(90) }), "Extrazeit heute: 45 Min. von höchstens 1 Std. 30 Min.");
+});
