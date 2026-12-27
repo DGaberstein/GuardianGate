@@ -1083,15 +1083,34 @@ internal sealed class DotText : Control
     public static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60}h{minutes % 60:00}m" : $"{minutes}m";
 }
 
-// The dotted shield on whatever is behind it.
+// The dotted shield on whatever is behind it: the program's mark on its tile, or (Plain) the website's shield,
+// which is only its white dots (.shield).
 internal sealed class LogoBox : Control
 {
+    public bool Plain { get; set; }
+
     public LogoBox()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
     }
-    protected override void OnPaint(PaintEventArgs e) => Logo.Draw(e.Graphics, new RectangleF(0, 0, Width, Height));
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (!Plain) { Logo.Draw(e.Graphics, new RectangleF(0, 0, Width, Height)); return; }
+        // the shield fills the control: its dots from the first column and row that have one to the last
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var dots = Logo.Dots(Math.Min(Width, Height) <= 72 ? 13 : 17).ToList();
+        int left = dots.Min(d => d.Col), top = dots.Min(d => d.Row);
+        int columns = dots.Max(d => d.Col) - left + 1, rows = dots.Max(d => d.Row) - top + 1;
+        var cell = Math.Min(Width / (float)columns, Height / (float)rows);
+        var dot = cell * 0.7f;
+        float x = (Width - columns * cell) / 2f, y = (Height - rows * cell) / 2f;
+        using var lit = new SolidBrush(Ui.Dot);
+        foreach (var (col, row) in dots)
+            g.FillEllipse(lit, x + (col - left + 0.5f) * cell - dot / 2f, y + (row - top + 0.5f) * cell - dot / 2f, dot, dot);
+    }
 }
 
 // A panel to press (design/gg.css, .panel): a title, one line of help and an arrow drawn in dots. Pointing at it

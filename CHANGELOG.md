@@ -81,6 +81,12 @@ phones from earlier versions are kept.
   bold line and one line under it. Nothing on it blinks or runs down, and it is not drawn 25 times a second any
   more. The number is white, orange in the last minute, red for the last 30 seconds and green when a parent gave
   more time. The note goes after 10 seconds; the pointer on it holds it, a click closes it.
+- The notice that covers the screen has the website's look: the screen black with a still grid of purple dots, the
+  shield, the title in dots, the line under it, the countdown and the two buttons. What is behind it is drawn once
+  and never again; the line of dots that swept down the screen and the dots that lit around the pointer are gone,
+  and with them the timer that ran 30 times a second while the notice was up. The request for more time and the
+  parent sign-in are lower and keep their buttons on a screen of 1280 x 720. Every text of the notice, and
+  everything that keeps it in front on every screen, is as it was.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and

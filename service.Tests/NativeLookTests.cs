@@ -255,6 +255,25 @@ public class NativeLookTests
         Assert.Single(Regex.Matches(bar, @"\bInvalidate\("));
     }
 
+    // The choices of "Ask for more time" are the website's chips: lower than a button, round at the ends, the
+    // picked one light. A button of the kit only grows by itself, so a chip must be allowed to shrink.
+    [Fact]
+    public void TheChoicesOfARequestAreChips()
+    {
+        using var chips = new Pills(new[] { ("15 min", "15"), ("30 min", "30"), ("60 min", "60") }, "30");
+        Assert.Equal(3, chips.Controls.Count);
+        foreach (RoundButton chip in chips.Controls)
+        {
+            Assert.Equal(AutoSizeMode.GrowAndShrink, chip.AutoSizeMode);
+            Assert.Equal(36, chip.MinimumSize.Height);
+            Assert.True(chip.GetPreferredSize(Size.Empty).Height <= 36, chip.Text);
+            Assert.Equal(0, chip.MinimumSize.Height % RoundButton.Pitch); // whole rows of dots
+            Assert.Equal(18, chip.Radius);
+            Assert.Equal(chip.Text == "30 min" ? Ui.Fg : Ui.Panel, chip.BackColor);
+            Assert.True(Contrast.Ratio(chip.ForeColor, chip.BackColor) >= 4.5, chip.Text);
+        }
+    }
+
     // The warning note stands still. One timer takes it away after 10 seconds; nothing draws it again in between,
     // so nothing on it can blink or run down.
     [Fact]
@@ -304,6 +323,77 @@ public class NativeLookTests
             Assert.InRange(note.Height, 75, 130);
         }
     }
+
+    // The notice is drawn once and stands still, and everything that keeps it on the screen is as it was.
+    [Fact]
+    public void TheNoticeIsDrawnOnceAndStillHoldsTheScreen()
+    {
+        var source = Source("ChildWindow.cs");
+        Assert.DoesNotContain("Interval = 33", source);
+        Assert.DoesNotContain("Interval = 40", source);
+        // every timer of the child's session: the status every 2 s; while the notice is up, keeping it in front,
+        // the check of the screens and the countdown; and the one that ends a note
+        Assert.Equal(new[] { "_poll 2000", "_keepFront 500", "_screenCheck 2000", "_clock 250", "_end Life" },
+            Regex.Matches(source, @"Timer (\w+) = new\(\) \{ Interval = (\w+) \}").Select(m => m.Groups[1].Value + " " + m.Groups[2].Value));
+        // what is behind the notice has no timer, does not ask where the pointer is and never asks to be drawn again
+        var behind = source[source.IndexOf("\ninternal sealed class Backdrop", StringComparison.Ordinal)..];
+        foreach (var gone in new[] { "Timer", "Cursor", "Invalidate(", "TickCount" }) Assert.DoesNotContain(gone, behind);
+
+        // outside the preview the notice is kept in front and follows the screens
+        Assert.Contains("if (!_preview) { _keepFront.Start(); _screenCheck.Start(); }", source);
+        Assert.Contains("_screenCheck.Tick += (_, _) => CheckScreens();", source);
+        Assert.Contains("TopMost = !quiet, ShowInTaskbar = false,", source);
+        // and its windows refuse a close by the child or by Task Manager; Windows shutting down may close them
+        Assert.Contains("form.FormClosing += (_, e) => { if (!_closing && !_preview && ChildForms.RefuseClose(e.CloseReason)) e.Cancel = true; };", source);
+        Assert.True(ChildForms.RefuseClose(CloseReason.UserClosing));
+        Assert.True(ChildForms.RefuseClose(CloseReason.TaskManagerClosing));
+        Assert.False(ChildForms.RefuseClose(CloseReason.WindowsShutDown));
+        // no web view in the child's session
+        Assert.DoesNotContain("WebView", source);
+    }
+
+    // Behind the notice: the screen black with a purple dot of two by two pixels in the middle of every 14 px.
+    [Fact]
+    public void BehindTheNoticeIsTheWebsitesGridOfDots()
+    {
+        if (Ui.HighContrast) return; // then it is the system's window colour, without dots
+        Assert.Equal(14, Backdrop.Grid);
+        using var behind = new Backdrop { Size = new Size(Backdrop.Grid * 4, Backdrop.Grid * 3), BackColor = Ui.Screen };
+        var paint = typeof(Control).GetMethod("OnPaintBackground", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Bitmap Picture()
+        {
+            var picture = new Bitmap(behind.Width, behind.Height);
+            using var g = Graphics.FromImage(picture);
+            using var e = new PaintEventArgs(g, new Rectangle(Point.Empty, behind.Size));
+            paint.Invoke(behind, new object[] { e });
+            return picture;
+        }
+        using var first = Picture();
+        using var second = Picture();
+        var dot = Anim.Blend(Ui.Screen, Ui.Accent, 0.2f); // rgba(160, 118, 255, .2) on the screen black
+        static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 3 && Math.Abs(a.G - b.G) <= 3 && Math.Abs(a.B - b.B) <= 3;
+        for (var row = 0; row < 3; row++)
+            for (var column = 0; column < 4; column++)
+            {
+                int x = column * Backdrop.Grid, y = row * Backdrop.Grid, middle = Backdrop.Grid / 2;
+                Assert.True(Near(dot, first.GetPixel(x + middle, y + middle)), $"dot at {column}, {row}: {first.GetPixel(x + middle, y + middle)}");
+                Assert.True(Near(dot, first.GetPixel(x + middle - 1, y + middle - 1)));
+                Assert.Equal(Ui.Screen.ToArgb(), first.GetPixel(x, y).ToArgb());                   // between the dots
+                Assert.Equal(Ui.Screen.ToArgb(), first.GetPixel(x + middle + 2, y + middle).ToArgb()); // right beside one
+            }
+        // drawn again, it is the same picture
+        for (var y = 0; y < first.Height; y++)
+            for (var x = 0; x < first.Width; x++) Assert.Equal(first.GetPixel(x, y), second.GetPixel(x, y));
+    }
+
+    // The shield stands above the title where the screen has room for it. On a low screen it is left out, so that
+    // the request for more time and the parent sign-in keep their buttons on the screen.
+    [Theory]
+    [InlineData(800, 96, true)] [InlineData(1080, 96, true)] [InlineData(1080, 120, true)] [InlineData(768, 96, false)] [InlineData(720, 96, false)]
+    [InlineData(1080, 144, false)] // 1920 x 1080 at 150 % is a screen of 720
+    [InlineData(1200, 144, true)] [InlineData(2160, 192, true)]
+    public void TheNoticeHasItsShieldWhereTheScreenHasRoom(int screenHeight, int dpi, bool shield) =>
+        Assert.Equal(shield, BlockScreen.RoomForShield(screenHeight, dpi));
 
     // A picture shows a window as the screen does: what lies in front is in front. (Windows draws the controls of
     // one parent into a picture the other way round.)

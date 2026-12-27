@@ -745,8 +745,10 @@ internal static class ChildForms
     public static bool RefuseClose(CloseReason reason) => reason is CloseReason.UserClosing or CloseReason.TaskManagerClosing;
 }
 
-// Full screen on every monitor while the PC is blocked: near black with a soft violet glow, the sign-out countdown
-// in big dots, "Ask for more time" (when the day's time ran out) and the parent sign-in on a glass card.
+// Full screen on every monitor while the PC is blocked, as the website draws the notice (.pc-notice): the screen
+// black with a still grid of purple dots, the shield, the title in dots, the line under it, the sign-out countdown
+// in big dots, "Ask for more time" (when the day's time ran out) and "A parent is here", and under them the panel
+// with the request or the parent sign-in.
 internal sealed class BlockScreen
 {
     // The line under the countdown dots; it starts with the unit, so the notice reads "2:45 min until this PC signs out".
@@ -786,6 +788,11 @@ internal sealed class BlockScreen
     private bool _closing;
     private readonly bool _preview;
     private const int CardWidth = 420;
+    // A screen lower than this (1366 x 768, 1280 x 720, or 1920 x 1080 at 150 %) is a low one: the shield is left out
+    // and the countdown is a little smaller, so that the request for more time and the parent sign-in fit on it with
+    // their buttons.
+    internal const int ShieldFromHeight = 800;
+    internal static bool RoomForShield(int screenHeight, int dpi) => screenHeight * 96 / Math.Max(96, dpi) >= ShieldFromHeight;
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
@@ -994,28 +1001,34 @@ internal sealed class BlockScreen
         var brand = new PillLabel
         {
             Text = Txt.S("GuardianGate  ·  Protected by your family", "GuardianGate  ·  Geschützt von deiner Familie"), AutoSize = true,
-            Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Ui.Raised, Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(24 * k)),
+            Font = Look.Font(9.5f * k, FontStyle.Bold), ForeColor = Ui.Fg, Fill = Ui.Raised, Padding = new Padding(14, 7, 14, 7), Margin = new Padding(0, 0, 0, (int)(14 * k)),
         };
-        _title = Look.Heading("", 30f * k, Look.OnDeep, Math.Min((int)(1100 * k), screens[0].Width - 160));
+        // the shield above the title, as on the website's notice (where the screen is high enough for it)
+        var dpi = main.DeviceDpi > 0 ? main.DeviceDpi : 96;
+        var roomy = RoomForShield(screens[0].Height, dpi);
+        var shield = roomy ? new LogoBox { Plain = true, Size = new Size((int)(48 * k), (int)(56 * k)), Margin = new Padding(0, 0, 0, (int)(14 * k)) } : null;
+        _title = Look.Heading("", TitleSize * k, Look.OnDeep, Math.Min((int)(1100 * k), screens[0].Width - 160));
         _title.TextAlign = ContentAlignment.MiddleCenter;
-        _info = Look.Label("", 14f * k, Look.OnDeepSoft, width: (int)(1100 * k));
-        _info.Margin = new Padding(0, 0, 0, (int)(18 * k));
-        _dots = new DotText { Dot = 7f * k, Margin = new Padding(0, 6, 0, 6), Text = "00:00" };
+        _title.Margin = new Padding(0, 0, 0, (int)(6 * k)); // a line of dots has its gap under it
+        _info = Look.Label("", 14f * k, Ui.BodyFg, width: (int)(1100 * k));
+        _info.Margin = new Padding(0, 0, 0, (int)(14 * k));
+        _dots = new DotText { Dot = (roomy ? 7f : 6f) * k, Margin = new Padding(0, 2, 0, 4), Text = "00:00" }; // a little smaller on a low screen
         _dots.MinimumSize = _dots.Size; // the same width for every time, so nothing moves while it counts down
         _countdown = Look.Label("", 10f * k, Look.OnDeepSoft, width: (int)(1100 * k));
         _countdown.TextAlign = ContentAlignment.MiddleCenter;
+        _countdown.Margin = new Padding(0, 0, 0, 6);
 
         _askButton = Look.Button(Txt.S("Ask for more time", "Mehr Zeit anfragen"), primary: true);
         _parentButton = Look.ParentButton();
         _askButton.Margin = new Padding(0, 0, 10, 0); _parentButton.Margin = Padding.Empty;
         _actions = Look.Row();
-        _actions.Margin = new Padding(0, 14, 0, 8);
+        _actions.Margin = new Padding(0, 10, 0, 4);
         _actions.Controls.AddRange(new Control[] { _askButton, _parentButton });
         _asksLeft = Look.Label("", 10f, Look.OnDeepSoft, width: 900);
 
         _ask = new AskArea(_service, _changed, CardWidth) { Card = false, Margin = Padding.Empty, Padding = Padding.Empty };
         _parent = new ParentPanel(_service, _changed, CardWidth) { Visible = false, Card = false, Margin = Padding.Empty, Padding = Padding.Empty };
-        _card = new Section(CardWidth + 64) { Padding = new Padding(32, 26, 32, 24), Margin = new Padding(0, 14, 0, 0), Visible = false };
+        _card = new Section(CardWidth + 56) { Padding = new Padding(28, 22, 28, 20), Margin = new Padding(0, 10, 0, 0), Visible = false };
         _card.Controls.AddRange(new Control[] { _ask, _parent });
 
         _askButton.Click += (_, _) => { _ask.Open(); Relayout(); };
@@ -1023,7 +1036,9 @@ internal sealed class BlockScreen
         _parent.Closed += () => { _parentOpen = false; Relayout(); };
         _ask.Changed += Relayout;
 
-        column.Controls.AddRange(new Control[] { brand, _title, _info, _dots, _countdown, _actions, _asksLeft, _card });
+        column.Controls.Add(brand);
+        if (shield != null) column.Controls.Add(shield);
+        column.Controls.AddRange(new Control[] { _title, _info, _dots, _countdown, _actions, _asksLeft, _card });
         if (_preview && !Preview.Shooting) // the pictures show the notice as a child sees it
         {
             var close = Look.Button(Txt.S("Close preview (Esc)", "Vorschau schließen (Esc)"));
@@ -1036,23 +1051,28 @@ internal sealed class BlockScreen
         center.Controls.Add(column, 0, 0);
         main.Controls.Add(center);
 
-        // The other screens: the same glow, the dotted shield, the title and the message (no buttons).
+        // The other screens: the same dot grid, the shield, the title and the message (no buttons).
         _others.Clear();
         for (var i = 1; i < _forms.Count; i++) _others.Add(OtherScreen(_forms[i], Scale(_forms[i], screens[i]), screens[i].Width));
 
         if (!_preview) { _keepFront.Start(); _screenCheck.Start(); }
     }
 
-    // What another screen shows: the glow, the dotted shield, the title and the message (no buttons).
+    // The title of the notice: dots that make a line 39 px high on a screen of 1280 x 800 (.pc-notice .dots: up to 38 px).
+    private const float TitleSize = 24f;
+
+    // What another screen shows, the website's notice as it is: the dot grid, the shield, the title and the message
+    // (no buttons).
     public static (Label Title, Label Info) OtherScreen(Form f, float k, int screenWidth)
     {
         var back = new Backdrop { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, BackColor = Look.Deep };
         var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Anchor = AnchorStyles.None, BackColor = Color.Transparent };
         var width = Math.Min((int)(1100 * k), screenWidth - 80);
-        var logo = new LogoBox { Size = new Size((int)(88 * k), (int)(88 * k)), Margin = new Padding(0, 0, 0, (int)(26 * k)) };
-        var title = Look.Heading("", 30f * k, Look.OnDeep, width);
+        var logo = new LogoBox { Plain = true, Size = new Size((int)(52 * k), (int)(60 * k)), Margin = new Padding(0, 0, 0, (int)(22 * k)) };
+        var title = Look.Heading("", TitleSize * k, Look.OnDeep, width);
         title.TextAlign = ContentAlignment.MiddleCenter;
-        var info = Look.Label("", 14f * k, Look.OnDeepSoft, width: width);
+        title.Margin = new Padding(0, 0, 0, (int)(6 * k));
+        var info = Look.Label("", 14f * k, Ui.BodyFg, width: width);
         info.TextAlign = ContentAlignment.MiddleCenter;
         col.Controls.AddRange(new Control[] { logo, title, info });
         foreach (Control c in col.Controls) c.Anchor = AnchorStyles.Top;
@@ -1501,99 +1521,37 @@ internal sealed class LockForm : Form
     public LockForm() { DoubleBuffered = true; }
 }
 
-// Behind the message: a soft violet glow. It stands still (a full-screen window that redraws all the time
-// flickers), and it is drawn once per size, small and stretched, so it costs little.
+// Behind the notice, as the website draws it (.pc-notice): the screen black with a grid of purple dots, one every
+// 14 px at a fifth of the accent's strength. It stands still. The grid is drawn once for each size into a picture
+// that is then only copied, so a notice that is left alone does no work for what is behind it.
 internal sealed class Backdrop : TableLayoutPanel
 {
-    private Bitmap? _glow;
-
-    // Live feedback: the dots around the mouse light up and grow, and a thin line of brighter dots slowly
-    // sweeps down the screen. Only the small parts that change are redrawn, so it does not flicker.
-    private readonly System.Windows.Forms.Timer _live = new() { Interval = 33 };
-    private Point? _spot;
-    private int _sweep = -1, _sweepWas = -1;
-    private const int Spot = 120;
-    private float Step => Math.Max(14f, Height / 64f);
+    internal const int Grid = 14;
+    private const int DotAlpha = 51; // rgba(160, 118, 255, .2)
+    private Bitmap? _field;
 
     public Backdrop()
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-        Disposed += (_, _) => { _live.Dispose(); _glow?.Dispose(); };
-        HandleCreated += (_, _) => { if (Anim.Motion) _live.Start(); };
-        _live.Tick += (_, _) => Live();
-    }
-
-    private void Live()
-    {
-        if (!Visible || FindForm() is not { Visible: true }) return;
-        var p = PointToClient(Cursor.Position);
-        Point? to = ClientRectangle.Contains(p) ? p : null;
-        if (to != _spot && !(to is Point a && _spot is Point b && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 3))
-        {
-            foreach (var s in new[] { _spot, to }) if (s is Point c) Invalidate(new Rectangle(c.X - Spot - 20, c.Y - Spot - 20, Spot * 2 + 40, Spot * 2 + 40), true);
-            _spot = to;
-        }
-        // the sweep: one row of dots, about 9 seconds from top to bottom
-        var rows = (int)(Height / Step);
-        var row = rows <= 0 ? -1 : (int)(Environment.TickCount64 / (9000.0 / rows) % (rows + 12));
-        if (row != _sweep)
-        {
-            _sweepWas = _sweep; _sweep = row;
-            foreach (var r in new[] { _sweepWas, _sweep })
-                if (r >= 0 && r < rows) Invalidate(new Rectangle(0, (int)(r * Step) - 2, Width, (int)Step + 4), true);
-        }
+        Disposed += (_, _) => _field?.Dispose();
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        if (_glow == null || _glow.Tag is not Size s || s != Size)
+        if (_field == null || _field.Width != Math.Max(1, Width) || _field.Height != Math.Max(1, Height))
         {
-            _glow?.Dispose();
-            // a field of dots, purple and a little bigger towards the middle, faint at the edges (drawn once per size)
-            _glow = new Bitmap(Math.Max(1, Width), Math.Max(1, Height)) { Tag = Size };
-            using (var big = Graphics.FromImage(_glow))
+            _field?.Dispose();
+            _field = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using var g = Graphics.FromImage(_field);
+            g.Clear(BackColor);
+            if (!Ui.HighContrast)
             {
-                big.Clear(BackColor);
-                big.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var step = Math.Max(14f, Height / 64f);
-                float cx = Width / 2f, cy = Height * 0.42f, reach = Math.Max(Width, Height) * 0.48f;
-                using var faint = new SolidBrush(Ui.Raised);
-                for (var y = step / 2; y < Height; y += step)
-                    for (var x = step / 2; x < Width; x += step)
-                    {
-                        var d = MathF.Sqrt((x - cx) * (x - cx) * 0.55f + (y - cy) * (y - cy)) / reach;
-                        var k = Math.Clamp(1 - d, 0f, 1f);
-                        if (k <= 0.02f) { big.FillEllipse(faint, x - 1, y - 1, 2, 2); continue; }
-                        var size = 2f + 2.6f * k;
-                        using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(18 + 70 * k * k)));
-                        big.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
-                    }
+                // a dot as the stylesheet draws it: full up to 1 px from the middle of its cell, gone at 1.5 px
+                using var cell = Anim.DotCell(Grid, Anim.Alpha(Ui.Accent, DotAlpha), 1f, 1.5f);
+                using var dots = new TextureBrush(cell, System.Drawing.Drawing2D.WrapMode.Tile);
+                g.FillRectangle(dots, 0, 0, _field.Width, _field.Height);
             }
         }
-        g.DrawImageUnscaledAndClipped(_glow, new Rectangle(0, 0, Width, Height));
-        var gap = Step;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        if (_sweep >= 0 && _sweep < (int)(Height / gap))
-        {
-            var y = _sweep * gap + gap / 2;
-            using var lit = new SolidBrush(Anim.Alpha(Ui.Accent, 70));
-            for (var x = gap / 2; x < Width; x += gap) g.FillEllipse(lit, x - 1.6f, y - 1.6f, 3.2f, 3.2f);
-        }
-        if (_spot is Point sp)
-        {
-            var x0 = gap / 2 + (float)Math.Floor((sp.X - Spot - gap / 2) / gap) * gap;
-            var y0 = gap / 2 + (float)Math.Floor((sp.Y - Spot - gap / 2) / gap) * gap;
-            for (var y = y0; y <= sp.Y + Spot; y += gap)
-                for (var x = x0; x <= sp.X + Spot; x += gap)
-                {
-                    var d = MathF.Sqrt((x - sp.X) * (x - sp.X) + (y - sp.Y) * (y - sp.Y)) / Spot;
-                    if (d >= 1) continue;
-                    var k = 1 - d;
-                    var size = 2f + 4f * k;
-                    using var dot = new SolidBrush(Anim.Alpha(Ui.Accent, (int)(40 + 200 * k * k)));
-                    g.FillEllipse(dot, x - size / 2, y - size / 2, size, size);
-                }
-        }
+        e.Graphics.DrawImageUnscaledAndClipped(_field, new Rectangle(0, 0, Width, Height));
     }
 }
