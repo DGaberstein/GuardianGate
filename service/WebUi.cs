@@ -158,6 +158,10 @@ internal sealed class WebWindow : Form
         StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(1080, 760); MinimumSize = new Size(720, 520);
         _bridge = new PcBridge(this);
         Controls.Add(_view);
+        // WebView2 is a child window here and hears nothing when the window around it is minimised or restored: its
+        // page would count as seen and go on asking this program for the state (app/src/pcBridge.js stops while
+        // the page is hidden). So the window says it.
+        Resize += (_, _) => SeeView(WindowState != FormWindowState.Minimized);
         HandleCreated += (_, _) =>
         {
             // a dark title bar (Windows 10 2004+) in the page's black (Windows 11)
@@ -226,6 +230,7 @@ internal sealed class WebWindow : Form
         {
             if (!e.Source.StartsWith(WebUi.Origin, StringComparison.Ordinal)) return; // only our own page
             if (e.Source.StartsWith(WebUi.Origin + WebUi.RelayPagePath, StringComparison.Ordinal)) return; // a page shown for its picture
+            Asked++;
             JsonObject? msg;
             try { msg = JsonNode.Parse(e.WebMessageAsJson) as JsonObject; } catch (JsonException) { return; }
             if (msg?["id"] is not JsonNode id) return;
@@ -243,6 +248,21 @@ internal sealed class WebWindow : Form
         };
         web.NavigationCompleted += (_, e) => Loaded.TrySetResult();
         web.Navigate(WebUi.Origin + (_page.StartsWith('/') ? _page[1..] : "index.html" + _page));
+    }
+
+    // How many messages the page has sent to this program. The measuring run reads it: a page nobody sees asks nothing.
+    internal int Asked { get; private set; }
+
+    // Hides the page's view while the window is minimised and shows it again when the window is back. WebView2
+    // passes that on to the page (CoreWebView2Controller.IsVisible follows the control), so the page knows that
+    // nobody sees it, asks nothing meanwhile, and asks at once when it is seen again.
+    private bool _seen = true;
+    internal void SeeView(bool seen)
+    {
+        if (_seen == seen) return;
+        _seen = seen;
+        _view.Visible = seen;
+        if (seen) ActiveControl = _view; // typing goes to the page again, as before the window was minimised
     }
 
     // For the preview screenshots (no message loop there): every step runs here on the window's thread,

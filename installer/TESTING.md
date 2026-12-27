@@ -61,7 +61,7 @@ In the phone app, try: **Lock now** and **Unlock** (the child's notice appears o
 
 **The line about now.** Under the child's name the Today page says "At the PC now · <app>" while the child uses the PC, "Signed in, but away or behind the lock screen" after Win+L or after switching to another account, and "Not signed in" after the child signed out. It follows within a few seconds. Only the name of the app is shown, never the title of a window. Turn **Show which app is open right now** off (settings window: Protection; phone app: Family, with the parent PIN): the line then only says "At the PC now". With the PC off the line is not shown.
 
-The numbers stay in step: leave the settings window open on the Today page while the child uses the PC and the time used counts up there too (it follows the service within about half a minute). A change made in the settings window or with `gg` shows in the phone app within a few seconds.
+The numbers stay in step: leave the settings window open on the Today page while the child uses the PC and the time used counts up there too (it follows the service within about half a minute). A change made in the settings window or with `gg` shows in the phone app within a few seconds. Minimise the settings window for a few minutes: in Task Manager its `GuardianGate.exe` does next to nothing meanwhile, and when the window is back the time used is up to date at once.
 
 Without the phone, the simulator does the same from any computer with Node:
 ```

@@ -344,6 +344,7 @@ public static class PreviewPerf
         var count = new TimerCount();
         Application.AddMessageFilter(count);
         var calls = PageCalls(web);
+        var asked = web?.Asked ?? 0;
         var cpu = CpuMs(processes);
         var sw = Stopwatch.StartNew();
         Pump(IdleSeconds * 1000);
@@ -354,7 +355,9 @@ public static class PreviewPerf
         s.Add($"idle/{key}/timerTicksPerMinute", count.Count / minutes);
         if (web != null)
         {
+            // what the page starts by itself (timers, frames), and what it asks of this program
             s.Add($"idle/{key}/pageCallsPerMinute", (PageCalls(web) - calls) / minutes);
+            s.Add($"idle/{key}/asksPerMinute", (web.Asked - asked) / minutes);
             s.Add($"idle/{key}/processes", processes.Count);
         }
         s.Fact("idle/seconds", IdleSeconds);
@@ -530,6 +533,18 @@ public static class PreviewPerf
             Pump(1200);
             Tabs(s, w, "pc", PcTabs);
             Idle(s, "webSettings", w);
+            // The same window minimised. A quiet window is never really minimised (it would show on the desktop), so
+            // it is told what a minimised window tells itself (WebWindow.SeeView): the view is hidden. pageHidden
+            // and pageSeenAgain are 1 when the page then knew it; its calls a minute should be none.
+            w.SeeView(false);
+            Pump(400);
+            s.Add("idle/webSettingsMinimised/pageHidden", w.Eval("document.hidden") == "true" ? 1 : 0);
+            Idle(s, "webSettingsMinimised", w);
+            var asked = w.Asked;
+            w.SeeView(true);
+            Pump(400);
+            s.Add("idle/webSettingsMinimised/pageSeenAgain", w.Eval("document.hidden") == "false" ? 1 : 0);
+            s.Add("idle/webSettingsMinimised/asksWhenSeenAgain", w.Asked - asked);
             // twenty widths from 720 to 1400: ms from the page's resize event until two frames later
             w.Eval("window.__r=[];addEventListener('resize',()=>{const t0=performance.now();requestAnimationFrame(()=>requestAnimationFrame(()=>__r.push(performance.now()-t0)))})");
             for (var i = 0; i < ResizeSteps; i++)

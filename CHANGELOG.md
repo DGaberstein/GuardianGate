@@ -56,8 +56,8 @@ phones from earlier versions are kept.
   numbers stood still from the moment it was opened. The PC sends the state to the phones within seconds of a
   change instead of once a minute, the app asks for the state as soon as an alert arrives, and on the home Wi-Fi
   link it asks every 20 seconds.
-- A page is drawn again only when the numbers from the PC changed. The settings window asks nothing while it is
-  minimised or hidden and asks at once when it is shown again.
+- A page is drawn again only when the numbers from the PC changed. A minimised settings window tells its page
+  that nobody sees it: the page then asks the program nothing, and asks at once when the window is back.
 - On a touch screen a child's chip, a switch and an option of a choice take the finger on 44 px, though they are
   drawn smaller, as on the website.
 
