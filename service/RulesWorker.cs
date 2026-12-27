@@ -158,6 +158,7 @@ public class RulesWorker : BackgroundService
         // Forget sessions that no longer exist.
         foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);
         foreach (var gone in _children.WaitingSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.WaitingSince.TryRemove(gone, out _);
+        foreach (var gone in _children.SilentSeconds.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.SilentSeconds.TryRemove(gone, out _);
 
         // For the parent's Today page: who is signed in, who is at the PC (not behind the lock screen or the sign-in
         // screen), and the name of the app in front, unless the parent turned that off.
@@ -290,6 +291,7 @@ public class RulesWorker : BackgroundService
         }
         _children.WaitingSince.TryRemove(session.Id, out _);
         if (!session.Locked) EnsureChildWindow(session, link);
+        if (_children.WindowMissing(session.Id, link.Sid, now, elapsed, atPc: !session.Locked)) WindowKeptFromRunning(link, session, day);
 
         var verdict = RuleEngine.Evaluate(link, used, now);
         if (verdict == Verdict.Allowed) { _children.Unblocked(session.Id); return; }
@@ -315,6 +317,19 @@ public class RulesWorker : BackgroundService
     {
         var events = _activity.Get(sid, day)?.Events;
         return events == null ? 0 : events.GetValueOrDefault(ActivityEvents.TimeUp) + events.GetValueOrDefault(ActivityEvents.ScreenClosed);
+    }
+
+    // GuardianGate's window on the child's screen has not answered for two minutes, although it is started again and
+    // again: it is ended each time, held still, or another program has taken its place. The rules hold without it
+    // (the time is counted here, and a blocked child without the notice goes to the sign-in screen), but the child
+    // gets no notes before the end and the report gets no app names. The parent hears it and the day's report says
+    // it, once per child and day. The report is what remembers that, also when the service has started again.
+    private void WindowKeptFromRunning(ChildLink link, UserSession session, DateOnly day)
+    {
+        if (_activity.Get(link.Sid, day)?.Events.ContainsKey(ActivityEvents.WindowMissing) == true) return;
+        _log.LogWarning("TAMPER CHECK: the child's window is not running in session {Id}", session.Id);
+        _activity.AddEvent(link.Sid, day, ActivityEvents.WindowMissing);
+        _alerts.Raise(AlertKinds.Problem, link.Sid, ProblemDetails.Window, oncePerDay: false);
     }
 
     // Starts the window in the child's session when it is not running (first sign-in, or it was closed).

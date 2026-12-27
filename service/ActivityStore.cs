@@ -16,6 +16,7 @@ public static class ActivityEvents
     public const string WrongPassword = "wrong-password";
     public const string SignedOut = "signed-out";        // really signed out (programs closed) after the set minutes
     public const string ClockBack = "clock-back";        // the PC's clock was set back
+    public const string WindowMissing = "window-missing"; // GuardianGate's window on the child's screen was kept from running
     // Not kept in the file: the report makes it from the day's app times, while the child's website rules are on.
     public const string OtherBrowser = "other-browser";  // minutes in a browser those rules do not cover
 }

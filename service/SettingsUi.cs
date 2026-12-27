@@ -375,6 +375,7 @@ internal sealed class SettingsForm : ParentWindow
             if (E(ActivityEvents.WrongPassword) > 0) notes.Add(Txt.S($"wrong parent password {E(ActivityEvents.WrongPassword)}×", $"falsches Eltern-Passwort {E(ActivityEvents.WrongPassword)}×"));
             if (E(ActivityEvents.OtherBrowser) > 0) notes.Add(Txt.S($"{Txt.Minutes(E(ActivityEvents.OtherBrowser))} in a browser without the website rules", $"{Txt.Minutes(E(ActivityEvents.OtherBrowser))} in einem Browser ohne die Webseiten-Regeln"));
             if (E(ActivityEvents.ClockBack) > 0) notes.Add(Txt.S("PC clock set back", "PC-Uhr zurückgestellt"));
+            if (E(ActivityEvents.WindowMissing) > 0) notes.Add(Txt.S("GuardianGate's window could not run", "GuardianGate-Fenster konnte nicht laufen"));
 
             weekUsed += used; if (used > limit && limit is > 0 and < 1440) overDays++;
             // one list row per day: the day and the time on top, the bar, then the apps

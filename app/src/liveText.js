@@ -154,6 +154,7 @@ export const LIVE = {
     ev_signedout: "programs closed after the sign-out",
     ev_other_browser: "{n} in a browser without the website rules",
     ev_clock: "PC clock set back",
+    ev_window: "GuardianGate's window could not run",
 
     fam_pc: "PC",
     fam_phone: "This phone",
@@ -215,6 +216,7 @@ export const LIVE = {
     ntf_problem: "GuardianGate on the PC cannot read its settings, so the rules may not apply. Check the rules on the PC.",
     ntf_problem_admin: "{child} has an administrator account, so GuardianGate can be switched off from it. Make it a standard account on the PC.",
     ntf_problem_clock: "The PC's clock was set back. GuardianGate keeps counting the day it knew. Check the date and time on the PC.",
+    ntf_problem_window: "GuardianGate's window on {child}'s screen is not running, although GuardianGate keeps starting it. The time still counts and the PC still signs out at the end, but without a warning before. Have a look at the PC.",
     // the PC-only pages (PcPages.jsx)
     pc_remove_name_their_rules: "Remove {name}? Their rules end at once; the Windows account stays.",
     pc_stop_protecting_name: "Stop protecting {name}",
@@ -456,6 +458,7 @@ export const LIVE = {
     ev_signedout: "Programme nach dem Abmelden geschlossen",
     ev_other_browser: "{n} in einem Browser ohne die Webseiten-Regeln",
     ev_clock: "PC-Uhr zurückgestellt",
+    ev_window: "GuardianGate-Fenster konnte nicht laufen",
 
     fam_pc: "PC",
     fam_phone: "Dieses Handy",
@@ -517,6 +520,7 @@ export const LIVE = {
     ntf_problem: "GuardianGate am PC kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Prüfe die Regeln am PC.",
     ntf_problem_admin: "{child} hat ein Administrator-Konto, darum kann GuardianGate damit ausgeschaltet werden. Mach es am PC zu einem Standard-Konto.",
     ntf_problem_clock: "Die Uhr des PCs wurde zurückgestellt. GuardianGate zählt weiter für den Tag, den es kannte. Prüfe Datum und Uhrzeit am PC.",
+    ntf_problem_window: "Das GuardianGate-Fenster auf dem Bildschirm von {child} läuft nicht, obwohl GuardianGate es immer wieder startet. Die Zeit zählt weiter und der PC meldet sich am Ende ab, aber ohne Warnung vorher. Schau am PC nach.",
     // the PC-only pages (PcPages.jsx)
     pc_remove_name_their_rules: "{name} entfernen? Die Regeln enden sofort; das Windows-Konto bleibt.",
     pc_stop_protecting_name: "{name} nicht mehr schützen",

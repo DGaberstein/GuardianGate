@@ -25,6 +25,13 @@ test("the rows are named as the PC names the events", () => {
   for (const name of events) assert.ok(report.includes(`e["${name}"]`), `no row for ${name}`);
 });
 
+test("the report says when GuardianGate's window on the child's screen was kept from running", () => {
+  assert.match(pc, /const string WindowMissing = "window-missing";/);
+  assert.match(report, /e\["window-missing"\] && t\("ev_window"\)/);
+  assert.equal(makeLiveT("en")("ev_window"), "GuardianGate's window could not run");
+  assert.equal(makeLiveT("de")("ev_window"), "GuardianGate-Fenster konnte nicht laufen");
+});
+
 test("the rows have their texts in English and German", () => {
   const keys = [...report.matchAll(/t\("(ev_[a-z_]+)"/g)].map((m) => m[1]);
   assert.ok(keys.includes("ev_other_browser") && keys.includes("ev_clock"));

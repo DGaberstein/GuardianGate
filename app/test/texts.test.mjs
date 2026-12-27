@@ -49,6 +49,42 @@ test("a problem alert about an administrator child has its own texts", () => {
   assert.match(alerts, /AdminChild = "admin"/);
 });
 
+// The details of a problem alert (service/Alerts.cs ProblemDetails). "settings" is the one the general text is about;
+// every other one has its own toast text and its own push text, or the phone would say that the settings cannot be read.
+test("every detail of a problem alert has its own texts in English and German", () => {
+  const block = /class ProblemDetails\s*\{([\s\S]*?)\n\}/.exec(alerts)[1];
+  const details = [...block.matchAll(/const string \w+ = "([^"]+)"/g)].map((m) => m[1]);
+  for (const d of ["settings", "admin", "clock", "window"]) assert.ok(details.includes(d), d);
+  for (const d of details.filter((d) => d !== "settings")) {
+    assert.equal(notifyKey("problem", d), "ntf_problem_" + d);
+    for (const lang of ["en", "de"]) {
+      assert.ok(LIVE[lang]["ntf_problem_" + d], `ntf_problem_${d} missing in ${lang}`);
+      assert.notEqual(LIVE[lang]["ntf_problem_" + d], LIVE[lang].ntf_problem);
+      const [title, body] = swText[lang].problem("Kai", d);
+      assert.notEqual(body, swText[lang].problem("Kai", "")[1], `sw.js ${lang} problem ${d} has the general text`);
+      for (const other of details.filter((o) => o !== d && o !== "settings"))
+        assert.notEqual(title, swText[lang].problem("Kai", other)[0], `sw.js ${lang}: ${d} and ${other} have one title`);
+    }
+  }
+});
+
+test("a problem alert about GuardianGate's window on the child's screen names the child and says what still holds", () => {
+  assert.match(alerts, /Window = "window"/);
+  for (const lang of ["en", "de"]) {
+    assert.ok(LIVE[lang].ntf_problem_window.includes("{child}"), lang);
+    const [title, body] = swText[lang].problem("Kai", "window");
+    assert.ok(title.includes("Kai") && title.includes("GuardianGate"), lang);
+    assert.ok(body.length > 40, lang);
+    assert.ok(swText[lang].problem("", "window")[0].length > 20, lang); // a whole title also when the name is not known
+    assert.doesNotMatch(swText[lang].problem("", "window")[0], /undefined|\s's\b|von $/, lang);
+  }
+  // the time still counts and the PC still signs out: said in both languages
+  assert.match(LIVE.en.ntf_problem_window, /time still counts/);
+  assert.match(LIVE.de.ntf_problem_window, /Zeit zählt weiter/);
+  assert.match(swText.en.problem("Kai", "window")[1], /time still counts/);
+  assert.match(swText.de.problem("Kai", "window")[1], /Zeit zählt weiter/);
+});
+
 test("a sign-in with the parent PIN is told as a PIN, not as an account", () => {
   const pin = /const string Who = "([^"]+)"/.exec(fs.readFileSync(new URL("../../service/ParentPin.cs", import.meta.url), "utf8"))[1];
   assert.equal(notifyKey("parent-used", pin), "ntf_parent-used_pin");

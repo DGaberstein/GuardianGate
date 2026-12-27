@@ -333,6 +333,141 @@ public class RulesWorkerLoopTests : IDisposable
         Assert.Equal(2, _host.Hardened);
     }
 
+    // The rules pass every 5 seconds for the given time. GuardianGate's window in Kai's session answers before each
+    // pass, or is silent: ended again and again, held still, or kept from starting.
+    private void Pass(int seconds, bool window)
+    {
+        for (var s = 0; s < seconds; s += 5)
+        {
+            _host.Now = _host.Now.AddSeconds(5);
+            if (window) _children.Report(Session, Kai, overlayShown: false, overlayInFront: false, _host.Now);
+            _worker.RunTick(5);
+        }
+    }
+
+    private List<Alert> WindowAlerts() => AlertsSent().Where(a => a.Kind == AlertKinds.Problem && a.Detail == ProblemDetails.Window).ToList();
+    private int WindowEvents(string sid, DateOnly day) => _activity.Get(sid, day)?.Events.GetValueOrDefault(ActivityEvents.WindowMissing) ?? 0;
+
+    [Fact]
+    public void AWindowKeptFromRunningForTwoMinutesIsToldToTheParentOnceADay()
+    {
+        _worker.RunTick(5); // Kai is at the PC; the window is started and never answers
+        Pass(115, window: false);
+        Assert.Empty(WindowAlerts()); // 1 minute 55 seconds: not yet
+        Assert.Equal(0, WindowEvents(Kai, Day));
+        Pass(5, window: false);
+        var told = Assert.Single(WindowAlerts());
+        Assert.Equal(Kai, told.ChildSid);
+        Assert.Equal(1, WindowEvents(Kai, Day));
+        Assert.Equal(7, _host.Started.Count); // it was started again every 20 seconds all the while
+
+        Pass(600, window: false); // it stays away for ten more minutes: nothing more today
+        Assert.Empty(WindowAlerts());
+        Assert.Equal(1, WindowEvents(Kai, Day));
+        Assert.Empty(_host.Disconnected); // the PC is allowed: nobody is sent away for it
+        Assert.Equal(TimeSpan.FromMinutes(2), ChildSessions.WindowMissingAfter);
+        Assert.Equal("window-missing", ActivityEvents.WindowMissing);
+        Assert.Equal("window", ProblemDetails.Window);
+    }
+
+    [Fact]
+    public void WhileTheWindowAnswersNothingIsTold()
+    {
+        _worker.RunTick(5);
+        Pass(300, window: true);
+        Assert.Empty(WindowAlerts());
+        Assert.Equal(0, WindowEvents(Kai, Day));
+        Assert.False(_children.SilentSeconds.ContainsKey(Session));
+        Assert.Equal(new[] { Session }, _host.Started); // started once, when Kai signed in
+    }
+
+    [Fact]
+    public void AWordFromTheWindowStartsTheTwoMinutesAfresh()
+    {
+        _worker.RunTick(5);
+        Pass(100, window: false);
+        Pass(5, window: true);     // it answers once; the service takes it for running for 12 more seconds
+        Pass(130, window: false);  // silent again, 1 minute 55 seconds counted
+        Assert.Empty(WindowAlerts());
+        Pass(5, window: false);
+        Assert.Single(WindowAlerts());
+    }
+
+    [Fact]
+    public void TheNextDayTheParentHearsAgain()
+    {
+        _worker.RunTick(5);
+        Pass(120, window: false);
+        Assert.Single(WindowAlerts());
+        _host.Now = T0.AddDays(1); // the next afternoon, the window still kept from running
+        Pass(5, window: false);
+        Assert.Single(WindowAlerts());
+        Pass(300, window: false);
+        Assert.Empty(WindowAlerts());
+        Assert.Equal((1, 1), (WindowEvents(Kai, Day), WindowEvents(Kai, Day.AddDays(1))));
+    }
+
+    [Fact]
+    public void BehindTheLockScreenOrTheSignInScreenNothingIsCountedOrTold()
+    {
+        _host.SessionList[0] = _host.SessionList[0] with { Locked = true }; // Win+L
+        _worker.RunTick(5);
+        Pass(600, window: false);
+        _host.SessionList[0] = _host.SessionList[0] with { Locked = false, Active = false }; // another account is on screen
+        Pass(600, window: false);
+        Assert.Empty(WindowAlerts());
+        Assert.Equal(0, WindowEvents(Kai, Day));
+        Assert.False(_children.SilentSeconds.ContainsKey(Session));
+    }
+
+    [Fact]
+    public void LockingThePcNowAndThenDoesNotStartTheTwoMinutesAfresh()
+    {
+        _worker.RunTick(5);
+        Pass(100, window: false); // 1 minute 40 seconds at the PC without the window
+        _host.SessionList[0] = _host.SessionList[0] with { Locked = true };
+        Pass(60, window: false);  // Win+L for a minute: not counted, not forgotten
+        _host.SessionList[0] = _host.SessionList[0] with { Locked = false };
+        Pass(15, window: false);
+        Assert.Empty(WindowAlerts()); // 1 minute 55 seconds at the PC
+        Pass(5, window: false);
+        Assert.Single(WindowAlerts());
+    }
+
+    [Fact]
+    public void EachChildIsToldOfOnTheirOwnAndAnAdministratorChildsAlertDoesNotHideThisOne()
+    {
+        const string Ben = "S-1-5-21-6";
+        _store.Update(s => s with { Links = s.Links.Append(new ChildLink("ben", "Ben", Ben, 60, BedtimeOn: false)).ToList() });
+        _host.AccountList.Add(new WinAccount("Ben", Ben, true)); // an administrator: the parent hears of that once a day too
+        _host.SessionList.Add(new UserSession(Session + 1, "Ben", "PC", Ben, Active: true));
+        _worker.RunTick(5);
+        Pass(120, window: true); // Kai's window answers, Ben's does not
+        var problems = AlertsSent().Where(a => a.Kind == AlertKinds.Problem).ToList();
+        Assert.Equal(new[] { (Ben, (string?)ProblemDetails.AdminChild), (Ben, (string?)ProblemDetails.Window) }, problems.Select(a => (a.ChildSid, a.Detail)));
+        Assert.Equal((0, 1), (WindowEvents(Kai, Day), WindowEvents(Ben, Day)));
+    }
+
+    [Fact]
+    public void AfterTheServiceStartedAgainTheSameDayIsNotToldTwice()
+    {
+        _worker.RunTick(5);
+        Pass(120, window: false);
+        Assert.Single(WindowAlerts());
+        _activity.Flush(); // the service ends: what the day's report holds is on disk
+        var alerts = new Alerts();
+        var restarted = new RulesWorker(NullLogger<RulesWorker>.Instance, _host, _store, _usage, new ChildSessions(), new ActivityStore(), alerts);
+        for (var s = 0; s <= 300; s += 5) { _host.Now = _host.Now.AddSeconds(5); restarted.RunTick(5); }
+        Assert.False(alerts.Reader.TryRead(out _)); // the day's report says it already
+    }
+
+    [Fact]
+    public void TheOlderSettingsWindowNamesAWindowKeptFromRunningToo()
+    {
+        var window = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "SettingsUi.cs"));
+        Assert.Contains("if (E(ActivityEvents.WindowMissing) > 0) notes.Add(", window);
+    }
+
     [Fact]
     public void ThePhoneCannotChangeTheSignOutMinutesButThePcWindowCan()
     {

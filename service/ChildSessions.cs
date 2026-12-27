@@ -21,10 +21,15 @@ public class ChildSessions
     public static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(12);
     // The blocking screen must be in front. Being behind another window for longer than this signs the child out.
     public static readonly TimeSpan ForegroundTolerance = TimeSpan.FromSeconds(8);
+    // The service starts the window again every 20 seconds while it is silent. When the child has been at the PC this
+    // long without a word from it, something keeps it from running, and the parent is told (RulesWorker).
+    public static readonly TimeSpan WindowMissingAfter = TimeSpan.FromMinutes(2);
 
     public record Helper(string Sid, DateTime LastSeen, bool OverlayShown, DateTime ForegroundOkAt, string? App = null);
 
     public ConcurrentDictionary<int, Helper> Helpers { get; } = new();
+    // Seconds each session was at the PC without a word from the window, since the window last reported.
+    public ConcurrentDictionary<int, int> SilentSeconds { get; } = new();
     public ConcurrentDictionary<int, DateTime> BlockedSince { get; } = new();
     public ConcurrentDictionary<int, DateTime> LastLaunch { get; } = new();
     // When a child session behind the sign-in screen (disconnected) was first seen still blocked.
@@ -52,6 +57,18 @@ public class ChildSessions
 
     public bool HelperAlive(int sessionId, string sid, DateTime now) =>
         Helpers.TryGetValue(sessionId, out var h) && h.Sid == sid && now - h.LastSeen <= HelperTimeout;
+
+    // One pass of the rules for a session that is on screen. True when the window has been silent for
+    // WindowMissingAfter of the time the child was at the PC. The seconds are the ones the rules really ran, so a
+    // sleeping PC and a changed clock add nothing. Behind the lock screen (atPc false) the count waits; only a word
+    // from the window starts it afresh, so locking the PC now and then does not.
+    public bool WindowMissing(int sessionId, string sid, DateTime now, int elapsedSeconds, bool atPc)
+    {
+        if (HelperAlive(sessionId, sid, now)) { SilentSeconds.TryRemove(sessionId, out _); return false; }
+        if (!atPc) return false;
+        var silent = SilentSeconds.AddOrUpdate(sessionId, 0, (_, seconds) => seconds + Math.Max(0, elapsedSeconds));
+        return silent >= WindowMissingAfter.TotalSeconds;
+    }
 
     // Called while the rules say "blocked". True means: keep the session, the blocking screen is up and a parent may come.
     // roundsToday: how often the child was already sent to the sign-in screen today; it sets the wait of a new round.

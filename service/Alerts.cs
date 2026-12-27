@@ -28,6 +28,7 @@ public static class ProblemDetails
     public const string Settings = "settings";   // the settings cannot be read
     public const string AdminChild = "admin";    // a linked child has an administrator account
     public const string Clock = "clock";         // the PC's clock was set back
+    public const string Window = "window";       // GuardianGate's window on the child's screen is kept from running
 }
 
 public record Alert(string Kind, string ChildSid, string? Detail, DateTime AtUtc);
