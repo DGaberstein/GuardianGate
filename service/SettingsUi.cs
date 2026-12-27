@@ -427,6 +427,15 @@ internal sealed class SettingsForm : ParentWindow
         var pair = Ui.Button(Txt.S("Pair a phone", "Handy koppeln"), primary: true);
         var row = Ui.Row(); row.Controls.Add(pair); row.Margin = new Padding(0, 4, 0, 10);
         var cfg = RelayConfigStore.Load();
+        // Without a relay there is nothing to wait for: what the list and the line under it say is known now and is
+        // part of the page from the start. Put in after the page stood, it made the whole page lay itself out and
+        // draw itself a second time, which took longer than everything else on this page together.
+        void NoRelayYet()
+        {
+            list.Controls.Add(Ui.Text(Txt.S("No phone yet.", "Noch kein Handy."), 10.5f, Ui.Fg));
+            status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn.");
+        }
+        if (cfg == null) NoRelayYet();
 
         ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
@@ -442,7 +451,7 @@ internal sealed class SettingsForm : ParentWindow
         {
             foreach (var c in list.Controls.Cast<Control>().ToList()) c.Dispose();
             list.Controls.Clear();
-            if (cfg == null) { list.Controls.Add(Ui.Text(Txt.S("No phone yet.", "Noch kein Handy."), 10.5f, Ui.Fg)); status.Text = Txt.S("This PC is not connected to the relay yet. \"Pair a phone\" connects it.", "Dieser PC ist noch nicht mit dem Relay verbunden. \"Handy koppeln\" verbindet ihn."); return; }
+            if (cfg == null) { NoRelayYet(); return; }
             try
             {
                 phones = await RelayConfigStore.ListPhonesAsync(cfg);
@@ -499,7 +508,7 @@ internal sealed class SettingsForm : ParentWindow
             finally { pair.Enabled = true; }
         };
 
-        await Reload();
+        if (cfg != null) await Reload(); // the paired phones come from the relay
     }
 
     private Control LocalLinkBox()

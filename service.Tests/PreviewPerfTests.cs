@@ -98,6 +98,27 @@ public class PreviewPerfTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    // The Phones page of the older settings window was the slowest page of the run. Almost all of its time went
+    // after the page stood: with no relay yet, the one line of its list and the text under it were put in then, and
+    // the whole page laid itself out and drew itself again. What is known at once is part of the page from the start.
+    [Fact]
+    public void TheOlderPhonesPageIsLaidOutOnceWhenThereIsNoRelayYet()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "SettingsUi.cs")).Replace("\r\n", "\n");
+        var from = source.IndexOf("private async void PhonesPage()", StringComparison.Ordinal);
+        var page = source[from..source.IndexOf("private Control LocalLinkBox()", from, StringComparison.Ordinal)];
+        var known = page.IndexOf("if (cfg == null) NoRelayYet();", StringComparison.Ordinal);
+        var shown = page.IndexOf("ShowPage(", StringComparison.Ordinal);
+        Assert.True(known > 0 && known < shown, "what is known without a relay is put in before the page is shown");
+        // nothing is asked of a relay that is not there, and nothing is put in a second time
+        Assert.Contains("if (cfg != null) await Reload(); // the paired phones come from the relay", page);
+        // after a first pairing the list is filled as before
+        Assert.Contains("if (cfg == null) { NoRelayYet(); return; }", page);
+        // the measuring run takes the look for the relay on its own, so the page's number is the page's
+        var perf = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "PreviewPerf.cs")).Replace("\r\n", "\n");
+        Assert.Matches(@"RelayHosts\.Failed\(\);\n\s*RelayHosts\.Pick\(RelayHosts\.Primary\);\n\s*s\.Add\(""screens/settingsForm/relayLookup/ms"", look\.Elapsed\.TotalMilliseconds\);", perf);
+    }
+
     [Fact]
     public void TheRunIsAPreviewAndShowsNothingOnTheDesktop()
     {

@@ -380,6 +380,12 @@ public static class PreviewPerf
     {
         var f = Open(s, "settingsForm", () => new SettingsForm());
         Pump(800);
+        // The Phones page asks which relay answers, at most once in 5 minutes. That is a look into the network and
+        // no part of building the page, so it is taken first and on its own; the page then finds the answer.
+        var look = Stopwatch.StartNew();
+        RelayHosts.Failed();
+        RelayHosts.Pick(RelayHosts.Primary);
+        s.Add("screens/settingsForm/relayLookup/ms", look.Elapsed.TotalMilliseconds);
         foreach (var page in new[] { "ActivityPage", "PhonesPage", "ProtectionPage", "ChildrenPage" })
         {
             var sw = Stopwatch.StartNew();
