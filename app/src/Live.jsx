@@ -18,6 +18,7 @@ import { changedDays } from "./weekDiff.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 import { askConfirm, ConfirmHost } from "./Confirm.jsx";
 import { call } from "./pcBridge.js";
+import { lessLine, takenText, keptText } from "./lessTime.js";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -312,14 +313,16 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
       if (okText) say(okText);
       return reply;
     } catch (e) {
-      say(e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off")
+      // Time was to be taken away and the PC took none: it says why.
+      const kept = keptText(e.message, e.reply, (state?.children ?? []).find((k) => k.childId === msg.childId)?.name ?? "", t);
+      say(kept ?? (e.message === "pc-offline" ? t("err_pcoff") : e.message === "offline" ? t("err_off")
         : e.message === "extra-cap" ? t("err_extra_cap") : e.message === "clock" ? t("err_clock")
         : e.message === "needs-pin" ? t("err_needs_pin")
         : e.message === "wrong-pin" || e.message === "pin-required"
           ? (e.reply?.waitSeconds > 0 ? t("err_pin_wait", { n: e.reply.waitSeconds }) : t("err_wrong_pin"))
         : e.message === "changed" ? t("err_changed")
         : e.message === "pc-problem" ? t("err_pc_problem")
-        : e.message === "pc-only" ? t("err_pc_only") : t("err_other", { e: e.message }));
+        : e.message === "pc-only" ? t("err_pc_only") : t("err_other", { e: e.message })));
       // The rules were changed elsewhere: drop this page's edits, load the plan again and show it afresh.
       if (e.message === "changed") {
         drafts.current.delete("rules:" + msg.childId);
@@ -460,6 +463,13 @@ function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
     const added = after.extraTodayMinutes != null ? after.extraTodayMinutes - extraToday : n;
     sayNow(added < n ? t("t_extra_part", { n: added, name: kid.name, cap: t.fmt(cap ?? 0) }) : t("t_extra", { n, name: kid.name }));
   };
+  // "Less time today" (a PC that can do it sends wrapUpMinutes). The PC says how much it really took.
+  const takeAway = async (n) => {
+    const reply = await send({ type: "extra-time", childId: kid.childId, minutes: -n });
+    const after = reply?.children?.find((k) => k.childId === kid.childId);
+    if (after) sayNow(takenText(n, kid, after, t));
+  };
+  const less = lessLine(kid, t);
 
   const bedtime = today.bedtimeOn && !kid.bedtimeSkipped ? t("bedAt", { from: today.bedtimeStart, to: today.bedtimeEnd }) : kid.bedtimeSkipped ? t("skipBedOn") : t("nobed");
 
@@ -484,17 +494,33 @@ function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
         onClick={() => send({ type: "update-child", childId: kid.childId, locked: !kid.locked }, t(kid.locked ? "t_unlocked" : "t_locked", { name: kid.name }))}>
         <Sign name={kid.locked ? "key" : "lock"} />{kid.locked ? t("unlock") : t("lock")}
       </button>
-      <h2 className="lbl">{t("more")}</h2>
-      <div className="adds" role="group" aria-label={t("more")}>
-        {[15, 30, 60].map((n) => (
-          <button key={n} className="btn" disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
-        ))}
+      {/* More time and less time: one under the other on a phone, beside each other where the page is wide. */}
+      <div className="today-times">
+        <div>
+          <h2 className="lbl">{t("more")}</h2>
+          <div className="adds" role="group" aria-label={t("more")}>
+            {[15, 30, 60].map((n) => (
+              <button key={n} className="btn" disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
+            ))}
+          </div>
+          {cap != null && (
+            <p className="fine">
+              {atCap ? t("extra_full", { cap: t.fmt(cap) }) : t("extra_today", { n: t.fmt(extraToday), cap: t.fmt(cap) })}
+            </p>
+          )}
+        </div>
+        {kid.wrapUpMinutes != null && (
+          <div>
+            <h2 className="lbl">{t("less")}</h2>
+            <div className="adds" role="group" aria-label={t("less")}>
+              {[15, 30, 60].map((n) => (
+                <button key={n} className="btn" disabled={busy} onClick={() => takeAway(n)}>−{n} min</button>
+              ))}
+            </div>
+            {less && <p className="fine">{less}</p>}
+          </div>
+        )}
       </div>
-      {cap != null && (
-        <p className="fine">
-          {atCap ? t("extra_full", { cap: t.fmt(cap) }) : t("extra_today", { n: t.fmt(extraToday), cap: t.fmt(cap) })}
-        </p>
-      )}
       {today.bedtimeOn && (
         <button className="btn wide" disabled={busy}
           onClick={() => send({ type: "update-child", childId: kid.childId, skipBedtimeTonight: !kid.bedtimeSkipped },
@@ -619,6 +645,19 @@ function Rules({ t, lang, kid, pc, send: sendNow, say, drafts, onUnsaved }) {
             <Row title={t("extra_cap")} hint={t("extra_cap_hint")}>
               <MinuteSelect t={t} value={kid.extraCapMinutes} label={t("extra_cap")} disabled={busy}
                 onChange={(m) => send({ type: "update-child", childId: kid.childId, extraCapMinutes: m }, t("t_saved"))} />
+            </Row>
+          </ul>
+        </>
+      )}
+
+      {/* What the child keeps to finish up when a parent takes time away on the Today page. */}
+      {kid.wrapUpMinutes != null && (
+        <>
+          <h2 className="lbl">{t("less")}</h2>
+          <ul className="panel rows">
+            <Row below title={t("wrap_up", { name: kid.name })} hint={t("wrap_up_hint")}>
+              <Choice value={kid.wrapUpMinutes} options={[[5, t("wrap_5")], [1, t("wrap_1")], [0, t("wrap_0")]]}
+                onChange={(v) => send({ type: "update-child", childId: kid.childId, wrapUpMinutes: v }, t("t_saved"))} />
             </Row>
           </ul>
         </>

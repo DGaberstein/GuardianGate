@@ -30,7 +30,7 @@ public class PreviewTests
     [Fact]
     public void OnlyTakesAWholeGroup()
     {
-        Assert.Equal(new[] { "8-child-warning", "8b-child-last-minute", "8c-child-more-time" }, Preview.Selected(Preview.ParseOnly("notes")));
+        Assert.Equal(new[] { "8-child-warning", "8b-child-last-minute", "8c-child-more-time", "8d-child-less-time" }, Preview.Selected(Preview.ParseOnly("notes")));
         var mixed = Preview.Selected(Preview.ParseOnly("notice,6-child-window"));
         Assert.Contains("6-child-window", mixed);
         Assert.DoesNotContain("6b-child-ask", mixed);
@@ -143,6 +143,13 @@ public class PreviewTests
         Assert.Equal(25, RuleEngine.MinutesLeft(kai, Preview.UsedToday * 60, now));
         Assert.Contains("getTime()-R.now()", Preview.ClockScript(now));
         Assert.Contains("new R(2026,10,11,16,5,0)", Preview.ClockScript(now)); // months count from 0 in the page
+    }
+
+    [Fact]
+    public void TheSampleProblemReportNamesTheSameLineWhateverIsAddedAboveIt()
+    {
+        // the picture 9-problem-report shows the line of the sample error; a new line further up must not change it
+        Assert.Contains("Preview.cs:line 422", Preview.SampleReport());
     }
 
     [Fact]

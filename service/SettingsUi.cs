@@ -203,7 +203,7 @@ internal sealed class SettingsForm : ParentWindow
     private readonly System.Windows.Forms.Timer _live = new() { Interval = 4000 };
 
     private static string TodayKey(ChildLink l) =>
-        $"{l.Locked}|{l.ExtraMinutes}|{l.ExtraDate}|{l.BedtimeSkipDate}|{l.ChildName}|{new UsageStore().Get(l.Sid, DateOnly.FromDateTime(Preview.Now)) / 60}";
+        $"{l.Locked}|{l.ExtraMinutes}|{l.ExtraDate}|{l.LessMinutes}|{l.LessDate}|{l.BedtimeSkipDate}|{l.ChildName}|{new UsageStore().Get(l.Sid, DateOnly.FromDateTime(Preview.Now)) / 60}";
 
     private void RefreshToday()
     {
@@ -271,7 +271,8 @@ internal sealed class SettingsForm : ParentWindow
             var b = Ui.Button($"+{m}");
             b.MinimumSize = new Size(54, 48);
             b.Margin = new Padding(0, 0, 6, 0);
-            b.Click += (_, _) => Change(l => l with { ExtraMinutes = (l.ExtraDate == day ? l.ExtraMinutes : 0) + m, ExtraDate = day },
+            // time that was taken away today is given back first, as from a phone
+            b.Click += (_, _) => Change(l => RuleEngine.GiveBack(l, day, m, out var back) with { ExtraMinutes = RuleEngine.ExtraToday(l, day) + m - back, ExtraDate = day },
                 Txt.S($"+{m} min for {saved.ChildName} today.", $"+{m} Min. für {saved.ChildName} heute."));
             row.Controls.Add(b);
         }

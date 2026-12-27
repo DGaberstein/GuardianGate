@@ -22,7 +22,11 @@ public record ChildLink(
     Dictionary<DayOfWeek, DayRule>? Week = null,
     List<DayException>? Exceptions = null,
     DateOnly? BedtimeSkipDate = null,   // no bedtime for the night that starts on this date
-    int? ExtraCapMinutes = null)        // most extra time per day; missing (older files) means 180 minutes
+    int? ExtraCapMinutes = null,        // most extra time per day; missing (older files) means 180 minutes
+    // Added with "Less time today". Older settings files do not have these: nothing taken away, 5 minutes to finish.
+    int LessMinutes = 0,                // minutes a parent took away from the day LessDate; on any other day: none
+    DateOnly? LessDate = null,
+    int? WrapUpMinutes = null)          // what the child keeps to finish up when time is taken away: 5 (missing), 1 or 0
 {
     // Fields written by a newer version are kept as they are, so updating and going back never loses settings.
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
@@ -235,6 +239,9 @@ public class UsageStore
 {
     private static string FilePath => Path.Combine(ProtectedFolder.Dir, "usage.json");
     private static readonly TimeSpan WriteEvery = TimeSpan.FromSeconds(30);
+    // How far the file can be behind the service's own count: it is written every 30 seconds, by a pass of the
+    // rules that comes every 5. A program that reads the file counts this much on top where less would be unfair.
+    public const int FileLagSeconds = 35;
     private readonly Dictionary<string, int> _seconds;
     private readonly object _gate = new();
     private DateTime _lastWrite = DateTime.MinValue;

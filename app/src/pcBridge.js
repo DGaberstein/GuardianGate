@@ -51,7 +51,8 @@ export class PcConnection {
       if (message.type === "get-state" && !this.closed) this.onStatus("offline", this.lastSeen);
       throw e;
     }
-    if (reply?.type === "error") throw new Error(reply.error || "error");
+    // the answer goes along, as on the phone: some errors carry numbers the page shows
+    if (reply?.type === "error") throw Object.assign(new Error(reply.error || "error"), { reply });
     if (reply?.type === "state") {
       this.lastSeen = Date.now();
       this.onStatus("online", this.lastSeen);

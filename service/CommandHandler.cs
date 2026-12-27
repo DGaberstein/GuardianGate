@@ -71,6 +71,8 @@ public class CommandHandler
                 ["today"] = TodayJson(l, day),
                 ["ask"] = AskBox.Json(l.Sid),
                 ["extraCapMinutes"] = RuleEngine.ExtraCap(l), ["extraTodayMinutes"] = RuleEngine.ExtraToday(l, day),
+                // "Less time today": what a parent took away today, and what the child keeps to finish up (5, 1 or 0).
+                ["lessTodayMinutes"] = RuleEngine.LessToday(l, day), ["wrapUpMinutes"] = RuleEngine.WrapUp(l),
                 ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
                 ["week"] = WeekJson(l),
                 ["rulesRev"] = RulesRev(l),
@@ -190,6 +192,19 @@ public class CommandHandler
         JsonObject Error(string e) => Reply(new JsonObject { ["type"] = "error", ["error"] = e });
         // Today's extra time is at its cap: nothing was added.
         JsonObject CapError(ChildLink l) => Reply(new JsonObject { ["type"] = "error", ["error"] = "extra-cap", ["capMinutes"] = RuleEngine.ExtraCap(l) });
+        // Time was to be taken away and nothing could be: the day has no limit ("no-limit"), or the child keeps what
+        // is left ("less-floor", with the minutes kept to finish up and the minutes left today).
+        JsonObject KeptError(ChildLink l, string why)
+        {
+            var r = new JsonObject { ["type"] = "error", ["error"] = why };
+            if (why == "less-floor")
+            {
+                var today = DateOnly.FromDateTime(_now());
+                r["keepMinutes"] = RuleEngine.WrapUp(l);
+                r["leftMinutes"] = Math.Max(0, RuleEngine.LimitMinutes(l, today) * 60 - _usedSeconds(l.Sid, today)) / 60;
+            }
+            return Reply(r);
+        }
 
         if (msg == null || type == null) return Error("bad message");
         try
@@ -282,19 +297,21 @@ public class CommandHandler
                     ChildLink? found = null;
                     var capped = false;
                     var outdated = false;
+                    string? kept = null;
                     _store.Update(s =>
                     {
                         var link = s.Links.FirstOrDefault(l => l.ChildId == id);
                         if (link == null) return s;
                         found = link;
                         if (type == "update-child" && Outdated(link, msg)) { outdated = true; return s; }
-                        var updated = type == "extra-time" ? AddExtra(link, msg, out capped) : Update(link, msg);
-                        if (capped) return s;
+                        var updated = type == "extra-time" ? AddExtra(link, msg, out capped, out kept) : Update(link, msg);
+                        if (capped || kept != null) return s;
                         return s with { Links = s.Links.Select(l => l.ChildId == id ? updated : l).ToList() };
                     });
                     if (found == null) return Error("unknown child");
                     if (outdated) return Error("changed");
                     if (capped) return CapError(found);
+                    if (kept != null) return KeptError(found, kept);
                     if (type == "extra-time" || msg["locked"]?.GetValue<bool>() == false || msg["skipBedtimeTonight"]?.GetValue<bool>() == true)
                         _tries.Clear(found.Sid);
                     return Reply(State());
@@ -330,10 +347,20 @@ public class CommandHandler
     }
 
     // capped: more time was asked for, but the day's cap was already reached.
-    private ChildLink AddExtra(ChildLink l, JsonObject m, out bool capped)
+    // kept: time was to be taken away (minutes below 0) and nothing could be: "no-limit" or "less-floor".
+    private ChildLink AddExtra(ChildLink l, JsonObject m, out bool capped, out string? kept)
     {
         var today = DateOnly.FromDateTime(_now());
         var add = Math.Clamp(m["minutes"]?.GetValue<int>() ?? 0, -240, 240);
+        capped = false; kept = null;
+        if (add < 0)
+        {
+            // The settings window reads the used time from the service's file, which can be a little behind.
+            var used = _usedSeconds(l.Sid, today) + (_pcWindow ? UsageStore.FileLagSeconds : 0);
+            var less = RuleEngine.TakeAway(l, today, -add, used, out var taken);
+            if (taken == 0) kept = RuleEngine.RuleFor(l, today).LimitMinutes >= 24 * 60 ? "no-limit" : "less-floor";
+            return less;
+        }
         var updated = RuleEngine.AddExtra(l, today, add, out var added);
         capped = add > 0 && added == 0;
         return updated;
@@ -383,6 +410,12 @@ public class CommandHandler
 
         if (m["limitMinutes"] != null) l = l with { DailyLimitMinutes = Clamp(m["limitMinutes"]!.GetValue<int>()) };
         if (m["extraCapMinutes"] != null) l = l with { ExtraCapMinutes = Clamp(m["extraCapMinutes"]!.GetValue<int>()) };
+        if (m["wrapUpMinutes"] != null)
+        {
+            var keep = m["wrapUpMinutes"]!.GetValue<int>();
+            if (!RuleEngine.WrapUpChoices.Contains(keep)) throw new FormatException("the time to finish up is 0, 1 or 5 minutes");
+            l = l with { WrapUpMinutes = keep };
+        }
         if (m["locked"] != null) l = l with { Locked = m["locked"]!.GetValue<bool>() };
         if (m["bedtimeOn"] != null) l = l with { BedtimeOn = m["bedtimeOn"]!.GetValue<bool>() };
         if (m["bedtimeStart"] != null) l = l with { BedtimeStart = TimeOnly.Parse(m["bedtimeStart"]!.GetValue<string>()) };

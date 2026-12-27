@@ -320,18 +320,27 @@ public static class Cli
                 }
                 bool? skip = opt.ContainsKey("no-bedtime-tonight") ? true : opt.ContainsKey("bedtime-tonight") ? false : null;
                 if (minutes == null && skip == null) return Fail("Give --minutes 30, --no-bedtime-tonight or --bedtime-tonight");
+                // gg reads the used time from the service's file, which can be a little behind.
+                var used = new UsageStore().Get(sid, today) + UsageStore.FileLagSeconds;
+                var taken = 0;
                 store.Update(s => s with { Links = s.Links.Select(l =>
                 {
                     if (l.Sid != sid) return l;
-                    if (minutes != null)
+                    if (minutes > 0)
                     {
-                        var current = l.ExtraDate == today ? l.ExtraMinutes : 0;
-                        l = l with { ExtraMinutes = Math.Max(0, current + minutes.Value), ExtraDate = today };
+                        // Time taken away today is given back first; the rest is extra time (no cap for the administrator).
+                        l = RuleEngine.GiveBack(l, today, minutes.Value, out var back);
+                        l = l with { ExtraMinutes = RuleEngine.ExtraToday(l, today) + minutes.Value - back, ExtraDate = today };
                     }
+                    else if (minutes < 0) l = RuleEngine.TakeAway(l, today, -minutes.Value, used, out taken);
                     if (skip != null) l = l with { BedtimeSkipDate = skip.Value ? RuleEngine.TonightDate(l, now) : null };
                     return l;
                 }).ToList() });
                 var link = store.Load().Links.First(l => l.Sid == sid);
+                if (minutes < 0)
+                    Console.WriteLine(taken == -minutes ? $"{link.ChildName}: {taken} min less today"
+                        : RuleEngine.RuleFor(link, today).LimitMinutes >= 24 * 60 ? $"{link.ChildName}: nothing taken, today has no limit"
+                        : $"{link.ChildName}: {taken} of {-minutes} min taken; the time used and {RuleEngine.WrapUp(link)} min to finish up stay");
                 Console.WriteLine($"{link.ChildName}: {RuleEngine.LimitMinutes(link, today)} min today" +
                                   (link.BedtimeSkipDate == RuleEngine.TonightDate(link, now) ? ", no bedtime tonight" : ""));
                 return 0;
@@ -451,7 +460,9 @@ public static class Cli
   exception --user NAME --from 24.12.2026 [--to 26.12.2026] [--limit 300] [--bedtime 23:00-09:00|off] [--note Christmas]
                                                  different rules on dates (holidays, exam day). --limit 0 = no PC, 1440 = no limit
   exception --user NAME --remove 24.12.2026      remove the exception on that date
-  extra --user NAME --minutes 30                 more time today (negative takes time away)
+  extra --user NAME --minutes 30                 more time today
+  extra --user NAME --minutes -30                less time today (today only; the child keeps the time used and
+                                                 5 minutes to finish up, or what Rules says: 1 minute or nothing)
   extra --user NAME --no-bedtime-tonight         no bedtime for tonight only (--bedtime-tonight undoes it)
   report --user NAME [--days 7]                  time per day and per app, sign-outs and parent unlocks
   dns [off|malware|family]                       web filter for the whole PC (every account): dangerous sites, or also adult content

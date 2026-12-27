@@ -32,11 +32,9 @@ public static class RuleEngine
         return Verdict.Allowed;
     }
 
-    public static int LimitMinutes(ChildLink link, DateOnly day)
-    {
-        var extra = link.ExtraDate == day ? link.ExtraMinutes : 0;
-        return Math.Min(RuleFor(link, day).LimitMinutes + extra, 24 * 60);
-    }
+    // The day's time: the plan's, plus extra time given that day, minus time a parent took away that day.
+    public static int LimitMinutes(ChildLink link, DateOnly day) =>
+        Math.Clamp(Math.Min(RuleFor(link, day).LimitMinutes + ExtraToday(link, day), 24 * 60) - LessToday(link, day), 0, 24 * 60);
 
     private static int LimitSeconds(ChildLink link, DateOnly day) => LimitMinutes(link, day) * 60;
 
@@ -45,16 +43,55 @@ public static class RuleEngine
     public static int ExtraCap(ChildLink link) => Math.Clamp(link.ExtraCapMinutes ?? DefaultExtraCapMinutes, 0, 24 * 60);
     public static int ExtraToday(ChildLink link, DateOnly today) => link.ExtraDate == today ? link.ExtraMinutes : 0;
 
+    // "Less time today": minutes a parent took away from that one day. The weekly plan is not changed by it.
+    public static int LessToday(ChildLink link, DateOnly today) => link.LessDate == today ? Math.Max(0, link.LessMinutes) : 0;
+
+    // What the child keeps to finish up when a parent takes time away, so the end never comes as a surprise and the
+    // notes before it still come: 5 minutes, unless the parent chose 1 minute or nothing.
+    public const int DefaultWrapUpMinutes = 5;
+    public static readonly int[] WrapUpChoices = { 0, 1, 5 };
+    public static int WrapUp(ChildLink link) => link.WrapUpMinutes is int m && WrapUpChoices.Contains(m) ? m : DefaultWrapUpMinutes;
+
     // Adds (or with negative minutes takes back) extra time for today, never above the day's cap and never below 0.
+    // Time that was taken away today is given back first; that does not count against the cap.
     // added: the minutes that really changed (0 when the cap was already reached).
     public static ChildLink AddExtra(ChildLink link, DateOnly today, int minutes, out int added)
     {
+        link = GiveBack(link, today, minutes, out var back);
         var current = ExtraToday(link, today);
         var next = minutes >= 0
-            ? Math.Max(current, Math.Min(current + minutes, ExtraCap(link)))
+            ? Math.Max(current, Math.Min(current + minutes - back, ExtraCap(link)))
             : Math.Max(0, current + minutes);
-        added = next - current;
+        added = back + next - current;
         return link with { ExtraMinutes = next, ExtraDate = today };
+    }
+
+    // Gives back time that was taken away today, at most `minutes`. given: the minutes given back.
+    public static ChildLink GiveBack(ChildLink link, DateOnly today, int minutes, out int given)
+    {
+        given = Math.Clamp(minutes, 0, LessToday(link, today));
+        return given == 0 ? link : link with { LessMinutes = LessToday(link, today) - given, LessDate = today };
+    }
+
+    // Takes time away from today, and from today only. The child keeps the time already used (whole minutes) and
+    // the time to finish up (WrapUp). Extra time given today is taken back first; the rest cuts into the day's own
+    // time (LessMinutes). On a day without a limit there is nothing to take. taken: the minutes the day's time
+    // really dropped by.
+    public static ChildLink TakeAway(ChildLink link, DateOnly today, int minutes, int usedSeconds, out int taken)
+    {
+        taken = 0;
+        var plan = RuleFor(link, today).LimitMinutes;
+        if (minutes <= 0 || plan >= 24 * 60) return link;
+        var keep = (Math.Max(0, usedSeconds) + 59) / 60 + WrapUp(link);
+        taken = Math.Clamp(LimitMinutes(link, today) - keep, 0, minutes);
+        if (taken == 0) return link;
+        var extra = Math.Min(ExtraToday(link, today), 24 * 60 - plan); // extra time past the 24 hours of a day counted for nothing
+        var fromExtra = Math.Min(taken, extra);
+        return link with
+        {
+            ExtraMinutes = extra - fromExtra, ExtraDate = today,
+            LessMinutes = LessToday(link, today) + taken - fromExtra, LessDate = today,
+        };
     }
 
     // The evening part of a night belongs to the day it starts on, the morning part to the day before.

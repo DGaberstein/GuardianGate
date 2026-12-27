@@ -264,6 +264,18 @@ internal static class ChildRules
     }
 }
 
+// The time of one day as the child's window was told it.
+internal readonly record struct DayLimit(DateOnly Day, int Minutes);
+
+// A parent took time away for today: the day's time is lower than it was a moment ago.
+internal static class LimitChange
+{
+    // The minutes it dropped by. 0 when it did not drop, on a new day, when the day had no limit before, or when
+    // nothing was known before.
+    public static int Taken(DayLimit? before, DayLimit now) =>
+        before is { } b && b.Day == now.Day && b.Minutes < 24 * 60 && now.Minutes < b.Minutes ? b.Minutes - now.Minutes : 0;
+}
+
 internal sealed class ChildApp : ApplicationContext
 {
     private readonly ServiceLink _service = new();
@@ -273,6 +285,7 @@ internal sealed class ChildApp : ApplicationContext
     private StatusForm? _statusForm;
     private JsonObject? _last;
     private int? _lastWarning; // the last note step (Warnings)
+    private DayLimit? _dayLimit; // today's time as the last status said it (LimitChange)
     private bool _busy;
     private DateTime _lastAnswer = DateTime.Now;
     private bool _hadAnswer;
@@ -297,6 +310,7 @@ internal sealed class ChildApp : ApplicationContext
         _busy = true;
         try
         {
+            var asked = DateOnly.FromDateTime(DateTime.Now);
             var reply = await _service.Send(new JsonObject
             {
                 ["type"] = "status", ["overlay"] = _block.Visible, ["inFront"] = _block.InFront(),
@@ -317,12 +331,13 @@ internal sealed class ChildApp : ApplicationContext
             _hadAnswer = true;
             if (reply["linked"]?.GetValue<bool>() != true) { Quit(); return; }
             _last = reply;
-            Show(reply);
+            Show(reply, asked);
         }
         finally { _busy = false; }
     }
 
-    private void Show(JsonObject s)
+    // asked: the day the status was asked on.
+    private void Show(JsonObject s, DateOnly asked)
     {
         var verdict = s["verdict"]?.GetValue<string>() ?? "Allowed";
         var left = s["minutesLeft"]?.GetValue<int>() ?? 0;
@@ -331,6 +346,17 @@ internal sealed class ChildApp : ApplicationContext
         _statusForm?.Update(s);
         TellAnswer(s);
 
+        // Today's time as it was a moment ago and as it is now: when it dropped, a parent took time away.
+        var taken = 0;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (asked == today && s["limitMinutes"]?.GetValue<int>() is int limit)
+        {
+            var now = new DayLimit(today, limit);
+            taken = LimitChange.Taken(_dayLimit, now);
+            _dayLimit = now;
+        }
+        else _dayLimit = null; // asked a moment before midnight: this answer may be about yesterday
+
         if (verdict == "Allowed")
         {
             _block.Hide();
@@ -338,9 +364,12 @@ internal sealed class ChildApp : ApplicationContext
             var seconds = s["secondsLeft"]?.GetValue<int>() ?? left * 60;
             var note = Warnings.Next(seconds, _lastWarning);
             _lastWarning = note.Last;
-            if (note.Show is int step)
+            // Time was taken away: the child is told at once, in place of the step's note. The step is remembered
+            // all the same, so the notes that follow come as they always do.
+            var toast = taken > 0 ? WarningToast.LessTime(taken, left) : note.Show is int step ? WarningToast.ForStep(step, seconds) : null;
+            if (toast != null)
             {
-                WarningToast.ForStep(step, seconds).Show();
+                toast.Show();
                 if (!Preview.On) System.Media.SystemSounds.Exclamation.Play();
             }
             return;
@@ -1373,9 +1402,9 @@ internal static class ForegroundApp
 
 // A small note in the corner that does not take the keyboard away from what the child is doing, as the website
 // draws it (.pc-note): a raised panel with a thin bright edge, a number in dots, a bold line and one line under it.
-// It stands still: nothing on it blinks, moves or counts down. The number is white, orange in the last minute, red
-// for the last 30 seconds and green when a parent gave more time. One timer takes the note away after 10 seconds;
-// it stops while the pointer is on the note. A click closes the note.
+// It stands still: nothing on it blinks, moves or counts down. The number is white, orange in the last minute and
+// when a parent took time away, red for the last 30 seconds and green when a parent gave more time. One timer takes
+// the note away after 10 seconds; it stops while the pointer is on the note. A click closes the note.
 internal sealed class WarningToast : Form
 {
     private const int Life = 10000;
@@ -1417,6 +1446,13 @@ internal sealed class WarningToast : Form
         minutes == 1 ? Txt.S("1 minute left", "Noch 1 Minute") : Txt.S($"{minutes} minutes left", $"Noch {minutes} Minuten"),
         minutes <= 1 ? Txt.S("Save your work now.", "Speichere jetzt deine Sachen.") : Txt.S("Time to save your work and finish up.", "Zeit, deine Sachen zu speichern und zum Ende zu kommen."),
         minutes <= 1 ? Ui.Warm : Ui.Dot);
+
+    // A parent took time away for today: how much, and what is left now.
+    public static WarningToast LessTime(int minutes, int minutesLeft) => new(
+        "-" + minutes.ToString(CultureInfo.InvariantCulture),
+        minutes == 1 ? Txt.S("1 minute less today", "Heute 1 Minute weniger") : Txt.S($"{minutes} minutes less today", $"Heute {minutes} Minuten weniger"),
+        (minutesLeft < 60 ? Txt.MinutesLeft(minutesLeft) : Txt.S($"{Txt.Minutes(minutesLeft)} left", $"Noch {Txt.Minutes(minutesLeft)}")) + ".",
+        Ui.Warm);
 
     // A parent's answer to "Ask for more time".
     public static WarningToast Answer(bool yes, int minutes) => yes

@@ -122,7 +122,7 @@ public static class Preview
         ("p1-phone-today", "phone"), ("p2-phone-rules", "phone"), ("p3-phone-web", "phone"), ("p4-phone-report", "phone"), ("p5-phone-family", "phone"),
         ("r1-relay-start", "relay"),
         ("6-child-window", "child"), ("6b-child-ask", "child"), ("6c-child-waiting", "child"),
-        ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"),
+        ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"), ("8d-child-less-time", "notes"),
         ("7-child-time-is-up", "notice"), ("7b-child-time-is-up-ask", "notice"), ("7c-child-time-is-up-parent", "notice"), ("7d-child-bedtime", "notice"),
         ("7e-child-other-screen", "notice"),
     };
@@ -377,6 +377,7 @@ public static class Preview
             Note("8-child-warning", () => WarningToast.TimeLeft(5));
             Note("8b-child-last-minute", () => WarningToast.TimeLeft(1));
             Note("8c-child-more-time", () => WarningToast.Answer(true, 30));
+            Note("8d-child-less-time", () => WarningToast.LessTime(15, 25));
             void Block(string verdict, string file, string? press) => Try(file, new[] { file }, () =>
             {
                 var bs = new BlockScreen(new ServiceLink(), () => { }, preview: true);
@@ -416,10 +417,13 @@ public static class Preview
         return done > 0 ? 0 : 1;
     }
 
-    // A made-up problem report, for the preview.
+    // A made-up problem report, for the preview. The report names the line of its sample error. That line keeps
+    // its number, whatever is added above it in this file: the picture 9-problem-report shows it.
     public static string SampleReport()
     {
+#line 422
         try { throw new InvalidOperationException(Txt.S("Sample error for the preview", "Beispielfehler für die Vorschau")); }
+#line default
         catch (Exception ex) { return CrashLog.Format(ex, "preview", "window", Now.ToUniversalTime()); }
     }
 
