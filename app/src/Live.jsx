@@ -18,7 +18,7 @@ import { changedDays } from "./weekDiff.js";
 import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } from "./appLock.js";
 import { askConfirm, ConfirmHost } from "./Confirm.jsx";
 import { call } from "./pcBridge.js";
-import { lessLine, takenText, keptText } from "./lessTime.js";
+import { lessLine, takenText, keptText, givenText, canGiveMore } from "./lessTime.js";
 import { nowText } from "./nowLine.js";
 
 // The real parent app: paired with one family PC through the relay.
@@ -459,12 +459,13 @@ function Today({ t, lang, kid, pc, fresh, send: sendNow, say: sayNow }) {
   const cap = kid.extraCapMinutes;
   const extraToday = kid.extraTodayMinutes ?? 0;
   const atCap = cap != null && extraToday >= cap;
+  // More time first gives back what was taken away today, and that does not count against the cap: the buttons
+  // stay in use while there is time to give back, and the toast says what the day really rose by.
+  const canGive = canGiveMore(kid);
   const giveExtra = async (n) => {
     const reply = await send({ type: "extra-time", childId: kid.childId, minutes: n });
     const after = reply?.children?.find((k) => k.childId === kid.childId);
-    if (!after) return;
-    const added = after.extraTodayMinutes != null ? after.extraTodayMinutes - extraToday : n;
-    sayNow(added < n ? t("t_extra_part", { n: added, name: kid.name, cap: t.fmt(cap ?? 0) }) : t("t_extra", { n, name: kid.name }));
+    if (after) sayNow(givenText(n, kid, after, t));
   };
   // "Less time today" (a PC that can do it sends wrapUpMinutes). The PC says how much it really took.
   const takeAway = async (n) => {
@@ -508,7 +509,7 @@ function Today({ t, lang, kid, pc, fresh, send: sendNow, say: sayNow }) {
           <h2 className="lbl">{t("more")}</h2>
           <div className="adds" role="group" aria-label={t("more")}>
             {[15, 30, 60].map((n) => (
-              <button key={n} className="btn" disabled={busy || atCap} onClick={() => giveExtra(n)}>+{n} min</button>
+              <button key={n} className="btn" disabled={busy || !canGive} onClick={() => giveExtra(n)}>+{n} min</button>
             ))}
           </div>
           {cap != null && (

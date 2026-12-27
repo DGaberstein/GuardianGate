@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { lessLine, takenMinutes, takenText, keptText } from "../src/lessTime.js";
+import { lessLine, takenMinutes, takenText, keptText, givenMinutes, givenText, canGiveMore } from "../src/lessTime.js";
 import { LIVE, makeLiveT } from "../src/liveText.js";
 import { needsParentPin } from "../src/appLock.js";
 
@@ -42,6 +42,70 @@ test("time taken back from extra time counts like any other", () => {
   assert.equal(takenMinutes(kai(150, { extraTodayMinutes: 30 }), kai(135, { extraTodayMinutes: 15 })), 15);
   // never a negative number when the limit went up meanwhile
   assert.equal(takenMinutes(kai(120), kai(150)), 0);
+});
+
+// More time after less time. The PC gives back what was taken first, and that is no extra time: the numbers are
+// the ones service.Tests/LessTimeTests.cs asserts (MoreTimeGivesBackWhatWasTakenFirst,
+// GivingBackDoesNotCountAgainstTheCapOfExtraTime).
+test("more time after less time: the toast says what the day rose by", () => {
+  // −30, then +15: the extra time stays at 0, 15 of the 30 minutes are back
+  const minus30 = kai(90, { lessTodayMinutes: 30, extraTodayMinutes: 0, extraCapMinutes: 180 });
+  const plus15 = kai(105, { lessTodayMinutes: 15, extraTodayMinutes: 0, extraCapMinutes: 180 });
+  assert.equal(givenMinutes(15, minus30, plus15), 15);
+  assert.equal(givenText(15, minus30, plus15, en), "+15 min for Kai today.");
+  assert.equal(givenText(15, minus30, plus15, de), "+15 Min. für Kai heute.");
+  // −15, then +30: 15 minutes come back and 15 are extra time; the day is 30 minutes longer
+  const minus15 = kai(105, { lessTodayMinutes: 15, extraTodayMinutes: 0, extraCapMinutes: 180 });
+  const plus30 = kai(135, { lessTodayMinutes: 0, extraTodayMinutes: 15, extraCapMinutes: 180 });
+  assert.equal(givenMinutes(30, minus15, plus30), 30);
+  assert.equal(givenText(30, minus15, plus30, en), "+30 min for Kai today.");
+});
+
+test("the cap of extra time is named only when the day rose by less than was asked", () => {
+  // plain extra time under the cap
+  assert.equal(givenText(30, kai(120, { extraTodayMinutes: 0, extraCapMinutes: 180 }), kai(150, { extraTodayMinutes: 30, extraCapMinutes: 180 }), en), "+30 min for Kai today.");
+  // 170 of 180 minutes were given: of 30 more only 10 fit
+  const near = kai(290, { extraTodayMinutes: 170, extraCapMinutes: 180 }), full = kai(300, { extraTodayMinutes: 180, extraCapMinutes: 180 });
+  assert.equal(givenMinutes(30, near, full), 10);
+  assert.equal(givenText(30, near, full, en), "+10 min for Kai: that is all the extra time for today (at most 3 h).");
+  // a cap of 0 ("Extra time per day, at most: 0 min"): −15, then +30 gives the 15 minutes back and nothing more
+  const taken = kai(105, { lessTodayMinutes: 15, extraTodayMinutes: 0, extraCapMinutes: 0 });
+  const back = kai(120, { lessTodayMinutes: 0, extraTodayMinutes: 0, extraCapMinutes: 0 });
+  assert.equal(givenMinutes(30, taken, back), 15);
+  assert.equal(givenText(30, taken, back, en), "+15 min for Kai: that is all the extra time for today (at most 0 min).");
+  assert.equal(givenText(15, taken, back, en), "+15 min for Kai today.");
+  for (const lang of ["en", "de"]) assert.doesNotMatch(givenText(30, taken, back, makeLiveT(lang)), /[{}]/);
+});
+
+test("on a day of 24 hours and with an older PC the added extra time is what was given", () => {
+  // the day cannot get longer than 24 hours; the PC counts the extra time all the same
+  assert.equal(givenMinutes(15, kai(1440, { extraTodayMinutes: 0 }), kai(1440, { extraTodayMinutes: 15 })), 15);
+  assert.equal(givenText(15, kai(1440, { extraTodayMinutes: 0 }), kai(1440, { extraTodayMinutes: 15 }), en), "+15 min for Kai today.");
+  // an older PC does not send the day's time
+  const old = { childId: "kai", name: "Kai", limitMinutes: 120 };
+  assert.equal(givenMinutes(30, old, { ...old, extraTodayMinutes: 30 }), 30);
+  assert.equal(givenMinutes(30, { ...old, extraTodayMinutes: 170 }, { ...old, extraTodayMinutes: 180 }), 10);
+  assert.equal(givenMinutes(30, old, old), 30);
+  // never a negative number
+  assert.equal(givenMinutes(15, kai(120), kai(90)), 0);
+});
+
+test("the + buttons stay in use while time that was taken away can come back", () => {
+  // all extra time is given, or the most is 0: nothing more to give
+  assert.equal(canGiveMore(kai(300, { extraTodayMinutes: 180, extraCapMinutes: 180 })), false);
+  assert.equal(canGiveMore(kai(120, { extraTodayMinutes: 0, extraCapMinutes: 0 })), false);
+  // but what was taken away today can be given back, whatever the cap is
+  assert.equal(canGiveMore(kai(105, { lessTodayMinutes: 15, extraTodayMinutes: 0, extraCapMinutes: 0 })), true);
+  assert.equal(canGiveMore(kai(290, { lessTodayMinutes: 10, extraTodayMinutes: 180, extraCapMinutes: 180 })), true);
+  // under the cap, and with an older PC that sends no cap
+  assert.equal(canGiveMore(kai(290, { extraTodayMinutes: 170, extraCapMinutes: 180 })), true);
+  assert.equal(canGiveMore({ childId: "kai", name: "Kai", limitMinutes: 120 }), true);
+  // the Today page uses both: the buttons, and the toast after a tap
+  const today = /function Today\([\s\S]*?\n}\n/.exec(fs.readFileSync(new URL("../src/Live.jsx", import.meta.url), "utf8").replace(/\r\n/g, "\n"))[0];
+  assert.match(today, /const canGive = canGiveMore\(kid\);/);
+  assert.match(today, /<button key=\{n\} className="btn" disabled=\{busy \|\| !canGive\} onClick=\{\(\) => giveExtra\(n\)\}>/);
+  assert.match(today, /if \(after\) sayNow\(givenText\(n, kid, after, t\)\);/);
+  assert.doesNotMatch(today, /after\.extraTodayMinutes - extraToday/);
 });
 
 test("when the PC took nothing it says why", () => {
