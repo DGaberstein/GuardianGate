@@ -20,6 +20,7 @@ import { askConfirm, ConfirmHost } from "./Confirm.jsx";
 import { call } from "./pcBridge.js";
 import { lessLine, takenText, keptText, givenText, canGiveMore } from "./lessTime.js";
 import { nowText } from "./nowLine.js";
+import { hasDoto, titleLook } from "./doto.js";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -46,9 +47,12 @@ export function Switch({ label, on, onChange, disabled }) {
   return <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />;
 }
 
-// A page's title: dot words in the settings window on the PC, plain bold letters on the phone.
+// A page's title: in the settings window on the PC text in Doto when its file came with the program, else dot
+// words; plain bold letters on the phone.
 export function Title({ text, pc }) {
-  return pc ? <h1 className="dh pc-title"><DotWords text={text} /></h1> : <h1 className="ph-h">{text}</h1>;
+  const look = titleLook({ pc, doto: hasDoto() });
+  if (look === "font") return <h1 className="dh pc-title"><span className="dh-font">{text}</span></h1>;
+  return look === "dots" ? <h1 className="dh pc-title"><DotWords text={text} /></h1> : <h1 className="ph-h">{text}</h1>;
 }
 
 // A status: a small plate with a lamp. kind "ok" is green, "up" and "locked" red, "bed" orange; without a kind

@@ -91,9 +91,10 @@ body.pc .page > .seg { max-width: 520px; }
 
 /* ---------- Titles ----------
    The settings window writes a page's title in dot words, 27 px tall. A title the dots cannot write stands in
-   plain bold letters of about that height. */
+   plain bold letters of about that height. With the Doto file the title is text in Doto, capitals 27 px tall. */
 .pc-title { margin-bottom: 4px; }
 .pc-title .dots { --dh: 27px; }
+.pc-title .dh-font { --dh: 27px; }
 .dh .plain { font-weight: 700; line-height: 1.2; }
 .pc-title .plain { font-size: 1.6875rem; letter-spacing: -.01em; }
 

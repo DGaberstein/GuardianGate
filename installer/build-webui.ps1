@@ -25,9 +25,13 @@ if ($fonts.Count -gt 0) {
     Copy-Item (Join-Path $app 'public\fonts.css') $out
     $fontLink = '<link rel="stylesheet" href="fonts.css">'
 }
+# The settings window writes its page names in Doto, as the website does, only when the Doto file came with the
+# program (class "doto", read by app\src\doto.js). Without it the page names stay drawn in dots.
+$doto = Test-Path (Join-Path $app 'public\fonts\doto-latin.woff2')
+$htmlTag = if ($doto) { '<html lang="en" class="doto">' } else { '<html lang="en">' }
 @"
 <!doctype html>
-<html lang="en">
+$htmlTag
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

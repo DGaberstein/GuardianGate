@@ -87,6 +87,8 @@ phones from earlier versions are kept.
   follow the mouse, the time panel with a bar of dots, dot buttons with one white main action, labels in plain
   letters and, on the PC, page titles in dot words. The menu stands in the page: at the bottom on a phone, as a
   column on the left on the PC. Nothing glows or loops, and a page is there at once after a tab change.
+- The settings window on the PC writes its page names in Doto, the dot typeface of the website's headings, when the
+  Doto font file comes with the program; without it they stay drawn in dots. What the child sees stays drawn.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
   are the same on the website, in the app and in the PC program.
 - The sizes of type and the corners are the website's own steps: running text in the app is 16 px, the small print

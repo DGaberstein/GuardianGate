@@ -1,6 +1,9 @@
-/* The two fonts of the look, the website's own files, carried with the app instead of loaded from another site.
+/* The fonts of the look, the website's own files, carried with the app instead of loaded from another site.
    The files are in app/public/fonts (SIL Open Font License, see the README there). A font installed on the PC is
    used first; without either, the page falls back to the fonts named in design/gg.css (Segoe UI; Cascadia Mono,
-   Consolas). Each file holds every weight from 200 to 800. */
+   Consolas). Each Atkinson file holds every weight from 200 to 800. Doto, the dot typeface of the website's
+   headings, holds 100 to 900; the settings window uses it for its page names only when its file came with the
+   program (installer/build-webui.ps1 then sets the class "doto"), so a missing file changes nothing. */
 @font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;font-style:normal;font-display:swap;src:local("Atkinson Hyperlegible Next"),url("fonts/atkinson-next-latin.woff2") format("woff2")}
 @font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:200 800;font-style:normal;font-display:swap;src:local("Atkinson Hyperlegible Mono"),url("fonts/atkinson-mono-latin.woff2") format("woff2")}
+@font-face{font-family:"Doto";font-weight:100 900;font-style:normal;font-display:swap;src:local("Doto"),url("fonts/doto-latin.woff2") format("woff2")}
