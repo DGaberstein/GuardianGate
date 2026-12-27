@@ -43,6 +43,23 @@ public static class WebUi
         try { System.Diagnostics.Process.Start(psi)?.Dispose(); } catch (Exception) { }
     }
 
+    // WebView2 lets the environment change what a program asks of it: another browser program, another profile
+    // folder, more browser switches (remote debugging among them), another release channel. Two more variables are
+    // for a script debugger. The settings window runs as the administrator and takes none of this from whoever set
+    // the variables: a release build removes them from its own process before it asks WebView2 for anything.
+    // A Debug build keeps them, as it keeps GUARDIANGATE_DEVTOOLS.
+    internal static readonly string[] OverrideVariables =
+    {
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "WEBVIEW2_USER_DATA_FOLDER",
+        "WEBVIEW2_RELEASE_CHANNELS", "WEBVIEW2_CHANNEL_SEARCH_KIND",
+        "WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER", "WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER",
+    };
+
+    internal static void DropOverrides()
+    {
+        foreach (var name in OverrideVariables) Environment.SetEnvironmentVariable(name, null);
+    }
+
     // True when Windows has the WebView2 runtime (Windows 11 always; Windows 10 with a current Edge).
     // Without it, or without the page files in this build, the older windows are used.
     public static bool Available
@@ -50,6 +67,9 @@ public static class WebUi
         get
         {
             if (Assembly.GetExecutingAssembly().GetManifestResourceInfo("webui/index.html") == null) return false;
+#if !DEBUG
+            DropOverrides(); // the runtime that is looked for is Windows' own, not one the environment names
+#endif
             try { return !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
             catch (Exception) { return false; }
         }
@@ -155,6 +175,9 @@ internal sealed class WebWindow : Form
             var options = Preview.On
                 ? new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding" }
                 : null;
+#if !DEBUG
+            WebUi.DropOverrides(); // a release build takes no WebView2 switches from the environment
+#endif
             var env = await CoreWebView2Environment.CreateAsync(null, data, options);
             await _view.EnsureCoreWebView2Async(env);
             if (Preview.Shooting) await _view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Preview.ClockScript(Preview.SampleNow));

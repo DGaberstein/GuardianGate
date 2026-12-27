@@ -108,3 +108,88 @@ public class DebugSwitchTests
 #endif
     }
 }
+
+// The settings window runs as the administrator. WebView2 lets variables of the environment give a program another
+// browser program, another profile folder or more browser switches (remote debugging among them). A release build
+// removes them from its own process before it asks WebView2 for anything; a Debug build keeps them.
+public class WebViewSwitchTests
+{
+    private static string ServiceDir => Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service");
+
+    [Fact]
+    public void TheListHoldsEveryVariableWebView2TakesFromTheEnvironment()
+    {
+        // these replace what the program asks for
+        foreach (var name in new[] { "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "WEBVIEW2_USER_DATA_FOLDER",
+                     "WEBVIEW2_RELEASE_CHANNELS", "WEBVIEW2_CHANNEL_SEARCH_KIND" })
+            Assert.Contains(name, WebUi.OverrideVariables);
+        // these two are for a script debugger
+        Assert.Contains("WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER", WebUi.OverrideVariables);
+        Assert.Contains("WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER", WebUi.OverrideVariables);
+        Assert.All(WebUi.OverrideVariables, name => Assert.StartsWith("WEBVIEW2_", name));
+        Assert.Equal(WebUi.OverrideVariables.Length, WebUi.OverrideVariables.Distinct().Count());
+    }
+
+    [Fact]
+    public void TheVariablesAreTakenOutOfTheProgramsOwnEnvironment()
+    {
+        const string other = "GG_TEST_A_VARIABLE_THAT_STAYS";
+        var before = WebUi.OverrideVariables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var name in WebUi.OverrideVariables) Environment.SetEnvironmentVariable(name, @"C:\Users\Kai\Downloads\x");
+            Environment.SetEnvironmentVariable(other, "1");
+            WebUi.DropOverrides();
+            Assert.All(WebUi.OverrideVariables, name => Assert.Null(Environment.GetEnvironmentVariable(name)));
+            Assert.Equal("1", Environment.GetEnvironmentVariable(other)); // nothing else is touched
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(other, null);
+            foreach (var (name, value) in before) Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    // Which lines of a source file a release build has: not the ones between #if DEBUG and its #else or #endif,
+    // and not the ones after the #else of #if !DEBUG.
+    private static bool[] InAReleaseBuild(string[] lines)
+    {
+        var result = new bool[lines.Length];
+        bool? debugOnly = null; // null: outside #if
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.StartsWith("#if !DEBUG")) debugOnly = false;
+            else if (line.StartsWith("#if DEBUG")) debugOnly = true;
+            else if (line.StartsWith("#else")) debugOnly = !debugOnly;
+            else if (line.StartsWith("#endif")) debugOnly = null;
+            else result[i] = debugOnly != true;
+        }
+        return result;
+    }
+
+    [Fact]
+    public void AReleaseBuildDropsThemBeforeItAsksWebView2ForAnything()
+    {
+        var asked = new List<string>();
+        // The measuring run (PreviewPerf.cs) only notes which WebView2 it measures with; it is no window a parent uses.
+        foreach (var file in Directory.GetFiles(ServiceDir, "*.cs").Where(f => Path.GetFileName(f) != "PreviewPerf.cs"))
+        {
+            var lines = File.ReadAllLines(file);
+            var release = InAReleaseBuild(lines);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!lines[i].Contains("CoreWebView2Environment.") || lines[i].TrimStart().StartsWith("//")) continue;
+                var where = $"{Path.GetFileName(file)} line {i + 1}";
+                asked.Add(where);
+                Assert.True(release[i], where);
+                // the call that removes the variables stands just above, in a part every release build has
+                var dropped = Enumerable.Range(Math.Max(0, i - 4), Math.Min(i, 4)).Any(j => release[j] && lines[j].Contains("DropOverrides();"));
+                Assert.True(dropped, $"{where} asks WebView2 without WebUi.DropOverrides() just before it");
+            }
+        }
+        // the look for the runtime (WebUi.Available) and the making of the environment (WebWindow.Start) were found
+        Assert.True(asked.Count >= 2, string.Join(", ", asked));
+        Assert.Contains(asked, where => where.StartsWith("WebUi.cs"));
+    }
+}
