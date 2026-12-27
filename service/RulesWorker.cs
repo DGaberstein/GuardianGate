@@ -20,6 +20,7 @@ public class RulesWorker : BackgroundService
     private readonly ChildSessions _children;
     private readonly ActivityStore _activity;
     private readonly Alerts _alerts;
+    private readonly LiveNow _live;
     // Browser rules last written per child (settings as JSON), kept in applied-web.json so a child unlinked while
     // the service was not running still gets the rules removed. Checked again every 5 minutes.
     private Dictionary<string, string>? _appliedWeb;
@@ -46,8 +47,10 @@ public class RulesWorker : BackgroundService
     private DateOnly _childProblemDay;
     private readonly Stopwatch _sinceLastTick = new();
 
-    public RulesWorker(ILogger<RulesWorker> log, IPcHost host, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts)
+    public RulesWorker(ILogger<RulesWorker> log, IPcHost host, SettingsStore settings, UsageStore usage, ChildSessions children, ActivityStore activity, Alerts alerts,
+        LiveNow? live = null)
     {
+        _live = live ?? new LiveNow();
         _alerts = alerts;
         _log = log; _host = host; _settings = settings; _usage = usage; _children = children; _activity = activity;
     }
@@ -144,6 +147,18 @@ public class RulesWorker : BackgroundService
         // Forget sessions that no longer exist.
         foreach (var gone in _children.BlockedSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.Unblocked(gone);
         foreach (var gone in _children.WaitingSince.Keys.Where(id => sessions.All(s => s.Id != id)).ToList()) _children.WaitingSince.TryRemove(gone, out _);
+
+        // For the parent's Today page: who is signed in, who is at the PC (not behind the lock screen or the sign-in
+        // screen), and the name of the app in front, unless the parent turned that off.
+        var live = new Dictionary<string, LiveChild>();
+        foreach (var link in settings.Links)
+        {
+            var own = sessions.Where(s => s.Sid == link.Sid).ToList();
+            var atPc = own.FirstOrDefault(RuleEngine.CountsAsUse);
+            var app = atPc != null && settings.ShowAppNow != false ? _children.CurrentApp(atPc.Id, link.Sid, now) : null;
+            live[link.Sid] = new LiveChild(own.Count > 0, atPc != null, app);
+        }
+        _live.Set(live, now.ToUniversalTime());
 
         // An unlinked child gets their browser rules removed (when their registry is loaded, so maybe later).
         var applied = _appliedWeb ??= LoadAppliedWeb();

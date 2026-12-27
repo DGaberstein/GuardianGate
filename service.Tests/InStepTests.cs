@@ -54,7 +54,7 @@ public class InStepTests : IDisposable
 
         var bridge = Source("PcBridge.cs");
         Assert.Contains("new CommandHandler(_store, _accounts.ListAccounts, UsageStore.Fresh,", bridge);
-        Assert.Contains("activity: ActivityStore.Fresh, pcWindow: true);", bridge);
+        Assert.Contains("activity: ActivityStore.Fresh, pcWindow: true,", bridge);
         Assert.DoesNotContain("new UsageStore()", bridge);    // a store of its own knows only the moment it was made
         Assert.DoesNotContain("new ActivityStore()", bridge);
     }

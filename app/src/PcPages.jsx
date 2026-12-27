@@ -293,6 +293,18 @@ export function PcProtection({ t, say }) {
           <Switch label="updates" on={info.autoUpdate} onChange={async (v) => { await call("set-auto-update", { on: v }); reload(); }} />
         </Row>
       </ul>
+      {/* a program that can name the app in front says so (an older one does not) */}
+      {info.showAppNow != null && (
+        <>
+          <h2 className="lbl">{t("pc_what_you_see")}</h2>
+          <ul className="panel rows">
+            <Row title={t("now_show")} hint={t("pc_now_show_hint")}>
+              <Switch label={t("now_show")} on={info.showAppNow}
+                onChange={async (v) => { try { await call("phone", { type: "set-options", showAppNow: v }); reload(); } catch (e) { say(e.message); } }} />
+            </Row>
+          </ul>
+        </>
+      )}
       <h2 className="lbl">{t("pc_after_time_is_up")}</h2>
       <p className="fine">{t("pc_the_pc_first_goes")}</p>
       <ul className="panel rows">

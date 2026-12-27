@@ -13,6 +13,8 @@ Everything below is in `C:\ProgramData\GuardianGate`, which only Windows itself 
   the keys of the paired phones and which notifications each phone wants.
 - **Activity**: per child and day the minutes used, the names of the apps used and for how long, and events such as
   "more time given" or "the notice was closed". The phone app shows the last 7 days; older days are removed after 14.
+  The Today page also shows whether the child is signed in and at the PC at this moment and, unless a parent turns
+  it off, the name of the app in front: the name only, as in the report, never a window title.
 - **Problem reports and logs**: the GuardianGate version, the Windows version and the error. Every Windows account name,
   every child's name, the PC name and the user folder are taken out. Reports are never sent by themselves; the parent can copy one into a GitHub issue.
 

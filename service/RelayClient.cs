@@ -245,9 +245,11 @@ public class RelayClient : BackgroundService
     private readonly UsageStore _usage;
     private readonly ActivityStore _activity;
     private readonly Alerts _alerts;
+    private readonly LiveNow _live;
 
-    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity, Alerts alerts)
-    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; _alerts = alerts; }
+    public RelayClient(ILogger<RelayClient> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity, Alerts alerts,
+        LiveNow? live = null)
+    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; _alerts = alerts; _live = live ?? new LiveNow(); }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -277,7 +279,7 @@ public class RelayClient : BackgroundService
         await ws.ConnectAsync(wsUrl, stop);
         _log.LogInformation("Connected to relay");
 
-        var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get);
+        var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get, live: _live.For);
         var phones = new PhoneChannel(cfg.FamilyId);
         var sending = new SemaphoreSlim(1, 1); // a WebSocket allows one send at a time
         async Task SendTo(string phoneId, JsonObject message, CancellationToken ct, bool notify = false)

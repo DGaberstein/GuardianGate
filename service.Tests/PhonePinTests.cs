@@ -86,6 +86,27 @@ public class PhonePinTests : IDisposable
     }
 
     [Fact]
+    public void NamingTheAppInFrontIsChangedFromAPhoneOnlyWithThePin()
+    {
+        // without a parent PIN on the PC a phone cannot change it at all
+        Assert.Equal("needs-pin", Err(Phone().Handle("""{"type":"set-options","showAppNow":false}""", true, "p1")));
+        SetPin();
+        var h = Phone();
+        Assert.Equal("pin-required", Err(h.Handle("""{"type":"set-options","showAppNow":false}""", true, "p1")));
+        Assert.Equal("wrong-pin", Err(h.Handle("""{"type":"set-options","showAppNow":false,"pin":"111111"}""", true, "p1")));
+        Assert.Null(_store.Load().ShowAppNow);
+        var off = h.Handle("""{"type":"set-options","showAppNow":false,"pin":"482916"}""", true, "p1");
+        Assert.False(off["showAppNow"]!.GetValue<bool>());
+        Assert.False(_store.Load().ShowAppNow);
+        // turning it on again is a change of the same option: the PIN again
+        Assert.Equal("pin-required", Err(h.Handle("""{"type":"set-options","showAppNow":true}""", true, "p1")));
+        Assert.False(_store.Load().ShowAppNow);
+        Assert.Null(Err(h.Handle("""{"type":"set-options","showAppNow":true,"pin":"482916"}""", true, "p1")));
+        Assert.True(_store.Load().ShowAppNow);
+        Assert.True(CommandHandler.NeedsPin("set-options", JsonNode.Parse("""{"type":"set-options","showAppNow":true}""")!.AsObject()));
+    }
+
+    [Fact]
     public void TheSettingsWindowOnThePcNeedsNoPin()
     {
         SetPin();

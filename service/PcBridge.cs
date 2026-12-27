@@ -18,8 +18,9 @@ internal sealed class PcBridge
         _window = window;
         // In the preview the clock is the preview's (the sample moment while pictures are taken). Used time and
         // activity are the service's files as they are now, each time the page asks: the window stays in step.
+        // What the children do right now is in the service's memory; this window reads what the service wrote down.
         _handler = new CommandHandler(_store, _accounts.ListAccounts, UsageStore.Fresh, now: Preview.On ? () => Preview.Now : null,
-            activity: ActivityStore.Fresh, pcWindow: true);
+            activity: ActivityStore.Fresh, pcWindow: true, live: Preview.On ? Preview.SampleLive : LiveFile.For);
     }
 
     // What the page shows in its header.
@@ -149,6 +150,7 @@ internal sealed class PcBridge
                     ["on"] = on, ["version"] = SetupActions.Version, ["autoUpdate"] = _store.Load().AutoUpdate != false,
                     ["pinSet"] = _store.Load().ParentPin != null,
                     ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(_store.Load()),
+                    ["showAppNow"] = _store.Load().ShowAppNow != false,
                     ["checks"] = new JsonArray(checks.Select(c => (JsonNode)new JsonObject { ["ok"] = c.Ok, ["text"] = c.Text }).ToArray()),
                     ["reports"] = reports,
                 };

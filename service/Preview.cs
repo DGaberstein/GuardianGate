@@ -436,6 +436,10 @@ public static class Preview
         (true, Txt.S("Mia uses a standard account", "Mia nutzt ein Standard-Konto")),
     };
 
+    // What the sample children do right now, for the Today page: Kai is at the PC in a game, Mia is not signed in.
+    public static LiveChild? SampleLive(string sid) =>
+        sid == KaiSid ? new LiveChild(true, true, "Minecraft") : sid == MiaSid ? new LiveChild(false, false, null) : null;
+
     // What the service would tell the child's window.
     public static JsonObject ChildStatus(string verdict)
     {

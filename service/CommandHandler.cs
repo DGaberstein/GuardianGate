@@ -18,11 +18,15 @@ public class CommandHandler
     private readonly bool _pcWindow;
     // Writes a problem report (CrashLog.Write; tests pass their own).
     private readonly Action<Exception, string> _problem;
+    // What a child does at the PC right now (LiveNow in the service, LiveFile in the settings window); null: not known.
+    private readonly Func<string, LiveChild?> _live;
 
     public CommandHandler(SettingsStore store, Func<List<WinAccount>> accounts, Func<string, DateOnly, int> usedSeconds, Func<DateTime>? now = null,
-        Func<string, DateOnly, DayActivity?>? activity = null, bool pcWindow = false, Action<Exception, string>? problem = null)
+        Func<string, DateOnly, DayActivity?>? activity = null, bool pcWindow = false, Action<Exception, string>? problem = null,
+        Func<string, LiveChild?>? live = null)
     {
         _pcWindow = pcWindow;
+        _live = live ?? (_ => null);
         _problem = problem ?? ((ex, where) => CrashLog.Write(ex, where));
         _store = store; _accounts = accounts; _usedSeconds = usedSeconds; _now = now ?? (() => DateTime.Now); _activity = activity ?? ((_, _) => null);
     }
@@ -55,7 +59,9 @@ public class CommandHandler
     {
         var now = _now(); var day = DateOnly.FromDateTime(now);
         var children = new JsonArray();
-        foreach (var l in _store.Load().Links)
+        var settings = _store.Load();
+        var showApp = settings.ShowAppNow != false;
+        foreach (var l in settings.Links)
         {
             var used = _usedSeconds(l.Sid, day);
             var verdict = RuleEngine.Evaluate(l, used, now);
@@ -73,6 +79,8 @@ public class CommandHandler
                 ["extraCapMinutes"] = RuleEngine.ExtraCap(l), ["extraTodayMinutes"] = RuleEngine.ExtraToday(l, day),
                 // "Less time today": what a parent took away today, and what the child keeps to finish up (5, 1 or 0).
                 ["lessTodayMinutes"] = RuleEngine.LessToday(l, day), ["wrapUpMinutes"] = RuleEngine.WrapUp(l),
+                // What the child does right now: signed in, at the PC, the app in front (its name only). Null: not known.
+                ["now"] = NowJson(l.Sid, showApp),
                 ["bedtimeSkipped"] = l.BedtimeSkipDate == RuleEngine.TonightDate(l, now),
                 ["week"] = WeekJson(l),
                 ["rulesRev"] = RulesRev(l),
@@ -82,16 +90,22 @@ public class CommandHandler
                 }).ToArray()),
             });
         }
-        var settings = _store.Load();
         return new JsonObject
         {
             ["type"] = "state", ["machine"] = Preview.On ? Preview.PcName : Environment.MachineName, ["children"] = children,
             ["dnsFilter"] = DnsFilter.Normalize(settings.DnsFilter), ["localLink"] = settings.LocalLink,
             ["signOutAfterMinutes"] = ChildSessions.SignOutAfterMinutes(settings),
+            // The Today page names the app that is open right now (a parent's choice; on unless turned off).
+            ["showAppNow"] = showApp,
             // Where the installed phone app can reach this PC directly at home (empty when the link is off).
             ["lan"] = new JsonArray(LocalLink.CurrentUrls.Select(x => (JsonNode)x).ToArray()),
         };
     }
+
+    // The app's name goes only while the parent wants it and the child is at the PC, whatever the source holds.
+    private JsonObject? NowJson(string sid, bool showApp) => _live(sid) is { } n
+        ? new JsonObject { ["signedIn"] = n.SignedIn, ["atPc"] = n.SignedIn && n.AtPc, ["app"] = showApp && n.SignedIn && n.AtPc ? n.App : null }
+        : null;
 
     private static JsonObject RuleJson(DayRule r) => new()
     {
@@ -242,7 +256,8 @@ public class CommandHandler
                     return Reply(State());
                 }
 
-                // How long a child stays signed in behind the sign-in screen before GuardianGate really signs them out.
+                // How long a child stays signed in behind the sign-in screen before GuardianGate really signs them out,
+                // and whether the Today page names the app that is open right now.
                 // From the settings window on the PC, or from a phone with the parent PIN (checked above).
                 case "set-options":
                 {
@@ -252,6 +267,12 @@ public class CommandHandler
                         var minutes = node.GetValue<int>();
                         if (minutes is < 0 or > 240) return Error("invalid value");
                         _store.Update(s => s with { SignOutAfterMinutes = minutes });
+                    }
+                    // Whether the Today page names the app that is open right now.
+                    if (msg["showAppNow"] is { } show)
+                    {
+                        var on = show.GetValue<bool>();
+                        _store.Update(s => s with { ShowAppNow = on });
                     }
                     return Reply(State());
                 }

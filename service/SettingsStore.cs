@@ -47,6 +47,8 @@ public record FamilySettings(List<ChildLink> Links, int Version = 0)
     // Minutes a child stays signed in (programs open, behind the sign-in screen) after time ran out, before
     // GuardianGate really signs them out. Missing (older files) means 10; 0 means only the sign-in screen.
     public int? SignOutAfterMinutes { get; init; }
+    // The parent's Today page names the app that is open right now (its name only). Missing (older files) means on.
+    public bool? ShowAppNow { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 

@@ -70,6 +70,7 @@ builder.Services.AddSingleton(_ => new SettingsStore(keepGoodCopy: true)); // on
 builder.Services.AddSingleton<UsageStore>();
 builder.Services.AddSingleton<ActivityStore>();
 builder.Services.AddSingleton<Alerts>();
+builder.Services.AddSingleton<LiveNow>(); // one for the rules, which fill it, and for the two links to the phones, which read it
 builder.Services.AddSingleton<ChildSessions>();
 builder.Services.AddSingleton<IPcHost, WindowsPcHost>();
 builder.Services.AddSingleton<IPasswordCheck, WindowsPasswordCheck>();

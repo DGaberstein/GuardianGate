@@ -30,10 +30,11 @@ public class LocalLink : BackgroundService
     private readonly AccountService _accounts;
     private readonly UsageStore _usage;
     private readonly ActivityStore _activity;
+    private readonly LiveNow _live;
     private int _open;
 
-    public LocalLink(ILogger<LocalLink> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity)
-    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; }
+    public LocalLink(ILogger<LocalLink> log, SettingsStore settings, AccountService accounts, UsageStore usage, ActivityStore activity, LiveNow? live = null)
+    { _log = log; _settings = settings; _accounts = accounts; _usage = usage; _activity = activity; _live = live ?? new LiveNow(); }
 
     // Only a phone that is already paired may use the home link. A new phone pairs through the relay first.
     public static bool Admit(string? from, IReadOnlyCollection<string> bound) => from != null && bound.Contains(from);
@@ -143,7 +144,7 @@ public class LocalLink : BackgroundService
         using (ws)
         {
             var phones = new PhoneChannel(cfg.FamilyId);
-            var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get);
+            var handler = new CommandHandler(_settings, _accounts.ListAccounts, _usage.Get, activity: _activity.Get, live: _live.For);
             var refused = new HashSet<string>();
             var trusted = false;
             var buf = new byte[64 * 1024];

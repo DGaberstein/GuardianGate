@@ -19,6 +19,7 @@ import { lockIsSet, setLock, clearLock, tryUnlock, validCode, needsParentPin } f
 import { askConfirm, ConfirmHost } from "./Confirm.jsx";
 import { call } from "./pcBridge.js";
 import { lessLine, takenText, keptText } from "./lessTime.js";
+import { nowText } from "./nowLine.js";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -377,7 +378,7 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
             </p>
           )}
           {state && kids.length === 0 && <p className="fine">{t("nokids", { pc: state.machine })}</p>}
-          {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} pc={pc} send={send} say={say} />}
+          {kid && tab === "today" && <Today t={t} lang={lang} kid={kid} pc={pc} fresh={!stale} send={send} say={say} />}
           {kid && tab === "rules" && <Rules key={kid.childId + ":" + reloads} t={t} lang={lang} kid={kid} pc={pc} send={send} say={say} drafts={drafts} onUnsaved={markUnsaved} />}
           {kid && tab === "web" && <Web key={kid.childId} t={t} kid={kid} pc={pc} send={send} drafts={drafts} onUnsaved={markUnsaved} />}
           {kid && tab === "report" && <Report key={kid.childId} t={t} lang={lang} kid={kid} pc={pc} send={send} />}
@@ -444,7 +445,8 @@ function useOneSend(send) {
   return [run, busy];
 }
 
-function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
+// fresh: the numbers are from this moment (the PC is reached).
+function Today({ t, lang, kid, pc, fresh, send: sendNow, say: sayNow }) {
   const [send, busy] = useOneSend(sendNow);
   const today = kid.today ?? {};
   const limit = today.limitWithExtraMinutes ?? kid.limitMinutes;
@@ -470,6 +472,9 @@ function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
     if (after) sayNow(takenText(n, kid, after, t));
   };
   const less = lessLine(kid, t);
+  // What the child does at the PC at this moment (a PC that knows it sends "now"). Not while the numbers are old:
+  // then nobody knows what happens now.
+  const rightNow = fresh ? nowText(kid.now, t) : null;
 
   const bedtime = today.bedtimeOn && !kid.bedtimeSkipped ? t("bedAt", { from: today.bedtimeStart, to: today.bedtimeEnd }) : kid.bedtimeSkipped ? t("skipBedOn") : t("nobed");
 
@@ -478,6 +483,8 @@ function Today({ t, lang, kid, pc, send: sendNow, say: sayNow }) {
     <div className="page">
       {/* the phone names the child on the chip in its header */}
       {pc && <Title pc text={kid.name} />}
+      {/* under the child's name: signed in or not, at the PC or away, and the app in front (its name only) */}
+      {rightNow && <p className="fine">{rightNow}</p>}
       {/* The child asked for more time on the PC: say yes or no here (the PC window too). */}
       <ParentRequest t={t} name={kid.name} req={kid.ask} busy={busy}
         onGive={(n) => send({ type: "answer-ask", childId: kid.childId, minutes: n }, t("t_ask_yes", { n, name: kid.name }))}
@@ -932,6 +939,12 @@ function Family({ t, lang, state, pairing, onUnpair, appearance, send, say, onLo
           <Row below title={t("fam_signout")} hint={state.signOutAfterMinutes > 0 ? t("fam_signout_n", { n: state.signOutAfterMinutes }) : t("fam_signout_0")}>
             <Choice value={state.signOutAfterMinutes} options={[[0, t("fam_never")], [5, "5"], [10, "10"], [30, "30"], [60, "60"]]}
               onChange={(v) => send({ type: "set-options", signOutAfterMinutes: v }, t("t_saved"))} />
+          </Row>
+        )}
+        {/* a PC that can name the app in front says so; the change goes with the parent PIN, like the option above */}
+        {state?.showAppNow != null && (
+          <Row title={t("now_show")} hint={t("now_show_hint")}>
+            <Switch label={t("now_show")} on={state.showAppNow} onChange={(v) => send({ type: "set-options", showAppNow: v }, t("t_saved"))} />
           </Row>
         )}
       </ul>
