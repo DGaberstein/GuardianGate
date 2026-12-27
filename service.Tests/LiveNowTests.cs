@@ -267,6 +267,45 @@ public class LiveNowTests : IDisposable
         Assert.True(_store.Load().ShowAppNow);
     }
 
+    // The command has two options. A message with both is taken whole or not at all: one value that cannot be used
+    // saves neither.
+    [Fact]
+    public void AnOptionsMessageWithOneBadValueChangesNothing()
+    {
+        var pc = new CommandHandler(_store, () => _host.AccountList, _usage.Get, () => _host.Now, pcWindow: true);
+        foreach (var bad in new[]
+        {
+            """{"type":"set-options","signOutAfterMinutes":30,"showAppNow":"no"}""",    // a good time, a choice that is no yes or no
+            """{"type":"set-options","signOutAfterMinutes":900,"showAppNow":false}""",  // a time that is too long, a good choice
+            """{"type":"set-options","signOutAfterMinutes":"soon","showAppNow":false}""",
+            """{"type":"set-options","showAppNow":false,"signOutAfterMinutes":-1}""",
+        })
+        {
+            Assert.Equal("invalid value", pc.Handle(bad)["error"]!.GetValue<string>());
+            Assert.Null(_store.Load().SignOutAfterMinutes);
+            Assert.Null(_store.Load().ShowAppNow);
+        }
+
+        // both good: both are saved and the answer has both
+        var both = pc.Handle("""{"type":"set-options","signOutAfterMinutes":30,"showAppNow":false}""");
+        Assert.Equal(30, both["signOutAfterMinutes"]!.GetValue<int>());
+        Assert.False(both["showAppNow"]!.GetValue<bool>());
+        Assert.Equal(30, _store.Load().SignOutAfterMinutes);
+        Assert.False(_store.Load().ShowAppNow);
+
+        // one alone leaves the other as it is
+        pc.Handle("""{"type":"set-options","showAppNow":true}""");
+        Assert.Equal(30, _store.Load().SignOutAfterMinutes);
+        Assert.True(_store.Load().ShowAppNow);
+        pc.Handle("""{"type":"set-options","signOutAfterMinutes":0}""");
+        Assert.Equal(0, _store.Load().SignOutAfterMinutes);
+        Assert.True(_store.Load().ShowAppNow);
+        // and a message with neither changes nothing
+        Assert.Equal("state", pc.Handle("""{"type":"set-options"}""")["type"]!.GetValue<string>());
+        Assert.Equal(0, _store.Load().SignOutAfterMinutes);
+        Assert.True(_store.Load().ShowAppNow);
+    }
+
     [Fact]
     public void TheRulesAndBothLinksToThePhonesShareOneLiveNow()
     {

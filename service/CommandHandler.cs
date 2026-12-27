@@ -269,18 +269,19 @@ public class CommandHandler
                 case "set-options":
                 {
                     if (!_pcWindow && !fromPhone) return Error("pc-only");
+                    // Both values are read before either is saved: a message with one value that cannot be used
+                    // changes nothing.
+                    int? minutes = null;
+                    bool? showApp = null;
                     if (msg["signOutAfterMinutes"] is { } node)
                     {
-                        var minutes = node.GetValue<int>();
+                        minutes = node.GetValue<int>();
                         if (minutes is < 0 or > 240) return Error("invalid value");
-                        _store.Update(s => s with { SignOutAfterMinutes = minutes });
                     }
                     // Whether the Today page names the app that is open right now.
-                    if (msg["showAppNow"] is { } show)
-                    {
-                        var on = show.GetValue<bool>();
-                        _store.Update(s => s with { ShowAppNow = on });
-                    }
+                    if (msg["showAppNow"] is { } show) showApp = show.GetValue<bool>();
+                    if (minutes != null || showApp != null)
+                        _store.Update(s => s with { SignOutAfterMinutes = minutes ?? s.SignOutAfterMinutes, ShowAppNow = showApp ?? s.ShowAppNow });
                     return Reply(State());
                 }
 
