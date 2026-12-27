@@ -228,10 +228,14 @@ public static class PreviewPerf
     {
         // every run on its own Wednesday afternoon, so Kai is allowed and time counts in each
         var host = new SampleHost { Now = Preview.SampleNow.AddDays(7 * run) };
-        var worker = new RulesWorker(NullLogger<RulesWorker>.Instance, host, new SettingsStore(), new UsageStore(), new ChildSessions(), new ActivityStore(), new Alerts());
+        var children = new ChildSessions();
+        var worker = new RulesWorker(NullLogger<RulesWorker>.Instance, host, new SettingsStore(), new UsageStore(), children, new ActivityStore(), new Alerts());
         var ms = new List<double>(TickPasses);
         for (var i = 0; i < TickPasses; i++)
         {
+            // Kai's window answers, as it does every two seconds on a real PC: a pass with a silent window is the
+            // rare one (it ends in the alert that the window is kept from running)
+            children.Report(3, Preview.KaiSid, false, false, host.Now);
             var sw = Stopwatch.StartNew();
             worker.RunTick(5);
             ms.Add(sw.Elapsed.TotalMilliseconds);
