@@ -55,10 +55,17 @@ On the PC, the **Today** card above the rules has **Lock now**, **+15/+30/+60 mi
 
 In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and **Report**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
 
+**Less time today.** On the Today page (phone app and settings window), **−15/−30/−60 min** takes time away for today only; the weekly plan stays. Check on the child's PC: within a few seconds a note in the corner says "15 minutes less today" and how much is left, and the tray window shows the lower time. Give the child 20 minutes left and take 30 away: only about 15 go, the app says that the child keeps 5 minutes to finish up, and the notes at 5 minutes, 1 minute and 30 seconds still come before the notice. (The settings window and `gg` can keep one minute more than the phone: their used time can be half a minute behind the service.) Then **+15 min** gives the time back. In **Rules**, "When you take time away, … keeps" can be set to 1 minute or nothing; with "Nothing", taking away all the time left brings the notice at once. On a day without a limit the app says that there is nothing to take. `gg extra --user Kai --minutes -30` does the same.
+
+**The line about now.** Under the child's name the Today page says "At the PC now · <app>" while the child uses the PC, "Signed in, but away or behind the lock screen" after Win+L or after switching to another account, and "Not signed in" after the child signed out. It follows within a few seconds. Only the name of the app is shown, never the title of a window. Turn **Show which app is open right now** off (settings window: Protection; phone app: Family, with the parent PIN): the line then only says "At the PC now". With the PC off the line is not shown.
+
+The numbers stay in step: leave the settings window open on the Today page while the child uses the PC and the time used counts up there too (it follows the service within about half a minute). A change made in the settings window or with `gg` shows in the phone app within a few seconds.
+
 Without the phone, the simulator does the same from any computer with Node:
 ```
 node tools/phone-sim.mjs pair "<link from Copy link>" "Test phone"
 node tools/phone-sim.mjs send type=get-state
+node tools/phone-sim.mjs send type=extra-time childId=<id from get-state> minutes=-15
 ```
 
 **Protection**: the check list, **Turn protection off/on** and **Uninstall**. While protection is off there are no limits at all.
@@ -66,10 +73,10 @@ node tools/phone-sim.mjs send type=get-state
 ## 5. Protection checks
 - **Safe Mode.** On the sign-in screen, hold Shift and click Restart, then Troubleshoot, Advanced options, Startup Settings, Restart, 4. Sign in as the child: the rules still apply. (Phones cannot reach the PC in plain Safe Mode; 5 is Safe Mode with networking.)
 - **Time zone.** After signing in again, the child cannot change the time zone in Settings, Time & language. If it changes anyway, the log shows `TAMPER CHECK: time zone changed`.
-- **Clock set back.** As the administrator, set the date one day back while the child's time is used up: the child still has no time, the log shows `TAMPER CHECK: clock went back` and the phones get one "clock was set back" notification. Set the date back to automatic afterwards.
+- **Clock set back.** As the administrator, set the date one day back while the child's time is used up: the child still has no time, the log shows `TAMPER CHECK: clock went back`, the phones get one "clock was set back" notification and the 7-day report of that day says "PC clock set back". Set the date back to automatic afterwards.
 - **Locked PC.** Win+L on the child's account: the time stops counting.
 - **Damaged settings.** If `settings.json` is damaged, GuardianGate uses `settings.json.bak`, or the last rules it loaded.
-- **Websites.** Rules apply to Edge and Chrome while the child is signed in (restart the browser to be sure). Check at `edge://policy` or `chrome://policy`. Firefox and other browsers are not covered yet.
+- **Websites.** Rules apply to Edge and Chrome while the child is signed in (restart the browser to be sure). Check at `edge://policy` or `chrome://policy`. Firefox and other browsers are not covered yet: while the website rules are on, the phones hear once a day when one is used, and the 7-day report names the minutes spent in it.
 
 ## 6. Updating
 Updates arrive by themselves: a few minutes after start and then every 6 hours the service checks GitHub for a newer release, downloads `GuardianGate-Setup.exe` with its checksum file and its signature file `GuardianGate-Setup.exe.sig`, checks that the signature was made with the release key, saves a copy of the settings in `C:\ProgramData\GuardianGate\backup` and installs it. A release without a valid signature is never installed, and while `service/UpdateKey.cs` holds no public key the PC refuses every update (see README, Releasing a signed update). Nobody has to sign in or type a password. Switch: Protection, **Install updates automatically**. To check: after an update, the Protection page shows the new version and the children, rules, used time and phones are unchanged.
@@ -92,7 +99,7 @@ Setup also adds the `gg` command (in a new administrator prompt). Everything in 
 | `gg link --user Kai --limit 120 --bedtime 21:00-07:00` | link a child or change the everyday rules (keeps the weekly plan) |
 | `gg schedule --user Kai --days fri --limit 180 --bedtime 22:00-08:00` | rules for some days (`mon-thu`, `sat,sun`, `weekend`, `all`; German too: `fr`, `mo-do`) |
 | `gg exception --user Kai --from 24.12.2026 --to 26.12.2026 --limit 300 --bedtime off --note Christmas` | other rules on dates; `--remove 24.12.2026` removes them |
-| `gg extra --user Kai --minutes 30`, `--no-bedtime-tonight` | more time today, or no bedtime tonight |
+| `gg extra --user Kai --minutes 30`, `--minutes -30`, `--no-bedtime-tonight` | more time today, less time today (the child keeps the time used and the time to finish up), or no bedtime tonight |
 | `gg lock --user Kai`, `gg unlock --user Kai` | lock now, unlock |
 | `gg web --user Kai --block tiktok.com --only school.edu --safesearch on --private-windows off` | website rules |
 | `gg report --user Kai --days 7` | time per day and per app, sign-outs and parent actions |

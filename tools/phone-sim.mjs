@@ -3,6 +3,8 @@
 //   node tools/phone-sim.mjs send type=get-state
 //   node tools/phone-sim.mjs send type=update-child childId=ab12 limitMinutes=90
 //   node tools/phone-sim.mjs send type=extra-time childId=ab12 minutes=30 cmdId=try1   (the same cmdId again = "Try again")
+//   node tools/phone-sim.mjs send type=extra-time childId=ab12 minutes=-15             (less time today: the child keeps the
+//                                                  time used and the time to finish up; error "less-floor" or "no-limit" when nothing can go)
 // GG_PHONE_FILE=<path> keeps the keys somewhere else than tools/phone.json (several test phones, tests).
 // The link is shown on the PC: GuardianGate settings, Phones, Pair a phone, Copy link (or "gg relay-invite").
 // Messages are end-to-end encrypted exactly like the phone app (app/src/relay.js).
@@ -75,5 +77,8 @@ if (mode === "pair") {
     ws.close(); process.exit(0);
   };
 } else {
-  console.log('Usage: pair "<pairing link>" [name] | send \'<json>\'');
+  console.log('Usage: pair "<pairing link>" [name] | send \'<json>\' | send key=value ...');
+  console.log("  send type=get-state");
+  console.log("  send type=extra-time childId=<id> minutes=30     more time today");
+  console.log("  send type=extra-time childId=<id> minutes=-15    less time today (the child keeps the time used and the time to finish up)");
 }

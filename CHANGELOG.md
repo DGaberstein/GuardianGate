@@ -18,6 +18,7 @@ phones from earlier versions are kept.
 - After time is up the child is really signed out after a time the parent chooses (10 minutes unless changed).
 - The notice checks every screen and virtual desktop, follows screen changes and says what is true.
 - Warnings at 10, 5 and 1 minute and 30 seconds, each once, with a sound, on the screen in use.
+- When a parent takes time away, a note in the corner tells the child at once how much, and what is left.
 - The child's window says when GuardianGate is not answering, shows the website rule that is really set, and shows
   names in any script.
 - A clock set back does not start a new day; the parent hears about it.
@@ -29,13 +30,27 @@ phones from earlier versions are kept.
 ### The phone app and the settings window
 - A command counts once, even after a retry; extra time has a daily cap per child (3 hours unless changed).
 - The parent can answer the child's request for more time in the app and in the settings window.
-- Removing or adding a child, turning the filter off and the sign-out option need the parent PIN from a phone. The
-  app itself can be locked with a code.
+- Removing or adding a child, turning the filter off, the sign-out option and the choice whether the app in front
+  is named need the parent PIN from a phone. The app itself can be locked with a code.
 - Pairing codes are valid 10 minutes; the home link takes only paired phones; the relay limits pairing tries.
 - When the PC does not answer, the page says why and offers Try again; old numbers show the time they are from.
 - Unsaved changes survive a tab switch, the back gesture goes back a tab, and the pairing key leaves the address bar.
 - Saving the week sends only the changed days; a save made on an outdated plan is refused instead of overwriting
   another phone's change.
+- Less time today: −15, −30 and −60 minutes on the Today page, beside "More time today", and
+  `gg extra --minutes -30`. It counts for today only and leaves the weekly plan as it is. Extra time given today is
+  taken back first; more time later first gives back what was taken. The child keeps the time already used and
+  5 minutes to finish up, or 1 minute or nothing when the parent chooses that under Rules. When nothing can be
+  taken, the app says why. From a phone it needs no parent PIN.
+- The Today page says whether the child is signed in and at the PC right now and names the app in front, its name
+  only. "Show which app is open right now" turns the name off: on the Protection page of the settings window, and
+  on the Family page of the phone app with the parent PIN.
+- The 7-day report also names the minutes in a browser the website rules do not cover and a PC clock that was set
+  back.
+- The devices stay in step. The settings window reads the used time and the report as they are now; before, its
+  numbers stood still from the moment it was opened. The PC sends the state to the phones within seconds of a
+  change instead of once a minute, the app asks for the state as soon as an alert arrives, and on the home Wi-Fi
+  link it asks every 20 seconds.
 
 ### Safety of the settings
 - The last good rules are kept and used when the settings file is damaged; the parent is told.
