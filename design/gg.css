@@ -30,13 +30,15 @@
      its still pictures of controls (.k, .sw-row); the product has the working ones.
    - Smooth scrolling and the scroll padding, which belong to the website's header; the parts that step in while
      the website's page is scrolled (.rv) and the cross-fade from one of its pages to the next (@view-transition).
-   - Headings and step numbers as text in the Doto typeface (.dh-font, .num), which every page of the website has.
-     The product does not carry that font file, so its headings stay words drawn in dots (.dh, .dots, .dw), which
-     the website keeps for its pictures of the product. The one large headline (.dh-xl) is drawn too, at the
-     height the website's has, and is wiped in as the website's is.
+   - Doto everywhere. The website writes every heading and step number in the Doto typeface (.dh-font, .num). Here
+     the Doto rules are taken (.dh-font), but only the PC settings window uses them, for its page names, and only
+     when the font file came with the program. Everything the child sees, the big numbers, the step numbers (.num),
+     the one large headline (.dh-xl) and the native windows keep words drawn in dots (.dh, .dots, .dw), which the
+     website keeps for its pictures of the product. The switch to capitals (.heads-upper) is not taken: the
+     website writes its headings in mixed case.
    - The website's steps of space (--s1 to --s9) are among the tokens, but no rule here names them: they are for
      the website's page, and its pictures of the app keep their own pixels, which are the ones copied here.
-   - @font-face. The two font files have another address on every surface (app/public/fonts.css, the relay's start
+   - @font-face. The font files have another address on every surface (app/public/fonts.css, the relay's start
      page), so each surface names them itself. */
 
 /* ---------- Tokens ----------
@@ -129,6 +131,16 @@ button { font: inherit; color: inherit; }
 .num .dw { fill: var(--accent-hi); }
 .big { --dh: clamp(54px, 6vw, 78px); margin: 12px 0 18px; }
 .shield { width: 27px; height: auto; fill: #fff; }
+
+/* ---------- Doto headings ----------
+   The website's rules, line for line. The PC settings window writes its page names this way when the font file came
+   with the program (app/src/doto.js); without it they stay drawn as above. */
+/* Every page name, section heading and step number is text in Doto, a typeface made of dots (round ones at "ROND" 100).
+   The drawn dot words above stay in the pictures of the product. --dh is the height of a capital; Doto's capitals are 0.7 of its size. */
+.dh-font { --dh: clamp(26px, 4.4vw, 54px); font-family: "Doto", var(--mono); font-size: calc(var(--dh) / .7); font-weight: 900; font-variation-settings: "ROND" 100; line-height: 1; letter-spacing: 0; word-spacing: -.17em; color: #fff; text-wrap: balance; overflow-wrap: break-word; }
+/* Every letter of Doto ends with one empty column of dots. The last one in a line may hang out, as the drawn headings' did not have it. */
+.dh-font { margin-right: -.1em; }
+.dh-xl.dh-font { --dh: clamp(32px, 5.2vw, 64px); }
 
 /* ---------- Buttons ----------
    A button is a small display panel: a field of unlit dots, a sign drawn in dots, the label in plain letters.
@@ -330,8 +342,9 @@ html { --rule: repeating-linear-gradient(90deg, rgba(255, 255, 255, .3) 0 2px, t
 /* ---------- Motion: little of it, each once ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* The page's own heading is wiped in from the left, in steps like a display, when the page opens. The website
-     wipes its heading of Doto text (.dh-xl.dh-font); here the heading is drawn. */
+     wipes its heading of Doto text (.dh-xl.dh-font); here the heading is drawn, or written in Doto as there. */
   .dh-xl { animation: wipe .8s steps(18, end) backwards; }
+  .dh-xl.dh-font { animation: wipe .8s steps(18, end) backwards; }
 }
 @keyframes wipe { from { clip-path: inset(-30% 100% -30% -10%); } to { clip-path: inset(-30% -10% -30% -10%); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

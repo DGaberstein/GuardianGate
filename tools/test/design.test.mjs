@@ -114,6 +114,22 @@ test("the relay gets the token block and only rules made of what its start page 
   for (const left of [".switch", ".ph-tabs", ".field", ".btn-danger", "html.press", "button"]) assert.ok(!text.includes(left), left);
 });
 
+test("the Doto headings are the website's rules, without its switch to capitals", () => {
+  const theirs = flat(parse(site));
+  const bodies = (list, selector) => list.filter((r) => r.selector === selector).map((r) => r.body);
+  const top = (list) => list.filter((r) => r.selector);
+  for (const selector of [".dh-font", ".dh-xl.dh-font"]) {
+    assert.ok(bodies(top(rules), selector).length > 0, `${selector} is in ${SOURCE}`);
+    assert.deepEqual(bodies(top(rules), selector), bodies(top(parse(site)), selector), selector);
+  }
+  const blocks = (list) => list.flatMap((r) => (r.rules ? [r, ...blocks(r.rules)] : []));
+  const wipe = (list) => blocks(list).filter((r) => r.at === "@media (prefers-reduced-motion: no-preference)")
+    .flatMap((r) => bodies(r.rules, ".dh-xl.dh-font"));
+  assert.deepEqual(wipe(rules), wipe(parse(site)));
+  assert.ok(theirs.some((r) => r.selector === ".heads-upper .dh-font"), "the website has the switch");
+  assert.ok(!all.some((r) => /\.heads-upper/.test(r.selector ?? "")), "the switch is not taken");
+});
+
 test("focus is a dotted outline, and the look answers to reduced motion and to forced colours", () => {
   assert.match(body(":focus-visible"), /outline: 2px dotted var\(--accent-hi\)/);
   assert.ok(media("prefers-reduced-motion: reduce").rules.some((r) =>
@@ -142,7 +158,9 @@ test("no text is smaller than 12 px", () => {
     for (const declaration of (r.body ?? "").split(";")) {
       const m = /^\s*(font|font-size)\s*:\s*(.+)$/.exec(declaration);
       if (!m || m[2].trim() === "inherit") continue;
-      let value = m[2].replace(/var\(--([\w-]+)\)/g, (_, name) => t.get(name) ?? "");
+      // a size made from the rule's own height (.dh-font: --dh / .7) is at least that height
+      const own = new Map([...(r.body ?? "").matchAll(/--([\w-]+):\s*([^;]+)/g)].map((v) => [v[1], v[2].trim()]));
+      let value = m[2].replace(/var\(--([\w-]+)\)/g, (_, name) => own.get(name) ?? t.get(name) ?? "");
       if (m[1] === "font-size") value = value.replace(/^clamp\(\s*([^,]+),.*$/, "$1");
       const size = /(\d*\.?\d+)(rem|px)\b/.exec(value);
       assert.ok(size, `${r.selector}: "${declaration.trim()}" gives its size in rem or px`);
