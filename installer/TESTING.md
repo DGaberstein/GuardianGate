@@ -7,7 +7,7 @@ Use a test PC or a virtual machine first. Sign in with an **administrator** acco
 2. **Welcome.** If your admin account has no password, setup asks you to set one. Without it, a child could pass the Windows admin prompt by clicking Yes.
 3. **Children.** Tick your child's account, or click **+ New account for a child**. An administrator account can be turned into a standard account here (recommended).
 4. **Rules.** Pick an age, then change any day: time a day, bedtime from and to. Add websites to block and days with other rules (holidays, birthdays).
-5. **Install and protect.** The last page shows a check list. Every line should have a ✓.
+5. **Install and protect.** The last page shows a check list. Every line should say **OK**; a line that says **Check** needs a look.
 
 Children who were signed in during setup should sign out and in once.
 
@@ -17,7 +17,7 @@ Afterwards:
 
 ## 2. What the child sees
 - A shield icon in the tray: hover for time left, click for a small window.
-- A note in the corner 10, 5 and 1 minute before time runs out.
+- A note in the corner, with a sound, 10 and 5 minutes, 1 minute and 30 seconds before time runs out.
 - When time is up, at bedtime, or when a parent locked the PC: a full-screen notice on every monitor.
 
 For a quick test, give the child a short day: in settings, set today to 0:15 h, save, and sign in as the child.
@@ -39,21 +39,23 @@ The child should **not** get more time with any of these:
 - Open GuardianGate settings or uninstall from the child's account: Windows asks for the admin password.
 
 ## 4. Settings
-**Children and rules**: the weekly plan, websites and days with other rules for each child; **+ Add a child**, **Remove child**. **Save** applies within a few seconds.
+The settings window has its pages in a menu on the left: **Today**, **Rules**, **Web**, **Week**, **Family**, **Phones** and **Protection**. It needs Microsoft's WebView2, which Windows 10 and 11 bring along. On a PC without it an older window opens instead, with the pages **Children and rules**, **Activity**, **Phones** and **Protection**: it has the weekly plan, the websites, the phones and the protection switches, but not the parent PIN, "Less time today" or the line about now.
 
-**Activity**: the last 7 days per child: time used against the limit, the apps used most, and events such as "+30 min from a parent" or "tried to get around the notice". Only app names are kept, never window titles or screens, and the child's tray window says that parents can see this.
+**Rules, Web and Family**: the weekly plan and days with other rules for each child on **Rules**, websites on **Web**, and on **Family** the children with **+ Add a child** and **Remove**. **Save** applies within a few seconds.
 
-**Phones**: **Pair a phone** shows a QR code (valid 10 minutes, works once). Scan it with the phone's camera: the GuardianGate app opens, asks for a name for the phone and connects. Then add the page to the home screen. Without a camera, **Copy link** and open the link on the phone. Messages are end-to-end encrypted with a key that is only in the QR code; the relay cannot read them. **Remove selected phone** closes its connection and deletes its key; the phone then shows "This phone was removed". Phones paired before this version must pair again.
+**Week**: the last 7 days per child: time used against the limit, the apps used most, and events such as "+30 min from a parent" or "tried to get around the notice". Only app names are kept, never window titles or screens, and the child's tray window says that parents can see this.
+
+**Phones**: **Pair a phone** shows a QR code (valid 10 minutes, works once). Scan it with the phone's camera: the GuardianGate app opens, asks for a name for the phone and connects. Then add the page to the home screen. Without a camera, **Copy link** and open the link on the phone. Messages are end-to-end encrypted with a key that is only in the QR code; the relay cannot read them. **Remove** beside a phone closes its connection and deletes its key; the phone then shows "This phone was removed". Phones paired before this version must pair again.
 
 **Notifications.** Once per relay, make its push key: `cd relay`, `node scripts/make-vapid.mjs`, then `npx wrangler secret put VAPID_PRIVATE_JWK` and paste the printed line (it stays a Cloudflare secret, never in the repository), then `npm run deploy`. In the phone app, Family, **Turn on notifications**, allow them, and pick which ones. On an iPhone, first add the app to the home screen and open it from there (iOS 16.4 or newer). To test: give the child 0:15 h today and let it run out, or try a wrong parent password 5 times on the notice.
 
-**Web filter for the whole PC.** Protection, **Web filter for the whole PC**: pick **Block dangerous sites** or **Also block adult content**. It applies at once to every account and browser, yours too. To check: in `cmd`, `nslookup example.com` shows the server `1.1.1.2` or `1.1.1.3`; an adult test site no longer opens. Choose **Off** (or uninstall) and the PC's earlier DNS settings come back. The phone app (Family) and `gg dns off|malware|family` do the same.
+**Web filter for the whole PC.** Family, **Web filter for the whole PC**: pick **Dangerous sites** or **+ adult content** (in the older window it is on the Protection page). It applies at once to every account and browser, yours too. To check: in `cmd`, `nslookup example.com` shows the server `1.1.1.2` or `1.1.1.3`; an adult test site no longer opens. Choose **Off** (or uninstall) and the PC's earlier DNS settings come back. The phone app (Family) and `gg dns off|malware|family` do the same.
 
 **Direct link on the home Wi-Fi** (for the installed phone app, see `app/NATIVE.md`). Phones, **Allow the direct link**. Windows adds a firewall rule for port 47190, only from the local network and only on a private (home) network. Open the installed app once through the relay so it learns the address; then switch the phone's mobile data off: the header shows "PC at home (Wi-Fi)". Turning it off removes the firewall rule.
 
-On the PC, the **Today** card above the rules has **Lock now**, **+15/+30/+60 min** and **No bedtime tonight**, and **Websites** can **Allow only these sites**. **Protection** lists who is signed in and whether their time counts.
+On the PC, the **Today** page has **Lock now**, **+15/+30/+60 min** and **No bedtime tonight** for the child chosen at the top, and **Web** can **Only allow some** sites. (In the older window these are the **Today** card above the rules and **Allow only these sites** under **Websites**, and its Protection page lists who is signed in and whether their time counts.)
 
-In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and **Report**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
+In the phone app, try: **Lock now** and **Unlock** (the child's notice appears or goes within seconds), **+15/+30/+60 min**, **No bedtime tonight**, changing a day in **Rules** and **Save**, a blocked site in **Web**, and the last 7 days under **Week**. Switch the PC off: the app shows "PC offline since …" and refuses changes until it is back.
 
 **Less time today.** On the Today page (phone app and settings window), **−15/−30/−60 min** takes time away for today only; the weekly plan stays. Check on the child's PC: within a few seconds a note in the corner says "15 minutes less today" and how much is left, and the tray window shows the lower time. Give the child 20 minutes left and take 30 away: only about 15 go, the app says that the child keeps 5 minutes to finish up, and the notes at 5 minutes, 1 minute and 30 seconds still come before the notice. (The settings window and `gg` can keep one minute more than the phone: their used time can be half a minute behind the service.) Then **+15 min** gives the time back. In **Rules**, "When you take time away, … keeps" can be set to 1 minute or nothing; with "Nothing", taking away all the time left brings the notice at once. On a day without a limit the app says that there is nothing to take. `gg extra --user Kai --minutes -30` does the same.
 
