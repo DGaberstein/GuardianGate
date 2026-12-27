@@ -8,7 +8,7 @@ namespace GuardianGate.Service.Tests;
 // sample clock gives the same picture on every day.
 public class PreviewTests
 {
-    private static readonly string[] Groups = { "web", "phone", "relay", "setup", "settings", "dialogs", "child", "notice", "notes", "tray" };
+    private static readonly string[] Groups = { "web", "phone", "demo", "relay", "setup", "settings", "dialogs", "child", "notice", "notes", "tray" };
 
     [Fact]
     public void WithoutOnlyEveryPictureIsTaken()
@@ -50,9 +50,24 @@ public class PreviewTests
     [Fact]
     public void ThePhoneAppAndTheRelayPageHaveTheirPictures()
     {
-        Assert.Equal(new[] { "p1-phone-today", "p2-phone-rules", "p3-phone-web", "p4-phone-report", "p5-phone-family" }, Preview.Selected(Preview.ParseOnly("phone")));
+        Assert.Equal(new[] { "p1-phone-today", "p2-phone-rules", "p3-phone-web", "p4-phone-report", "p5-phone-family", "p6-phone-pairing" }, Preview.Selected(Preview.ParseOnly("phone")));
         Assert.Equal(new[] { "r1-relay-start" }, Preview.Selected(Preview.ParseOnly("relay")));
         Assert.Equal(Groups.OrderBy(g => g), Preview.Pictures.Select(p => p.Group).Distinct().OrderBy(g => g));
+    }
+
+    // The first screen a parent sees on a phone, and the page the relay's start page links to. Each is the app's
+    // own page, opened in the program by its address (app/src/main.jsx).
+    [Fact]
+    public void ThePairingScreenOfThePhoneAppAndTheDemoHaveTheirPictures()
+    {
+        Assert.Equal(new[] { "d1-demo" }, Preview.Selected(Preview.ParseOnly("demo")));
+        Assert.Contains("p6-phone-pairing", Preview.Selected(Preview.ParseOnly("phone")));
+        var run = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "Preview.cs"));
+        Assert.Contains("new WebWindow(\"GuardianGate\", \"#phone-pair\") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(390, 844) }", run);
+        Assert.Contains("new WebWindow(\"GuardianGate\", \"#demo\") { Quiet = true,", run);
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "app", "src", "main.jsx"));
+        Assert.Contains("if (location.hash === \"#phone-pair\") return <PairPreview />;", page);
+        Assert.Contains("return demo ? <DemoPreview /> : <PcApp />;", page);
     }
 
     // The menus of the two icons beside the clock are screens too. Their pictures are made by the code that makes

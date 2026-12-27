@@ -1006,3 +1006,16 @@ export function PhonePreview() {
     </Frame>
   );
 }
+
+// The phone app before it is paired, inside the program on the PC, for its picture: the first screen a parent
+// sees on a phone. It is the screen itself, in the phone's frame; no phone is paired from here.
+export function PairPreview() {
+  const lang = detectLang(localStorage.getItem("gg.lang") || "auto");
+  const t = useMemo(() => makeLiveT(lang), [lang]);
+  useEffect(() => { document.documentElement.lang = lang === "en" ? "en-GB" : lang; document.body.classList.remove("pc"); }, [lang]);
+  return (
+    <Frame>
+      <Pair t={t} fromLink={null} onPaired={() => {}} />
+    </Frame>
+  );
+}

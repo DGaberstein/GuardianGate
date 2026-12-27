@@ -120,6 +120,8 @@ public static class Preview
         ("w1-settings-today", "web"), ("w2-settings-rules", "web"), ("w3-settings-report", "web"), ("w4-settings-phones", "web"),
         ("w5-settings-protection", "web"), ("w6-settings-web", "web"), ("w7-settings-family", "web"), ("w8-settings-pairing", "web"), ("w9-settings-narrow", "web"),
         ("p1-phone-today", "phone"), ("p2-phone-rules", "phone"), ("p3-phone-web", "phone"), ("p4-phone-report", "phone"), ("p5-phone-family", "phone"),
+        ("p6-phone-pairing", "phone"),
+        ("d1-demo", "demo"),
         ("r1-relay-start", "relay"),
         ("6-child-window", "child"), ("6b-child-ask", "child"), ("6c-child-waiting", "child"),
         ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"), ("8d-child-less-time", "notes"),
@@ -349,6 +351,12 @@ public static class Preview
                 (null, "p1-phone-today", null), ("Rules", "p2-phone-rules", null), ("Web", "p3-phone-web", null),
                 (Txt.S("Week", "Woche"), "p4-phone-report", null), (Txt.S("Family", "Familie"), "p5-phone-family", null),
             }, () => new WebWindow("GuardianGate", "#phone") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(390, 844) });
+            // the phone app before it is paired: the first screen a parent sees on a phone
+            Web("phone-pairing", new (string?, string, string?)[] { (null, "p6-phone-pairing", null) },
+                () => new WebWindow("GuardianGate", "#phone-pair") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(390, 844) });
+            // the demo, which the relay's start page and the pairing screen link to: the parent's phone and the child's PC
+            Web("demo", new (string?, string, string?)[] { (null, "d1-demo", null) },
+                () => new WebWindow("GuardianGate", "#demo") { Quiet = true, MinimumSize = Size.Empty, ClientSize = new Size(1366, 900) });
             // the relay's start page, written to a file by tools/render-status-page.mjs
             if (Want("r1-relay-start") && !System.IO.File.Exists(Environment.GetEnvironmentVariable(WebUi.RelayPageVariable) ?? ""))
                 Console.WriteLine($"relay: no picture. Run  node tools/render-status-page.mjs <file>  and set {WebUi.RelayPageVariable} to that file.");
