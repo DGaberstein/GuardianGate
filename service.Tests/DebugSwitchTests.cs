@@ -43,9 +43,10 @@ public class WebUiLinkTests
     [Fact]
     public void FontFilesAreServedFromInsideTheProgram()
     {
-        Assert.Equal("font/woff2", WebUi.ContentType("fonts/Inter.woff2"));
+        // the name of a font the program carries: with the pages built, only the refusal of "\" keeps it from being found
+        Assert.Equal("font/woff2", WebUi.ContentType("fonts/atkinson-next-latin.woff2"));
         Assert.Null(WebUi.File("fonts\\..\\x"));
-        Assert.Null(WebUi.File("fonts\\Inter.woff2"));
+        Assert.Null(WebUi.File("fonts\\atkinson-next-latin.woff2"));
     }
 
     [Fact]
