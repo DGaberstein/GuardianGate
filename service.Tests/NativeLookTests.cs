@@ -162,9 +162,14 @@ public class NativeLookTests
         var kit = Source("UiKit.cs");
         Assert.Matches(@"(?m)^internal sealed class MenuLook\b", kit); // on its own, not inside the choice box
         Assert.Contains("MenuLook.Apply(menu, Font);", kit);          // the list of a choice box uses it
-        // and so do the menus of the two icons beside the clock: the parent's and the child's
-        Assert.Contains("MenuLook.Apply(menu);", Source("ParentTray.cs"));
-        Assert.Contains("MenuLook.Apply(_tray.ContextMenuStrip);", Source("ChildWindow.cs"));
+        // and so do the menus of the two icons beside the clock, the parent's and the child's, which are made in
+        // one place for the icons and for their pictures
+        Assert.Equal(2, Regex.Matches(Source("TrayMenus.cs"), @"MenuLook\.Apply\(menu\);").Count);
+        Assert.Contains("TrayMenus.Parent(OpenSettings)", Source("ParentTray.cs"));
+        Assert.Contains("TrayMenus.Child(ShowStatus,", Source("ChildWindow.cs"));
+        using (var child = TrayMenus.Child(() => { }, () => { })) Assert.IsType<MenuLook>(child.Renderer);
+        var (parent, _) = TrayMenus.Parent(() => { });
+        using (parent) Assert.IsType<MenuLook>(parent.Renderer);
         // no menu is left with Windows' look: wherever one is made, it gets this one
         foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service"), "*.cs"))
         {

@@ -32,16 +32,12 @@ public static class ParentTray
         private readonly NotifyIcon _icon = new() { Icon = Logo.Icon, Text = "GuardianGate", Visible = true };
         private readonly ServiceLink _service = new();
         private readonly System.Windows.Forms.Timer _poll = new() { Interval = 30000 };
-        private readonly ToolStripMenuItem _state = new("GuardianGate") { Enabled = false };
+        private readonly ToolStripMenuItem _state;
 
         public TrayApp()
         {
-            var menu = new ContextMenuStrip { ShowImageMargin = false }; // no line of it has a sign or a tick
-            MenuLook.Apply(menu);
-            menu.Items.Add(_state);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Txt.S("Open GuardianGate settings", "GuardianGate-Einstellungen öffnen"), null, (_, _) => OpenSettings());
-            _icon.ContextMenuStrip = menu;
+            // the menu is made where its picture is made too (TrayMenus)
+            (_icon.ContextMenuStrip, _state) = TrayMenus.Parent(OpenSettings);
             _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenSettings(); };
             _poll.Tick += (_, _) => Check();
             _poll.Start();
@@ -52,9 +48,7 @@ public static class ParentTray
         {
             var reply = await _service.Send(new JsonObject { ["type"] = "status" });
             if (reply?["linked"]?.GetValue<bool>() == true) { Quit(); return; } // a child: their own window shows the icon
-            var on = reply != null;
-            var text = on ? Txt.S("GuardianGate: protection is on", "GuardianGate: Der Schutz ist an")
-                          : Txt.S("GuardianGate: protection is not running", "GuardianGate: Der Schutz läuft nicht");
+            var text = TrayMenus.ParentLine(running: reply != null);
             _icon.Text = text.Length > 63 ? text[..63] : text;
             _state.Text = text;
         }

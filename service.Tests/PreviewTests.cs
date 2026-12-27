@@ -8,7 +8,7 @@ namespace GuardianGate.Service.Tests;
 // sample clock gives the same picture on every day.
 public class PreviewTests
 {
-    private static readonly string[] Groups = { "web", "phone", "relay", "setup", "settings", "dialogs", "child", "notice", "notes" };
+    private static readonly string[] Groups = { "web", "phone", "relay", "setup", "settings", "dialogs", "child", "notice", "notes", "tray" };
 
     [Fact]
     public void WithoutOnlyEveryPictureIsTaken()
@@ -53,6 +53,24 @@ public class PreviewTests
         Assert.Equal(new[] { "p1-phone-today", "p2-phone-rules", "p3-phone-web", "p4-phone-report", "p5-phone-family" }, Preview.Selected(Preview.ParseOnly("phone")));
         Assert.Equal(new[] { "r1-relay-start" }, Preview.Selected(Preview.ParseOnly("relay")));
         Assert.Equal(Groups.OrderBy(g => g), Preview.Pictures.Select(p => p.Group).Distinct().OrderBy(g => g));
+    }
+
+    // The menus of the two icons beside the clock are screens too. Their pictures are made by the code that makes
+    // the menus for the icons (TrayMenus), so a picture shows the menu a person gets.
+    [Fact]
+    public void TheMenusOfTheTwoIconsBesideTheClockHaveTheirPictures()
+    {
+        Assert.Equal(new[] { "t1-tray-parent", "t2-tray-child" }, Preview.Selected(Preview.ParseOnly("tray")));
+        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", file));
+        var run = Source("Preview.cs");
+        Assert.Contains("var (menu, state) = TrayMenus.Parent(() => { });", run);
+        Assert.Contains("Menu(\"t2-tray-child\", () => TrayMenus.Child(() => { }, () => { }));", run);
+        Assert.Contains("using var bmp = TrayMenus.Picture(menu);", run);
+        // the icons make their menus in the same place, and nowhere else
+        Assert.Contains("(_icon.ContextMenuStrip, _state) = TrayMenus.Parent(OpenSettings);", Source("ParentTray.cs"));
+        Assert.Contains("_tray.ContextMenuStrip = TrayMenus.Child(ShowStatus, () => { ShowStatus(); _statusForm?.OpenAsk(); });", Source("ChildWindow.cs"));
+        Assert.DoesNotContain("new ContextMenuStrip", Source("ParentTray.cs"));
+        Assert.DoesNotContain("new ContextMenuStrip", Source("ChildWindow.cs"));
     }
 
     [Fact]

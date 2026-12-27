@@ -125,6 +125,7 @@ public static class Preview
         ("8-child-warning", "notes"), ("8b-child-last-minute", "notes"), ("8c-child-more-time", "notes"), ("8d-child-less-time", "notes"),
         ("7-child-time-is-up", "notice"), ("7b-child-time-is-up-ask", "notice"), ("7c-child-time-is-up-parent", "notice"), ("7d-child-bedtime", "notice"),
         ("7e-child-other-screen", "notice"),
+        ("t1-tray-parent", "tray"), ("t2-tray-child", "tray"),
     };
 
     // "a,b" of --only as a set; null (take everything) without it.
@@ -405,6 +406,22 @@ public static class Preview
                 info.Text = Txt.S("Well done, Kai. Save your things, see you tomorrow.", "Gut gemacht, Kai. Speichere deine Sachen, bis morgen.");
                 Shot(f, "7e-child-other-screen");
             });
+            // The menus of the two icons beside the clock, made where the icons make them (TrayMenus). A menu is
+            // drawn into its picture without being opened.
+            void Menu(string name, Func<ContextMenuStrip> make) => Try(name, new[] { name }, () =>
+            {
+                using var menu = make();
+                using var bmp = TrayMenus.Picture(menu);
+                bmp.Save(Path.Combine(outDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                done++;
+            });
+            Menu("t1-tray-parent", () =>
+            {
+                var (menu, state) = TrayMenus.Parent(() => { });
+                state.Text = TrayMenus.ParentLine(running: true); // what the icon's code writes there after its first look
+                return menu;
+            });
+            Menu("t2-tray-child", () => TrayMenus.Child(() => { }, () => { }));
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();

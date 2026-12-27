@@ -296,10 +296,8 @@ internal sealed class ChildApp : ApplicationContext
         _block = new BlockScreen(_service, () => Refresh());
         _tray = new NotifyIcon { Icon = Logo.Icon, Text = ChildState.Line(false, TimeSpan.Zero), Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
-        _tray.ContextMenuStrip = new ContextMenuStrip { ShowImageMargin = false }; // no line of it has a sign or a tick
-        MenuLook.Apply(_tray.ContextMenuStrip);
-        _tray.ContextMenuStrip.Items.Add(Txt.S("Time left", "Restzeit"), null, (_, _) => ShowStatus());
-        _tray.ContextMenuStrip.Items.Add(Txt.S("Ask for more time", "Mehr Zeit anfragen"), null, (_, _) => { ShowStatus(); _statusForm?.OpenAsk(); });
+        // the menu is made where its picture is made too (TrayMenus)
+        _tray.ContextMenuStrip = TrayMenus.Child(ShowStatus, () => { ShowStatus(); _statusForm?.OpenAsk(); });
         _poll.Tick += (_, _) => Refresh();
         _poll.Start(); // first status after 2 seconds, once the message loop runs
     }
