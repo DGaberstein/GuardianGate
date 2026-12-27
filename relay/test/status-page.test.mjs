@@ -93,13 +93,21 @@ test("nothing loops, pings or glows; the word is wiped in once, and not at all w
   }
 });
 
-test("the parts of the page: the shield, the dot word, the status, the facts, the two buttons", () => {
+test("the parts of the page: the shield, the dot word, the status, the sphere of dots, the facts, the two buttons", () => {
   const body = bodyOf(pages.en);
   assert.match(body, /<header class="head">\s*<svg class="shield" viewBox="0 0 170 150"/);
   assert.match(body, /<p class="lbl">GuardianGate<\/p>/);
   assert.match(body, /<h1 class="dh dh-xl"><span class="vh">GuardianGate relay<\/span><span class="dots"><svg class="dw" viewBox="0 0 290 70"/);
   assert.match(body, /<p class="state st-ok" role="status"><span class="led"><\/span>Running<\/p>/);
   assert.match(body, /<p class="lead">This relay connects/);
+  // the website's sphere of dots as its still picture (the whole way lit), with the three places and their names
+  const orb = /<div class="orb" role="img" aria-label="([^"]+)">([\s\S]*?)<\/div>/.exec(body);
+  assert.ok(orb, "the sphere of dots");
+  assert.equal(orb[1], "The phone sends an encrypted message to the relay. The relay passes it on to the PC and cannot read it.");
+  assert.ok(orb[2].startsWith('<svg class="orb-svg" viewBox="0 0 400 400" aria-hidden="true" focusable="false"><g data-orb-dots>'));
+  assert.deepEqual([...orb[2].matchAll(/ data-orb-at="(\w+)"/g)].map((m) => m[1]), ["phone", "relay", "pc"]);
+  assert.deepEqual([...orb[2].matchAll(/<span class="orb-tag orb-tag-(\w+)">([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]), [["phone", "Phone"], ["relay", "Relay"], ["pc", "PC"]]);
+  assert.ok(body.indexOf('class="lead"') < body.indexOf('class="orb"') && body.indexOf('class="orb"') < body.indexOf('class="ruled facts"'), "between the lead and the facts");
   const facts = /<ul class="ruled facts">([\s\S]*?)<\/ul>/.exec(body)[1];
   assert.equal(facts.match(/<li><svg class="bi" viewBox="0 0 90 90"/g).length, 3, "three facts, each with a 9 by 9 sign");
   assert.deepEqual([...facts.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Pairing", "Encrypted, not kept", "Little to keep"]);
@@ -107,7 +115,7 @@ test("the parts of the page: the shield, the dot word, the status, the facts, th
   assert.match(body, /<a class="btn" href="\/app\/#demo"><svg class="bi" [^>]*>(<circle [^>]*\/>)+<\/svg>See the demo<\/a>/);
   // every drawing is hidden from screen readers and cannot take the keyboard; the words are in the text
   const drawings = body.match(/<svg [^>]*>/g);
-  assert.equal(drawings.length, 7);
+  assert.equal(drawings.length, 8);
   for (const svg of drawings) assert.match(svg, /aria-hidden="true" focusable="false"/);
   // a dot is drawn as the website draws it: ten units apart, 3.3 for letters and signs, 3.7 for the shield
   assert.match(body, /<svg class="dw"[^>]*><circle cx="5" cy="5" r="3\.3"\/>/);
@@ -124,8 +132,8 @@ test("the page says the same in English and in German", () => {
   assert.equal(de.length, en.length);
   for (const text of ["GuardianGate relay", "Running", "Pairing", "Open the parent app", "See the demo", "Source code"]) assert.ok(en.includes(text), text);
   for (const text of ["GuardianGate-Relay", "Läuft", "Kopplung", "Eltern-App öffnen", "Demo ansehen", "Quellcode"]) assert.ok(de.includes(text), text);
-  // only the name of the product is written the same in both
-  assert.deepEqual(en.filter((text) => de.includes(text)), ["GuardianGate"]);
+  // only the name of the product and two names on the sphere are written the same in both
+  assert.deepEqual(en.filter((text) => de.includes(text)), ["GuardianGate", "Relay", "PC"]);
   assert.equal(statusPage("fr"), pages.en);
   assert.equal(pickLanguage("de-DE,de;q=0.9,en;q=0.8"), "de");
   assert.equal(pickLanguage("en-US,en;q=0.9,de;q=0.8"), "en");

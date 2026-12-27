@@ -140,8 +140,9 @@ export function designTokensCs(css) {
 // when every class and every element it names is in these lists, and it asks for no attribute: the page has no
 // disabled button and no pressed chip. relay/test/status-page.test.mjs fails when the page and the lists differ.
 export const RELAY_PAGE = {
-  classes: ["vh", "lbl", "lead", "fine", "led", "dh", "dh-xl", "dots", "dw", "shield", "btn", "btn-main", "bi", "actions", "state", "st-ok", "ruled"],
-  elements: ["html", "body", "main", "header", "footer", "h1", "h2", "p", "ul", "li", "a", "span", "div", "svg", "circle"],
+  classes: ["vh", "lbl", "lead", "fine", "led", "dh", "dh-xl", "dots", "dw", "shield", "btn", "btn-main", "bi", "actions", "state", "st-ok", "ruled",
+    "orb", "orb-svg", "orb-way", "orb-at", "orb-relay", "orb-tag", "orb-tag-phone", "orb-tag-relay", "orb-tag-pc"],
+  elements: ["html", "body", "main", "header", "footer", "h1", "h2", "p", "ul", "li", "a", "span", "div", "svg", "g", "circle"],
   keyframes: ["wipe"],
 };
 

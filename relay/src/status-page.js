@@ -1,7 +1,9 @@
 // The page a browser sees at the relay's address. It shows that the relay is up and what it does, and nothing about
 // any family. Its look is the one look of the product (design/gg.css, carried here by design.js): the dot grid, a
-// dot word, the status plate, the buttons. No scripts, no images, and no fonts but the two the relay serves itself.
+// dot word, the status plate, the buttons, and the website's sphere of dots between phone, relay and PC, as its still
+// picture. No scripts, no images, and no fonts but the two the relay serves itself.
 import { DESIGN_CSS } from "./design.js";
+import { sphereSvg } from "../../app/src/sphereModel.js";
 
 const TEXT = {
   en: {
@@ -10,6 +12,9 @@ const TEXT = {
     big: "RELAY",
     status: "Running",
     lead: "This relay connects a parent's phone with the family PC. Both only make outgoing connections, so nothing has to be opened on the home network.",
+    // the sphere of dots, in the website's words (its Connection page)
+    orb: "The phone sends an encrypted message to the relay. The relay passes it on to the PC and cannot read it.",
+    places: { phone: "Phone", relay: "Relay", pc: "PC" },
     facts: [
       ["Pairing", "A phone joins by scanning a QR code on the PC, or with its 8-character code. It works once, for 10 minutes."],
       ["Encrypted, not kept", "Messages between phone and PC are end-to-end encrypted with a key only that phone and the PC have. The relay passes them on without being able to read them, and does not store them."],
@@ -26,6 +31,8 @@ const TEXT = {
     big: "RELAY",
     status: "Läuft",
     lead: "Dieses Relay verbindet das Handy der Eltern mit dem Familien-PC. Beide bauen nur ausgehende Verbindungen auf, im Heimnetz muss nichts geöffnet werden.",
+    orb: "Das Handy schickt eine verschlüsselte Nachricht an das Relay. Das Relay reicht sie an den PC weiter und kann sie nicht lesen.",
+    places: { phone: "Handy", relay: "Relay", pc: "PC" },
     facts: [
       ["Kopplung", "Ein Handy verbindet sich, indem es einen QR-Code am PC scannt, oder mit dessen 8-stelligem Code. Er gilt einmal, 10 Minuten lang."],
       ["Verschlüsselt, nicht gespeichert", "Nachrichten zwischen Handy und PC sind Ende-zu-Ende-verschlüsselt, mit einem Schlüssel, den nur dieses Handy und der PC haben. Das Relay reicht sie weiter, ohne sie lesen zu können, und speichert sie nicht."],
@@ -100,6 +107,7 @@ main { display: grid; gap: 26px; width: min(600px, 100%); }
 .head .lbl { margin-bottom: 10px; }
 .state { justify-self: start; margin: 0; }
 .lead, .fine { max-width: none; }
+.orb { justify-self: center; max-width: 360px; }
 .facts li { display: grid; grid-template-columns: 27px minmax(0, 1fr); gap: 16px; padding: 18px 0; }
 .facts .bi { width: 27px; height: 27px; }
 .facts h2 { margin-bottom: 4px; font-size: var(--t-lg); line-height: 1.25; }
@@ -139,6 +147,7 @@ ${LAYOUT}
   </header>
   <p class="state st-ok" role="status"><span class="led"></span>${escape(t.status)}</p>
   <p class="lead">${escape(t.lead)}</p>
+  <div class="orb" role="img" aria-label="${escape(t.orb)}">${sphereSvg(true)}${["phone", "relay", "pc"].map((n) => `<span class="orb-tag orb-tag-${n}">${escape(t.places[n])}</span>`).join("")}</div>
   <ul class="ruled facts">${facts}
   </ul>
   <div class="actions">

@@ -92,6 +92,8 @@ phones from earlier versions are kept.
 - The Phones page of the settings window and the phone's pairing screen show the website's sphere of dots, with the
   way from the phone over the relay to the PC. It turns slowly only while it can be seen, and stands still for
   someone who asked for less motion.
+- The relay's start page shows the same sphere of dots between phone, relay and PC, as a still picture without any
+  script. Phones see it once the relay is deployed again.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
   are the same on the website, in the app and in the PC program.
 - The sizes of type and the corners are the website's own steps: running text in the app is 16 px, the small print
