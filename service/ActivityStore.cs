@@ -69,6 +69,10 @@ public class ActivityStore
         }
     }
 
+    // For a program that is not the service (the settings window): the day as the file has it now (UsageStore.Fresh).
+    private static readonly FreshFile<Dictionary<string, DayActivity>> OnDisk = new(() => FilePath);
+    public static DayActivity? Fresh(string sid, DateOnly day) => OnDisk.Read()?.GetValueOrDefault(Key(sid, day));
+
     public void Flush() { lock (_gate) Write(); }
 
     private DayActivity Day(string sid, DateOnly day)

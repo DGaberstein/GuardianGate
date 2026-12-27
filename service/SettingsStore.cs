@@ -248,6 +248,11 @@ public class UsageStore
 
     public int Get(string sid, DateOnly day) { lock (_gate) return _seconds.GetValueOrDefault(Key(sid, day)); }
 
+    // For a program that is not the service (the settings window): the seconds as the file has them now. A store of
+    // its own only knows the moment it was made, so its numbers would stand still while the child's time runs.
+    private static readonly FreshFile<Dictionary<string, int>> OnDisk = new(() => FilePath);
+    public static int Fresh(string sid, DateOnly day) => OnDisk.Read()?.GetValueOrDefault(Key(sid, day)) ?? 0;
+
     // The service counts every few seconds; the file is written at most every 30 seconds (and on Flush).
     public int Add(string sid, DateOnly day, int seconds)
     {

@@ -14,6 +14,9 @@ const DEFAULT_RELAY = "https://api.guardiangate.gaberstein.dev";
 const RELAY_HOSTS = ["api.guardiangate.gaberstein.dev", "guardiangate-relay.dgaberstein.workers.dev"];
 const KEY = "gg.pairing";
 const REPLY_TIMEOUT_MS = 12000;
+// Through the relay the PC sends the state by itself when it changed. The home Wi-Fi link only answers, so there
+// the app asks for the state this often.
+export const HOME_ASK_MS = 20000;
 
 // Running as the installed phone app (Capacitor) rather than a web page.
 export const isInstalledApp = () => !!globalThis.Capacitor?.isNativePlatform?.();
@@ -203,10 +206,13 @@ export class Connection {
   attach(ws, via) {
     this.ws = ws;
     this.via = via;
+    this.stopAsking();
+    if (via === "home") this.asking = setInterval(() => { this.request({ type: "get-state" }).catch(() => {}); }, HOME_ASK_MS);
     if (ws.readyState === WebSocket.OPEN) this.delay = 1000;
     ws.onopen = () => { this.delay = 1000; };
     ws.onmessage = (e) => { this.receive(e.data).catch(() => {}); };
     ws.onclose = (e) => {
+      this.stopAsking();
       this.failAll("offline");
       if (this.closed) return;
       if (e.code === 4001 || e.code === 4002) { this.closed = true; this.onStatus("removed"); return; }
@@ -238,7 +244,12 @@ export class Connection {
       else this.request({ type: "get-state" }).catch(() => {});
       return;
     }
-    if (msg.type === "notify") { this.onNotify?.(msg); return; }
+    if (msg.type === "notify") {
+      this.onNotify?.(msg);
+      // What the alert is about (a request for more time, the time being up) is on the page at once.
+      this.request({ type: "get-state" }).catch(() => {});
+      return;
+    }
     if (msg.type === "state") {
       // Remember where the PC can be reached at home, for the next connection.
       if (Array.isArray(msg.lan) && JSON.stringify(msg.lan) !== JSON.stringify(this.pairing.lan ?? [])) {
@@ -288,8 +299,15 @@ export class Connection {
     this.delay = 1000;
     const old = this.ws;
     if (old) { old.onclose = null; old.close(); }
+    this.stopAsking();
     this.failAll("offline");
     this.open();
+  }
+
+  // Ends the asking on the home link (HOME_ASK_MS): the connection closed or is being replaced.
+  stopAsking() {
+    clearInterval(this.asking);
+    this.asking = null;
   }
 
   failAll(reason) {
@@ -299,6 +317,7 @@ export class Connection {
 
   close() {
     this.closed = true;
+    this.stopAsking();
     this.failAll("offline");
     this.ws?.close();
   }

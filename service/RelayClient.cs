@@ -216,8 +216,27 @@ public static class RelayEnvelope
     }
 }
 
+// When the phones get the state again: when it is not the one that was sent last. The PC looks every 5 seconds, so
+// a change made on the PC (the settings window, gg, the child's screen) or a minute of time used is on the phones
+// within seconds, and nothing is sent while nothing changes.
+public sealed class StateFeed
+{
+    public static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
+    private string? _sent;
+
+    // True when this state differs from the one sent last; it then counts as sent.
+    // Ask before the state is sealed for a phone: sealing adds a time and an id, which differ every time.
+    public bool Changed(JsonObject state)
+    {
+        var text = state.ToJsonString();
+        if (text == _sent) return false;
+        _sent = text;
+        return true;
+    }
+}
+
 // Keeps one outgoing WebSocket to the relay (no inbound ports needed), answers phone commands,
-// and pushes a fresh state every minute. Reconnects with a growing pause when the network drops.
+// and pushes the state when it changed. Reconnects with a growing pause when the network drops.
 public class RelayClient : BackgroundService
 {
     private readonly ILogger<RelayClient> _log;
@@ -269,9 +288,13 @@ public class RelayClient : BackgroundService
             try { await ws.SendAsync(Encoding.UTF8.GetBytes(sealedText), WebSocketMessageType.Text, true, ct); }
             finally { sending.Release(); }
         }
+        // Every phone gets the state when it is not the one sent last (the first one after connecting always is).
+        var feed = new StateFeed();
         async Task PushState(CancellationToken ct)
         {
-            foreach (var phone in phones.Phones) await SendTo(phone, handler.State(), ct);
+            var state = handler.State();
+            if (!feed.Changed(state)) return;
+            foreach (var phone in phones.Phones) await SendTo(phone, state, ct);
         }
         await PushState(stop);
 
@@ -280,7 +303,7 @@ public class RelayClient : BackgroundService
         {
             while (!linked.IsCancellationRequested)
             {
-                await Task.Delay(TimeSpan.FromSeconds(60), linked.Token);
+                await Task.Delay(StateFeed.Every, linked.Token);
                 await PushState(linked.Token);
             }
         }, linked.Token);
