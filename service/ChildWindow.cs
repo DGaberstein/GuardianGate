@@ -1333,7 +1333,7 @@ internal sealed class StatusForm : Form
         var can = new[]
         {
             Txt.S("See your time and which apps you use (only their names)", "Deine Zeit sehen und welche Apps du nutzt (nur die Namen)"),
-            Txt.S("Lock the PC or give more time", "Den PC sperren oder mehr Zeit geben"),
+            Txt.S("Lock the PC, give more time or take time away for today", "Den PC sperren, mehr Zeit geben oder für heute Zeit abziehen"),
             Txt.S("Answer when you ask for more time", "Antworten, wenn du mehr Zeit anfragst"),
             Txt.S("They cannot see your screen or messages", "Deinen Bildschirm und deine Nachrichten sehen sie nicht"),
         };

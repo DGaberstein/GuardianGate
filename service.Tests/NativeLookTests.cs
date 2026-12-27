@@ -286,6 +286,23 @@ public class NativeLookTests
         Assert.Equal(Txt.S("They cannot see your screen or messages", "Deinen Bildschirm und deine Nachrichten sehen sie nicht"), list.Controls[^1].Text);
     }
 
+    // A parent can lock the PC, give more time and, since "Less time today", take time away. The child's window
+    // names all three before any of them happens; the note in the corner says it when time was taken.
+    [Fact]
+    public void TheChildsWindowSaysThatParentsCanTakeTimeAway()
+    {
+        using var window = new StatusForm(new ServiceLink(), () => { });
+        var list = (Control)typeof(StatusForm).GetField("_can", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+        var lines = list.Controls.Cast<Control>().Skip(1).Select(c => c.Text).ToList();
+        Assert.Equal(4, lines.Count);
+        Assert.Equal(Txt.S("Lock the PC, give more time or take time away for today", "Den PC sperren, mehr Zeit geben oder für heute Zeit abziehen"), lines[1]);
+        // what a phone can do to the child's time is in the list: the handler takes time away for the same command
+        // that gives it, and the parent needs no PIN for either
+        var handler = Source("CommandHandler.cs");
+        Assert.Contains("var less = RuleEngine.TakeAway(l, today, -add, used, out var taken);", handler);
+        Assert.False(CommandHandler.NeedsPin("extra-time", System.Text.Json.Nodes.JsonNode.Parse("""{"type":"extra-time","childId":"kai","minutes":-30}""")!.AsObject()));
+    }
+
     // The bar of dots in the child's window is drawn again when the time it shows changes, and not in between.
     [Fact]
     public void TheTimeBarIsDrawnOnlyWhenItChanges()

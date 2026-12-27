@@ -106,7 +106,8 @@ phones from earlier versions are kept.
 - The child's window is laid out as the website shows it: a bar with the name and the close sign, the greeting in
   dots, the time left on a display panel with its bar of dots, then the two buttons and the two lists. The choices
   of "Ask for more time" are chips. The window is a little lower than before, and its bar of dots is drawn only
-  when the time changes. It says that parents see which apps are used, and only their names.
+  when the time changes. It says that parents see which apps are used, and only their names, and that they can
+  lock the PC, give more time or take time away for today.
 - The warning note in the corner stands still, as the website shows it: a raised panel with the number in dots, a
   bold line and one line under it. Nothing on it blinks or runs down, and it is not drawn 25 times a second any
   more. The number is white, orange in the last minute and when a parent took time away, red for the last
