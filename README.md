@@ -32,6 +32,8 @@ What it does not do: no hidden screenshots, no keystroke logging, no reading cha
 
 All pictures are made by `GuardianGate.exe --preview-shots docs/screens` with one sample family (Kai and Mia) and a fixed sample date, so a picture only changes when its screen does. `--only <name or group>` takes just the named pictures; nothing appears on the desktop while they are taken. The relay's start page (`r1-relay-start.png`) is written to a file first: `node tools/render-status-page.mjs <file>`, then set `GG_SHOT_RELAY_PAGE` to that file and take `--only relay`.
 
+`GuardianGate.exe --preview-perf <file.json>` measures the same screens with the same sample family, also without showing anything on the desktop: how long each window takes to open, a tab change, what an open window costs while nothing happens, and whether every page fits at 11 screen sizes from a small phone to a 4K screen. It takes about 10 minutes (`--runs 1`: about 3). `node tools/perf-report.mjs <before.json> <after.json>` prints two runs side by side.
+
 To try every screen yourself without installing anything: `GuardianGate-Setup.exe --preview`. It uses sample children, needs no administrator rights and changes nothing on the PC. The phone app's preview is at https://api.guardiangate.gaberstein.dev/app/#demo.
 
 ## Install
@@ -65,7 +67,7 @@ Updates arrive by themselves, also while the child is signed in and without anyo
 | `service.Tests/` | xUnit tests: rules and weekly plan, parent sign-in, sign-out decisions, activity and reports, settings upgrades, the rules editor, web filter, phone commands | Run by `build-release.ps1` |
 | `relay/` | Cloudflare Worker and Durable Objects: pairs phones with the PC by an 8-character code, passes messages, tells phones whether the PC is online, and serves the phone app at `/app/` | Deployed at https://api.guardiangate.gaberstein.dev |
 | `app/` | React + Vite phone app for the parent (English/German, always dark), as a web app and as an installed app (Capacitor, `app/NATIVE.md`). `#demo` shows the design preview with sample data | Connected to the PC through the relay, or directly at home |
-| `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing | |
+| `tools/` | `phone-sim.mjs`, a command-line stand-in for the phone, for testing; `design-sync.mjs` for the look (see `design/`); `render-status-page.mjs` and `perf-report.mjs` for the pictures and the measuring run; `check-version.mjs` and `check-locks.mjs`, the build's checks of the version number and the lock files; `ReleaseSigner/`, which makes the release key and signs a release | |
 | `installer/` | `build-release.ps1` and the testing guide | |
 | `design/` | `gg.css`, the one look of every screen, taken from the website's stylesheet (a dated copy is in `design/website/`); `node tools/design-sync.mjs` carries it into the PC program and the relay. Also the early design sketches | The build stops when the program or the relay differs from `gg.css` |
 
