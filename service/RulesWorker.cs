@@ -42,6 +42,7 @@ public class RulesWorker : BackgroundService
     private string? _timeZone;
     private DateTime _dnsChecked = DateTime.MinValue;
     private DateTime _heartbeat = DateTime.MinValue;
+    private DateTime _folderNoteChecked = DateTime.MinValue; // folder-note.json is read every 10 minutes
     private static readonly TimeSpan ProblemEvery = TimeSpan.FromHours(1);
     private DateTime _problemTold = DateTime.MinValue;
     private readonly HashSet<string> _childProblems = new();
@@ -117,6 +118,15 @@ public class RulesWorker : BackgroundService
         var day = ClockGuard.Day(now, _lastKnown);
         _lastKnown = ClockGuard.Next(now, _lastKnown, elapsed);
         if (_clockTicks++ % 12 == 0) SaveClock(_lastKnown.Value); // about once a minute
+
+        // The data folder was taken back from another owner (FolderNote): whoever owned it could have changed the
+        // paired phones or the parent PIN, so the parent is told once a day for a week.
+        if (DateTime.UtcNow - _folderNoteChecked >= TimeSpan.FromMinutes(10))
+        {
+            _folderNoteChecked = DateTime.UtcNow;
+            if (FolderNote.Read() is { How: "taken-back" } note && note.Fresh(DateTime.UtcNow))
+                _alerts.Raise(AlertKinds.Problem, "", ProblemDetails.Folder, onceKey: ProblemDetails.Folder);
+        }
 
         FamilySettings settings;
         try { settings = _settings.Load(); }

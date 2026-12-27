@@ -217,6 +217,7 @@ export const LIVE = {
     ntf_problem_admin: "{child} has an administrator account, so GuardianGate can be switched off from it. Make it a standard account on the PC.",
     ntf_problem_clock: "The PC's clock was set back. GuardianGate keeps counting the day it knew. Check the date and time on the PC.",
     ntf_problem_window: "GuardianGate's window on {child}'s screen is not running, although GuardianGate keeps starting it. The time still counts and the PC still signs out at the end, but without a warning before. Have a look at the PC.",
+    ntf_problem_folder: "GuardianGate's data folder on the PC had been made by another account. GuardianGate took it back and kept the settings. Check the paired phones and the parent PIN on the PC.",
     // the PC-only pages (PcPages.jsx)
     pc_remove_name_their_rules: "Remove {name}? Their rules end at once; the Windows account stays.",
     pc_stop_protecting_name: "Stop protecting {name}",
@@ -522,6 +523,7 @@ export const LIVE = {
     ntf_problem_admin: "{child} hat ein Administrator-Konto, darum kann GuardianGate damit ausgeschaltet werden. Mach es am PC zu einem Standard-Konto.",
     ntf_problem_clock: "Die Uhr des PCs wurde zurückgestellt. GuardianGate zählt weiter für den Tag, den es kannte. Prüfe Datum und Uhrzeit am PC.",
     ntf_problem_window: "Das GuardianGate-Fenster auf dem Bildschirm von {child} läuft nicht, obwohl GuardianGate es immer wieder startet. Die Zeit zählt weiter und der PC meldet sich am Ende ab, aber ohne Warnung vorher. Schau am PC nach.",
+    ntf_problem_folder: "Der Datenordner von GuardianGate am PC war von einem anderen Konto angelegt worden. GuardianGate hat ihn zurückgeholt und die Einstellungen behalten. Prüfe am PC die verbundenen Handys und die Eltern-PIN.",
     // the PC-only pages (PcPages.jsx)
     pc_remove_name_their_rules: "{name} entfernen? Die Regeln enden sofort; das Windows-Konto bleibt.",
     pc_stop_protecting_name: "{name} nicht mehr schützen",

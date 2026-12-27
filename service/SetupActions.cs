@@ -59,6 +59,8 @@ public static class SetupActions
     public static void Install(IProgress<string> step, bool keepOld = false)
     {
         Preview.Guard(Txt.S("installing", "Installieren"));
+        bool wasInstalled;
+        using (var sc = Find()) wasInstalled = sc != null;
         step.Report(Txt.S("Stopping the old version", "Alte Version wird beendet"));
         StopService();
         StopOtherCopies();
@@ -79,6 +81,7 @@ public static class SetupActions
         Scm.CreateOrUpdate(ServiceName, "GuardianGate", $"\"{InstalledExe}\"");
         Run(SystemTool("sc.exe"), "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
         Run(SystemTool("sc.exe"), "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
+        if (ProtectedFolder.Custom == null) CheckDataFolder(wasInstalled, step);
         ProtectedFolder.Ensure();
         // The service unpacks its native files into the data folder (SYSTEM and administrators only), not into the
         // system temp folder where a normal user could put files first. The folder inherits the protected rights.
@@ -95,6 +98,37 @@ public static class SetupActions
         step.Report(Txt.S("Starting protection", "Schutz wird gestartet"));
         StartService();
         try { if (Environment.UserInteractive && !Environment.UserName.EndsWith('$')) Process.Start(new ProcessStartInfo(InstalledExe, TrayArgument) { UseShellExecute = false }); } catch (Exception) { } // the icon now, not only after the next sign-in
+    }
+
+    // A data folder that another account made or owns (FolderRights). Before the first install it is moved aside and
+    // Ensure makes a new one; later it holds the parent's settings and is taken back in place. The bundle folder is
+    // emptied while the service is stopped, so the service unpacks its own files again. The step texts name no
+    // account: an update writes them to update.log.
+    private static void CheckDataFolder(bool wasInstalled, IProgress<string> step)
+    {
+        var dir = ProtectedFolder.Dir;
+        switch (FolderRights.DataFolderStep(wasInstalled, FolderRights.Judge(dir)))
+        {
+            case DataStep.SetAside:
+                var aside = FolderRights.SetAside(dir, DateTime.Now);
+                step.Report(Txt.S("A data folder that GuardianGate did not make was moved aside: ", "Ein Datenordner, den GuardianGate nicht angelegt hat, wurde beiseitegelegt: ") + aside);
+                ProtectedFolder.Ensure();
+                FolderNote.Write(new FolderNote(DateTime.UtcNow, "set-aside", BundleCleared: true));
+                return;
+            case DataStep.TakeBack:
+                FolderRights.TakeBack(dir);
+                ClearBundle(dir, new FolderNote(DateTime.UtcNow, "taken-back", BundleCleared: false));
+                return;
+        }
+        // Ensure took the folder back while the service ran and could not empty the bundle folder then.
+        if (FolderNote.Read() is { BundleCleared: false } note) ClearBundle(dir, note);
+    }
+
+    private static void ClearBundle(string dataDir, FolderNote note)
+    {
+        try { if (Directory.Exists(BundleDir(dataDir))) Directory.Delete(BundleDir(dataDir), recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; } // the next setup or update tries again
+        FolderNote.Write(note with { BundleCleared = true });
     }
 
     internal static string BundleDir(string dataDir) => Path.Combine(dataDir, "bundle");

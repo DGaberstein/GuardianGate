@@ -69,21 +69,29 @@ public static class ProtectedFolder
     public static string Dir => Custom
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GuardianGate");
 
+    // The folder exists, belongs to SYSTEM or Administrators and only they may touch it (FolderRights). A folder made
+    // here is made with its owner and rights in one step. A folder that is already so is only read, not written.
     public static void Ensure()
     {
-        Directory.CreateDirectory(Dir);
-        if (Custom != null) return; // trial/test folder: keep normal permissions
+        if (Custom != null) { Directory.CreateDirectory(Dir); return; } // trial/test folder: keep normal permissions
         var info = new DirectoryInfo(Dir);
-        var security = info.GetAccessControl();
-        security.SetAccessRuleProtection(true, false); // drop inherited rules, which include normal users
-        foreach (var sid in new[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
+        if (!info.Exists)
         {
-            security.AddAccessRule(new FileSystemAccessRule(
-                new SecurityIdentifier(sid, null), FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None, AccessControlType.Allow));
+            try { FileSystemAclExtensions.Create(info, FolderRights.Wanted()); }
+            catch (IOException) { } // made by another process at the same moment: checked below like any other
+            info.Refresh();
         }
-        info.SetAccessControl(security);
+        SecurityIdentifier? owner = null;
+        try
+        {
+            var now = info.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (FolderRights.IsAsWanted(now)) return;
+            owner = now.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        }
+        catch (UnauthorizedAccessException) { } // its owner shut administrators out: not ours
+        FolderRights.TakeBack(Dir);
+        if (!FolderRights.Trusted(owner))
+            FolderNote.Write(new FolderNote(DateTime.UtcNow, "taken-back", BundleCleared: false));
     }
 }
 

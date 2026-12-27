@@ -29,6 +29,7 @@ public static class ProblemDetails
     public const string AdminChild = "admin";    // a linked child has an administrator account
     public const string Clock = "clock";         // the PC's clock was set back
     public const string Window = "window";       // GuardianGate's window on the child's screen is kept from running
+    public const string Folder = "folder";       // the data folder had another owner and was taken back (FolderNote)
 }
 
 public record Alert(string Kind, string ChildSid, string? Detail, DateTime AtUtc);

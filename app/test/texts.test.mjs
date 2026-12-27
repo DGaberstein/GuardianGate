@@ -54,7 +54,7 @@ test("a problem alert about an administrator child has its own texts", () => {
 test("every detail of a problem alert has its own texts in English and German", () => {
   const block = /class ProblemDetails\s*\{([\s\S]*?)\n\}/.exec(alerts)[1];
   const details = [...block.matchAll(/const string \w+ = "([^"]+)"/g)].map((m) => m[1]);
-  for (const d of ["settings", "admin", "clock", "window"]) assert.ok(details.includes(d), d);
+  for (const d of ["settings", "admin", "clock", "window", "folder"]) assert.ok(details.includes(d), d);
   for (const d of details.filter((d) => d !== "settings")) {
     assert.equal(notifyKey("problem", d), "ntf_problem_" + d);
     for (const lang of ["en", "de"]) {
