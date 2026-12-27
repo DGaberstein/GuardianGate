@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using GuardianGate.Service;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -123,6 +124,29 @@ public class PhonePinTests : IDisposable
         var h = Phone();
         Assert.Null(Err(h.Handle("""{"type":"extra-time","childId":"kai","minutes":15}""", true, "p1")));
         Assert.Null(Err(h.Handle("""{"type":"update-child","childId":"kai","locked":true}""", true, "p1")));
+    }
+
+    // What only the PC itself does: the settings window's own commands (PcBridge) for the parent PIN, pairing and
+    // removing phones, protection on and off, updates, the home link, adding a child with a Windows account and
+    // uninstalling. None of them is a command a phone can send, with or without the PIN.
+    [Fact]
+    public void WhatOnlyThePcDoesIsNoCommandAPhoneCanSend()
+    {
+        SetPin();
+        var h = Phone();
+        var settings = Path.Combine(_dir, "settings.json");
+        var before = File.ReadAllText(settings);
+        var bridge = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "PcBridge.cs"));
+        var pcOnly = Regex.Matches(bridge, @"case ""([a-z-]+)"":").Select(m => m.Groups[1].Value).Distinct().ToList();
+        foreach (var name in new[] { "set-pin", "clear-pin", "pair-phone", "remove-phone", "set-protection", "set-auto-update", "set-local-link", "add-child", "open-uninstall" })
+            Assert.Contains(name, pcOnly); // the commands of the bridge were found
+        foreach (var name in pcOnly)
+        {
+            var r = h.Handle($$"""{"type":"{{name}}","pin":"{{Pin}}","on":false,"id":"p1","sid":"{{Kai}}","text":"x"}""", fromPhone: true, phoneId: "p1");
+            Assert.Equal("unknown type", Err(r));
+        }
+        Assert.Equal(before, File.ReadAllText(settings)); // nothing was changed, the parent PIN included
+        Assert.NotNull(_store.Load().ParentPin);
     }
 
     [Fact]

@@ -28,7 +28,14 @@ public sealed class FakePcHost : IPcHost
         WebCalls.Add((sid, settings));
         return true;
     }
-    public List<string> ApplyDns(string? level) => new();
+    public List<string?> DnsLevels { get; } = new(); // each time the whole-PC filter was put in force, and with which level
+    public bool DnsFails { get; set; }
+    public List<string> ApplyDns(string? level)
+    {
+        if (DnsFails) throw new InvalidOperationException("netsh cannot be started");
+        DnsLevels.Add(level);
+        return new();
+    }
     public int Hardened { get; private set; }
     public void Harden() => Hardened++;
     public List<string> Reports { get; } = new();
@@ -320,6 +327,26 @@ public class RulesWorkerLoopTests : IDisposable
         _children.Report(Session, Kai, overlayShown: false, overlayInFront: false, _host.Now, app: "Firefox");
         TickAt(TimeSpan.Zero);
         Assert.DoesNotContain(AlertsSent(), a => a.Kind == AlertKinds.OtherBrowser);
+    }
+
+    [Fact]
+    public void TheWholePcFilterIsPutInForceByTheRulesButNotOnEveryPass()
+    {
+        _store.Update(s => s with { DnsFilter = "family" });
+        TickAt(TimeSpan.Zero);
+        Assert.Equal(new string?[] { "family" }, _host.DnsLevels); // the first pass after the service started
+        TickAt(TimeSpan.FromSeconds(5));
+        TickAt(TimeSpan.FromSeconds(10));
+        Assert.Single(_host.DnsLevels); // then once a minute by the PC's own clock, not every 5 seconds
+    }
+
+    [Fact]
+    public void AProblemWithTheWholePcFilterDoesNotStopTheRules()
+    {
+        _host.DnsFails = true;
+        RunUntil(10, windowInFront: false);
+        Assert.Equal(15, _usage.Get(Kai, Day)); // the time is counted all the same
+        Assert.Equal(new[] { Session }, _host.Started);
     }
 
     [Fact]
