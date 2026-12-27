@@ -22,6 +22,11 @@ phones from earlier versions are kept.
 - The child's window says when GuardianGate is not answering, shows the website rule that is really set, and shows
   names in any script.
 - A clock set back does not start a new day; the parent hears about it.
+- When GuardianGate's window on the child's screen is kept from running for 2 minutes (ended again and again, held
+  still, or its place taken by another program), the parent's phones are told and the 7-day report says so, once a
+  day. The time still counts meanwhile, and the PC still goes to the sign-in screen when it is up.
+- GuardianGate takes no startup hook from the environment (`DOTNET_STARTUP_HOOKS`), so no file can be loaded into
+  its windows that way.
 - Browser rules and system protection are checked again on a timer. Setup warns about accounts without rules and
   about children with administrator accounts.
 - Turning the whole-PC filter off puts back exactly the DNS and browser settings that were there; public secure-DNS
@@ -54,6 +59,9 @@ phones from earlier versions are kept.
 
 ### Safety of the settings
 - The last good rules are kept and used when the settings file is damaged; the parent is told.
+- The service keeps running when no copy of the settings can be read: the look for updates no longer ends it.
+- The settings window takes no WebView2 switches from the environment (another browser program, another profile
+  folder, remote debugging).
 - One child's problem does not stop the rules for the others. Every program that saves the settings takes the same lock.
 - Fields written by a newer version are kept by an older one.
 - A second "time is up" alert comes after more time was given; time counts once when a child has two sessions.

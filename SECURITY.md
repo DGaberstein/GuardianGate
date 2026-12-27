@@ -28,11 +28,15 @@ want to be.
 
 ## What is known and not a hole
 
-These are written down in the README and cannot be fixed inside Windows alone:
+These are written down here or in the README and cannot be fixed inside Windows alone:
 
 - A child account that is a Windows administrator can turn everything off.
 - Someone who can start the PC from a USB stick or change the BIOS/UEFI settings can get around it.
 - Website rules per child work in Edge and Chrome only; other browsers are reported to the parent, not blocked.
+- GuardianGate's window in a child's session runs as the child, so Windows lets the child's own programs reach into
+  it. A program put into it can say that the notice is up without showing it. That gains the wait for a parent each
+  time (3 minutes for the first two times a day, 30 seconds after that); then the PC goes to the sign-in screen,
+  and the day's report says so. The time itself is counted by the service, not by that window.
 - A VPN, or a secure-DNS server that is not on the block list, can go around the whole-PC web filter.
 
 ## Supported versions
