@@ -11,9 +11,13 @@ namespace GuardianGate.Service;
 // the tray, the window header and the phone app's icons.
 public static class Logo
 {
+    // The mark keeps its own colours, written here and in Svg() below, and does not read them from the look
+    // (DesignTokens): the icon files of the program and of the phone app are made from this drawing once
+    // (--make-icons) and are part of the repository, so the mark must not change by itself when a token does.
+    // Its purple is the look's accent (--accent); a test fails when the two differ, and the icons are then made
+    // again. The tile is a little lighter than the page (--bg), so the mark can be seen on it.
     private static readonly Color Tile = Color.FromArgb(8, 8, 9);
     private static readonly Color Violet = Color.FromArgb(160, 118, 255);
-    private static readonly Color Pink = Color.FromArgb(160, 118, 255);
 
     // The shield and the check in a 0..1 square.
     private static readonly PointF[] Shield =

@@ -182,7 +182,9 @@ test("what differs from the website on purpose is in the stylesheet", () => {
   assert.ok(ratio(t.get("bad"), "#0b0b0d") >= 4.5);
   // 5. select and textarea are drawn as the field
   for (const selector of ["textarea.field", "select.field"]) assert.ok(all.some((r) => r.selector === selector), selector);
-  // 6. green, orange and red are for the lamp of a status and for errors; the accent is the purple
+  // 6. green, orange and red are for the lamp of a status and for errors; the accent is the purple. The one more
+  //    place, the number of the PC program's note in the corner, is written down with the differences
+  assert.match(gg.slice(0, gg.indexOf(":root")), /6\. --good, --warm and --bad are only for the small lamp[\s\S]*the number of the note in the corner of the child's screen/);
   assert.equal(t.get("accent"), "#a076ff");
   const coloured = all.filter((r) => /var\(--(good|warm)\)/.test(r.body ?? "")).map((r) => r.selector);
   for (const selector of coloured) assert.match(selector, /\.led\b/, selector);

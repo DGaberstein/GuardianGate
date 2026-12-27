@@ -42,6 +42,23 @@ test("the app's dot letters are the PC program's", () => {
   assert.deepEqual(Object.keys(pc).filter((letter) => !(letter in GLYPHS)).sort(), [" ", "\u00b7", "\u2013"].sort());
 });
 
+// The relay's start page has a fourth copy: the letters of its one dot word, the shield and five signs are written
+// out in the page's own file, because the page runs no script. It is read as text here, like the website's copy.
+test("the relay's start page draws the same letters, shield and signs", () => {
+  const page = read("relay/src/status-page.js");
+  const own = (name) => new Function(`return ${new RegExp(`const ${name} = ([\\[{][\\s\\S]*?\\n[\\]}]);`).exec(page)[1]}`)();
+  const letters = own("GLYPHS"), signs = own("SIGNS");
+  assert.deepEqual(Object.keys(letters).sort(), ["A", "E", "L", "R", "Y"]);
+  for (const [letter, rows] of Object.entries(letters)) assert.deepEqual(rows, GLYPHS[letter], `"${letter}"`);
+  assert.deepEqual(own("SHIELD"), SHIELD);
+  assert.deepEqual(Object.keys(signs).sort(), ["key", "link", "lock", "phone", "play"]);
+  for (const [name, rows] of Object.entries(signs)) assert.deepEqual(rows, SIGNS[name], name);
+  // the page's dot word is written with letters it has (one that is missing would be drawn as another letter)
+  const words = [...page.matchAll(/\bbig: "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(words.length >= 2, "the word in English and in German");
+  for (const word of words) for (const letter of word) assert.ok(letters[letter], `"${letter}" of ${word}`);
+});
+
 test("every letter is seven rows of dots and gaps, each row of one width", () => {
   for (const [letter, rows] of Object.entries(GLYPHS)) {
     assert.equal(rows.length, 7, letter);

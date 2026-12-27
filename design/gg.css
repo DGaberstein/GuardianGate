@@ -20,7 +20,10 @@
       reading (read), the dots that cross from the phone to the PC (send), the panel that flashes (flash).
    4. Danger buttons (.btn-danger), which the website does not have.
    5. The app keeps its own controls (select, textarea, date and time fields), drawn as the website's field (.field).
-   6. --good, --warm and --bad are only for the small lamp in a status and for errors. Purple stays the accent.
+   6. --good, --warm and --bad are only for the small lamp in a status and for errors, and for one thing the website
+      draws white: the number of the note in the corner of the child's screen (.pc-note, the PC program's
+      WarningToast). It is orange in the last minute and when a parent took time away, red in the last 30 seconds
+      and green when a parent gave more time; at 10 and 5 minutes it is white. Purple stays the accent.
 
    What is not here
    - The website's own page: header, footer, bands, tabs, the search window and the pictures of the product. Also

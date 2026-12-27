@@ -107,7 +107,8 @@ public static class WebUi
 // A window with the web page in it: a black Windows title bar, no white flash while it loads.
 internal sealed class WebWindow : Form
 {
-    private readonly WebView2 _view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(6, 6, 7) };
+    // the page's own background (design/gg.css, --bg) behind the page and around it, so nothing flashes while it loads
+    private readonly WebView2 _view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = DesignTokens.Bg };
     private readonly PcBridge _bridge;
     private readonly string _page;
 
@@ -154,7 +155,7 @@ internal sealed class WebWindow : Form
     public WebWindow(string title, string page = "")
     {
         _page = page;
-        Text = TitleWithVersion(title); Icon = Logo.Icon; BackColor = Color.FromArgb(6, 6, 7);
+        Text = TitleWithVersion(title); Icon = Logo.Icon; BackColor = DesignTokens.Bg;
         StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(1080, 760); MinimumSize = new Size(720, 520);
         _bridge = new PcBridge(this);
         Controls.Add(_view);
@@ -165,7 +166,7 @@ internal sealed class WebWindow : Form
         HandleCreated += (_, _) =>
         {
             // a dark title bar (Windows 10 2004+) in the page's black (Windows 11)
-            try { var on = 1; DwmSetWindowAttribute(Handle, 20, ref on, 4); var black = 0x00070606; DwmSetWindowAttribute(Handle, 35, ref black, 4); } catch (Exception) { }
+            try { var on = 1; DwmSetWindowAttribute(Handle, 20, ref on, 4); var black = ColorTranslator.ToWin32(DesignTokens.Bg); DwmSetWindowAttribute(Handle, 35, ref black, 4); } catch (Exception) { }
         };
         Load += async (_, _) => await Start();
     }

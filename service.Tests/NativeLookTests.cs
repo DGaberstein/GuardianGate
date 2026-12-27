@@ -40,11 +40,48 @@ public class NativeLookTests
 
     [Theory]
     [InlineData("UiKit.cs")] [InlineData("RulesEditor.cs")] [InlineData("ChildWindow.cs")]
-    [InlineData("SetupUi.cs")] [InlineData("SettingsUi.cs")] [InlineData("InApp.cs")]
+    [InlineData("SetupUi.cs")] [InlineData("SettingsUi.cs")] [InlineData("InApp.cs")] [InlineData("WebUi.cs")]
     public void NoWindowWritesAColourAsNumbers(string file)
     {
         var literal = Regex.Match(Source(file), @"Color\.FromArgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*\d+\s*)?\)");
         Assert.False(literal.Success, $"{file}: {literal.Value}");
+    }
+
+    // The same for every other file of the program. Two files may write a colour as numbers: the tokens themselves,
+    // and the mark, whose icon files are made from its drawing once and must not change when a token does.
+    [Fact]
+    public void OnlyTheTokensAndTheMarkWriteAColourAsNumbers()
+    {
+        var own = new[] { "DesignTokens.cs", "Logo.cs" };
+        var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service"), "*.cs");
+        Assert.True(files.Length > 40, "the program's source files were found");
+        foreach (var file in files.Where(f => !own.Contains(Path.GetFileName(f))))
+        {
+            var text = File.ReadAllText(file);
+            var literal = Regex.Match(text, @"Color\.FromArgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*\d+\s*)?\)|ColorTranslator\.FromHtml\(|0x00[0-9a-fA-F]{6}\s*;\s*DwmSetWindowAttribute");
+            Assert.False(literal.Success, $"{Path.GetFileName(file)}: {literal.Value}");
+        }
+        // the settings window: its background and its title bar are the page's (--bg)
+        var web = Source("WebUi.cs");
+        Assert.Contains("DefaultBackgroundColor = DesignTokens.Bg", web);
+        Assert.Contains("BackColor = DesignTokens.Bg;", web);
+        Assert.Contains("var black = ColorTranslator.ToWin32(DesignTokens.Bg);", web);
+        Assert.Equal(0x00070606, ColorTranslator.ToWin32(DesignTokens.Bg)); // what Windows is given for the title bar
+    }
+
+    // The mark's purple is the look's accent. The mark writes it as numbers (its icon files are made from it), so
+    // when the accent changes this fails, and the icons are made again with --make-icons.
+    [Fact]
+    public void TheMarksPurpleIsTheLooksAccent()
+    {
+        var mark = Source("Logo.cs");
+        var violet = Regex.Match(mark, @"Color Violet = Color\.FromArgb\((\d+), (\d+), (\d+)\);");
+        Assert.True(violet.Success, "Logo.Violet");
+        Assert.Equal(DesignTokens.Accent.ToArgb(), Color.FromArgb(int.Parse(violet.Groups[1].Value), int.Parse(violet.Groups[2].Value), int.Parse(violet.Groups[3].Value)).ToArgb());
+        var accent = $"#{DesignTokens.Accent.R:x2}{DesignTokens.Accent.G:x2}{DesignTokens.Accent.B:x2}";
+        Assert.Contains($"stop-color=\\\"{accent}\\\"", mark); // the phone app's icon, written by Svg()
+        // it says why it keeps its own colours
+        Assert.Contains("The mark keeps its own colours", mark);
     }
 
     [Theory]
