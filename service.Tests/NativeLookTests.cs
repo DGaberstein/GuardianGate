@@ -255,6 +255,56 @@ public class NativeLookTests
         Assert.Single(Regex.Matches(bar, @"\bInvalidate\("));
     }
 
+    // The warning note stands still. One timer takes it away after 10 seconds; nothing draws it again in between,
+    // so nothing on it can blink or run down.
+    [Fact]
+    public void TheWarningNoteStandsStill()
+    {
+        Assert.DoesNotContain("Interval = 40", Source("ChildWindow.cs"));
+        var note = ClassSource("ChildWindow.cs", "WarningToast", "sealed class LockForm");
+        Assert.Equal(new[] { "Timer _end = new() { Interval = Life }" }, Regex.Matches(note, @"Timer \w+ = new\(\)[^;]*").Select(m => m.Value));
+        Assert.Contains("private const int Life = 10000;", note);
+        Assert.Contains("_end.Tick += (_, _) => { _end.Stop(); FadeOut(); };", note);
+        Assert.DoesNotContain("TickCount64 / 500", note); // the blinking in the last minute
+        Assert.DoesNotContain("Math.Cos", note);          // the ring of dots that ran down
+        Assert.DoesNotContain("ToUpper(", note);          // the title is in plain letters
+        // the pointer on the note holds it
+        Assert.Contains("MouseEnter += (_, _) => { _hover = true; Hold(); Invalidate(); };", note);
+        // it still does not take the keyboard, stays on top, comes on the screen in use, with its sound, and is read out
+        Assert.Contains("protected override bool ShowWithoutActivation => true;", note);
+        Assert.Contains("cp.ExStyle |= 0x00000008 /* topmost */ | 0x08000000 /* no activate */ | 0x00000080 /* not in Alt+Tab */;", note);
+        Assert.Contains("Screen.FromPoint(Cursor.Position)", note);
+        Assert.Contains("AccessibleName = $\"{title}. {body}\"; AccessibleRole = AccessibleRole.Alert;", note);
+        Assert.Contains("if (!Preview.On) System.Media.SystemSounds.Exclamation.Play();", Source("ChildWindow.cs"));
+    }
+
+    // The colour of a note's number says how urgent it is: white, orange for the last minute, red for the last 30
+    // seconds, green when a parent gave more time.
+    [Fact]
+    public void TheNumberOfANoteSaysHowUrgentItIs()
+    {
+        using var ten = WarningToast.ForStep(600, 600);
+        using var five = WarningToast.TimeLeft(5);
+        using var one = WarningToast.ForStep(60, 60);
+        using var half = WarningToast.ForStep(30, 30);
+        using var more = WarningToast.Answer(true, 30);
+        using var no = WarningToast.Answer(false, 0);
+        Assert.Equal(Ui.Dot, ten.Number);
+        Assert.Equal(Ui.Dot, five.Number);
+        Assert.Equal(Ui.Warm, one.Number);
+        Assert.Equal(Ui.Danger, half.Number);
+        Assert.Equal(Ui.Good, more.Number);
+        Assert.Equal(Ui.Muted, no.Number);
+        foreach (var note in new[] { ten, five, one, half, more, no })
+        {
+            Assert.Equal(Ui.Raised, note.BackColor);                    // the website's raised panel
+            Assert.Equal(AccessibleRole.Alert, note.AccessibleRole);
+            Assert.False(string.IsNullOrEmpty(note.AccessibleName));
+            Assert.InRange(note.Width, 180, 460);                       // as wide as its words, never across the screen
+            Assert.InRange(note.Height, 75, 130);
+        }
+    }
+
     // A picture shows a window as the screen does: what lies in front is in front. (Windows draws the controls of
     // one parent into a picture the other way round.)
     [Fact]

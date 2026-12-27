@@ -1350,17 +1350,26 @@ internal static class ForegroundApp
     }
 }
 
-// A small note in the corner that does not take the keyboard away from what the child is doing: a dark glass
-// card with the minutes left in glowing dots, a short line, and a thin bar that runs down until it goes away.
-// Violet as usual, amber in the last minute, teal when a parent gave more time. Hover pauses it; click closes it.
+// A small note in the corner that does not take the keyboard away from what the child is doing, as the website
+// draws it (.pc-note): a raised panel with a thin bright edge, a number in dots, a bold line and one line under it.
+// It stands still: nothing on it blinks, moves or counts down. The number is white, orange in the last minute, red
+// for the last 30 seconds and green when a parent gave more time. One timer takes the note away after 10 seconds;
+// it stops while the pointer is on the note. A click closes the note.
 internal sealed class WarningToast : Form
 {
     private const int Life = 10000;
+    private const float NumberDot = 3.6f; // dots of this size make a number 39 px high
+    private const int PadX = 22, PadY = 18, Gap = 18, TextWidth = 320, NumberMin = 34;
+    private const TextFormatFlags TextFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
     private readonly string _dots, _title, _body;
-    private readonly Color _accent;
-    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 40 };
-    private int _left = Life;
-    private bool _hover;
+    private readonly Font _titleFont = Ui.Body(12f, FontStyle.Bold), _bodyFont = Ui.Body(10.5f);
+    private readonly Rectangle _titleBox, _bodyBox;
+    private readonly PointF _dotsAt;
+    private readonly System.Windows.Forms.Timer _end = new() { Interval = Life };
+    private int _left = Life;  // how long the note still stays, in milliseconds
+    private long _since;       // when its timer was last started
+    private bool _hover, _going;
+    internal Color Number { get; }
     protected override bool ShowWithoutActivation => true;
 
     // Always on top without taking the keyboard (setting TopMost would activate the window).
@@ -1378,7 +1387,7 @@ internal sealed class WarningToast : Form
     // The note for one step of Warnings: 30 seconds, or the minutes left (rounded) for the other steps.
     public static WarningToast ForStep(int step, int secondsLeft) => step <= 30
         ? new(Math.Max(1, secondsLeft).ToString(CultureInfo.InvariantCulture), Txt.S("30 seconds left", "Noch 30 Sekunden"),
-              Txt.S("Save your work now.", "Speichere jetzt deine Sachen."), Ui.Danger, urgent: true)
+              Txt.S("Save your work now.", "Speichere jetzt deine Sachen."), Ui.Danger)
         : TimeLeft(Math.Max(1, (secondsLeft + 30) / 60));
 
     // The note 10, 5 and 1 minute before the end.
@@ -1386,49 +1395,81 @@ internal sealed class WarningToast : Form
         minutes.ToString(CultureInfo.InvariantCulture),
         minutes == 1 ? Txt.S("1 minute left", "Noch 1 Minute") : Txt.S($"{minutes} minutes left", $"Noch {minutes} Minuten"),
         minutes <= 1 ? Txt.S("Save your work now.", "Speichere jetzt deine Sachen.") : Txt.S("Time to save your work and finish up.", "Zeit, deine Sachen zu speichern und zum Ende zu kommen."),
-        minutes <= 1 ? Ui.Danger : Ui.Accent, urgent: minutes <= 1);
+        minutes <= 1 ? Ui.Warm : Ui.Dot);
 
     // A parent's answer to "Ask for more time".
     public static WarningToast Answer(bool yes, int minutes) => yes
         ? new("+" + minutes.ToString(CultureInfo.InvariantCulture), Txt.S($"{minutes} more minutes", $"{minutes} Minuten mehr"), Txt.S("Your parent said yes.", "Deine Eltern haben Ja gesagt."), Ui.Good)
         : new("-", Txt.S("Not this time", "Diesmal nicht"), Txt.S("Your parent said no. Let's talk about it.", "Deine Eltern haben Nein gesagt. Redet darüber."), Ui.Muted);
 
-    private readonly bool _urgent;
-
-    public WarningToast(string dots, string title, string body, Color accent, bool urgent = false)
+    // `number` is the colour of the dots: how urgent the note is.
+    public WarningToast(string dots, string title, string body, Color number)
     {
-        _dots = dots; _title = title; _body = body; _accent = accent; _urgent = urgent;
+        _dots = dots; _title = title; _body = body; Number = number;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-        BackColor = Ui.Bg; Size = new Size(Anim.S(420), Anim.S(112)); DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
+        BackColor = Ui.Raised; DoubleBuffered = true; Opacity = 0; Cursor = Cursors.Hand;
         AccessibleName = $"{title}. {body}"; AccessibleRole = AccessibleRole.Alert; // read out by screen readers
-        _tick.Tick += (_, _) =>
-        {
-            if (!_hover) _left -= _tick.Interval;
-            if (_left <= 0) { _tick.Stop(); FadeOut(); return; }
-            Invalidate(); // small window: the ring of dots and (last minute) the blinking
-        };
+
+        // The number on the left, the two lines beside it, both in the middle of the note's height. The website's
+        // note (.pc-note: padding 14 and 18, a gap of 16, dots of 24 px) is a little larger here, so it is seen in
+        // the corner of a big screen. The note is as wide as its words need, up to a second line.
+        var digits = DotText.Measure(dots, Anim.S(NumberDot));
+        var widest = new Size(Anim.S(TextWidth), int.MaxValue);
+        var titleSize = TextRenderer.MeasureText(title, _titleFont, widest, TextFlags);
+        var bodySize = TextRenderer.MeasureText(body, _bodyFont, widest, TextFlags);
+        var numberWidth = Math.Max((int)Math.Ceiling(digits.Width), Anim.S(NumberMin));
+        var textWidth = Math.Max(titleSize.Width, bodySize.Width);
+        var textHeight = titleSize.Height + Anim.S(2) + bodySize.Height;
+        var inner = Math.Max((int)Math.Ceiling(digits.Height), textHeight);
+        Size = new Size(Anim.S(PadX) + numberWidth + Anim.S(Gap) + textWidth + Anim.S(PadX), inner + 2 * Anim.S(PadY));
+        _dotsAt = new PointF(Anim.S(PadX) + (numberWidth - digits.Width) / 2f, (Height - digits.Height) / 2f);
+        var textLeft = Anim.S(PadX) + numberWidth + Anim.S(Gap);
+        var textTop = (Height - textHeight) / 2;
+        _titleBox = new Rectangle(textLeft, textTop, textWidth, titleSize.Height);
+        _bodyBox = new Rectangle(textLeft, textTop + titleSize.Height + Anim.S(2), textWidth, bodySize.Height);
+
+        _end.Tick += (_, _) => { _end.Stop(); FadeOut(); };
         Shown += (_, _) =>
         {
-            // A picture or measuring run: the note stays where it was put, off the desktop; in a picture the ring stays full.
-            if (Preview.Quiet) { Opacity = 1; if (!Preview.Shooting) _tick.Start(); return; }
+            // A picture or measuring run: the note stays where it was put, off the desktop; in a picture it does not go away.
+            if (Preview.Quiet) { Opacity = 1; if (!Preview.Shooting) Count(); return; }
             // On the screen with the mouse, so it is seen on the screen in use.
             var area = Screen.FromPoint(Cursor.Position)?.WorkingArea ?? Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             var x = area.Right - Width - 18;
             var y = area.Bottom - Height - 18;
             Location = new Point(x + 40, y);
             Anim.Run(this, 300, t => { Location = new Point((int)(x + 40 * (1 - t)), y); Opacity = t; });
-            _tick.Start();
+            Count();
         };
-        MouseEnter += (_, _) => { _hover = true; Invalidate(); };
-        MouseLeave += (_, _) => { if (!ClientRectangle.Contains(PointToClient(MousePosition))) { _hover = false; Invalidate(); } };
+        // The pointer on the note holds it (and shows the close sign); when it leaves, the rest of the 10 seconds runs.
+        MouseEnter += (_, _) => { _hover = true; Hold(); Invalidate(); };
+        MouseLeave += (_, _) => { if (!ClientRectangle.Contains(PointToClient(MousePosition))) { _hover = false; Count(); Invalidate(); } };
         Click += (_, _) => FadeOut();
-        Disposed += (_, _) => _tick.Dispose();
+        Disposed += (_, _) => { _end.Dispose(); _titleFont.Dispose(); _bodyFont.Dispose(); };
+    }
+
+    // Starts the timer for the time the note still has.
+    private void Count()
+    {
+        if (_going || _hover || _end.Enabled || IsDisposed) return;
+        _end.Interval = Math.Max(1, _left);
+        _since = Environment.TickCount64;
+        _end.Start();
+    }
+
+    // Stops the timer and keeps what is left of the note's time.
+    private void Hold()
+    {
+        if (!_end.Enabled) return;
+        _end.Stop();
+        _left = (int)Math.Max(0, _left - (Environment.TickCount64 - _since));
     }
 
     private void FadeOut()
     {
-        if (IsDisposed) return;
-        _tick.Stop();
+        if (IsDisposed || _going) return;
+        _going = true;
+        _end.Stop();
         Anim.Run(this, 220, t => Opacity = 1 - t, Close);
     }
 
@@ -1436,62 +1477,20 @@ internal sealed class WarningToast : Form
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), 22);
+        using var path = Anim.Rounded(new RectangleF(0, 0, Width, Height), Anim.S(DesignTokens.RadiusLarge));
         Region = new Region(path);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        g.Clear(Ui.Bg);
-        // drawn at 100 % and scaled (text is drawn after, at the real size)
-        var z = Anim.Dpi;
-        g.ScaleTransform(z, z);
-        int Width = (int)(this.Width / z), Height = (int)(this.Height / z);
-        // in the last minute it blinks: twice a second, number, ring and edge flash in the accent
-        var blink = _urgent && Anim.Motion && Environment.TickCount64 / 500 % 2 == 0;
-        var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-        using (var path = Anim.Rounded(r, 22))
-        {
-            using (var b = new SolidBrush(_hover ? Ui.Raised : Ui.Surface)) g.FillPath(b, path);
-            // a field of dots on the left, in the accent, fading out to the right
-            var state = g.Save();
-            g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Intersect);
-            for (var y = 6f; y < Height; y += 9)
-                for (var x = 6f; x < 170; x += 9)
-                {
-                    var k = 1 - x / 170f;
-                    using var d = new SolidBrush(Anim.Alpha(_accent, (int)(k * k * (blink ? 110 : 60))));
-                    g.FillEllipse(d, x - 1.2f, y - 1.2f, 2.4f, 2.4f);
-                }
-            g.Restore(state);
-            using var edge = new Pen(blink ? _accent : Anim.Alpha(_urgent ? _accent : Color.White, _urgent ? 120 : 34), blink ? 2f : 1f);
-            g.DrawPath(edge, path);
-        }
-        // a ring of dots around the number: it empties until the note goes away
-        float cx = 64, cy = Height / 2f, rad = 40;
-        const int n = 30;
-        var lit = (int)Math.Ceiling(n * Math.Clamp(_left / (float)Life, 0f, 1f));
-        using (var on = new SolidBrush(_accent))
-        using (var off = new SolidBrush(Anim.Alpha(Color.White, 30)))
-            for (var i = 0; i < n; i++)
-            {
-                var a = -Math.PI / 2 + i * 2 * Math.PI / n;
-                var px = cx + rad * (float)Math.Cos(a); var py = cy + rad * (float)Math.Sin(a);
-                g.FillEllipse(i < lit ? on : off, px - 2.2f, py - 2.2f, 4.4f, 4.4f);
-            }
-        var dot = 4.4f;
-        var size = DotText.Measure(_dots, dot);
-        if (size.Width > 50) { dot *= 50 / size.Width; size = DotText.Measure(_dots, dot); } // "+30" gets smaller dots
-        DotText.Draw(g, _dots, dot, cx - size.Width / 2f, cy - size.Height / 2f, blink ? _accent : Ui.Fg);
-        if (_hover) Icons.Close(g, new RectangleF(Width - 34, 14, 16, 16), Ui.Muted); // close, on hover
-        g.ResetTransform();
-        Rectangle R(int x, int y, int w, int h) => new((int)(x * z), (int)(y * z), (int)(w * z), (int)(h * z));
-        using var title = Ui.Mono(10.5f);
-        using var body = Ui.Body(9.5f);
-        TextRenderer.DrawText(g, _title.ToUpper(CultureInfo.CurrentCulture), title, R(128, 28, Width - 170, 24), blink ? _accent : Ui.Fg, TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, _body, body, R(128, 54, Width - 150, 40), Ui.Muted, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        g.Clear(BackColor);
+        DotText.Draw(g, _dots, Anim.S(NumberDot), _dotsAt.X, _dotsAt.Y, Number);
+        if (_hover) Icons.Close(g, new RectangleF(Width - Anim.S(21), Anim.S(8), Anim.S(13), Anim.S(13)), Ui.Muted); // a click closes it
+        Anim.Crisp(g);
+        Anim.Plate(g, new RectangleF(0, 0, Width, Height), Anim.S(DesignTokens.RadiusLarge), null, Ui.BorderStrong);
+        TextRenderer.DrawText(g, _title, _titleFont, _titleBox, Ui.Fg, TextFlags);
+        TextRenderer.DrawText(g, _body, _bodyFont, _bodyBox, Ui.BodyFg, TextFlags);
     }
 }
 // The full-screen window. Double-buffered; not "composited", because that redraws the whole window at every

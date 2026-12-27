@@ -77,6 +77,10 @@ phones from earlier versions are kept.
   dots, the time left on a display panel with its bar of dots, then the two buttons and the two lists. The choices
   of "Ask for more time" are chips. The window is a little lower than before, and its bar of dots is drawn only
   when the time changes. It says that parents see which apps are used, and only their names.
+- The warning note in the corner stands still, as the website shows it: a raised panel with the number in dots, a
+  bold line and one line under it. Nothing on it blinks or runs down, and it is not drawn 25 times a second any
+  more. The number is white, orange in the last minute, red for the last 30 seconds and green when a parent gave
+  more time. The note goes after 10 seconds; the pointer on it holds it, a click closes it.
 
 ### Build
 - Package versions are fixed by lock files and installed with `npm ci`; the build actions are pinned by commit and
