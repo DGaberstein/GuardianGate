@@ -201,6 +201,23 @@ public class LiveNowTests : IDisposable
     }
 
     [Fact]
+    public void TheRulesGoOnWhenTheFileCannotBeWritten()
+    {
+        Directory.CreateDirectory(LivePath); // something is in the way: live.json cannot be written
+        Pass();
+        Pass(seconds: 5);
+        Assert.Equal(10, _usage.Get(Kai, DateOnly.FromDateTime(T0)));        // both passes counted the time
+        Assert.Equal(new LiveChild(true, true, "Minecraft"), _live.For(Kai)); // the phones are answered from memory
+        Assert.Null(LiveFile.For(Kai, Utc));                                  // the settings window shows no line
+        Assert.Empty(_host.Reports);
+
+        // out of the way again: the next pass writes the file
+        Directory.Delete(LivePath);
+        Pass(seconds: 10);
+        Assert.Equal(new LiveChild(true, true, "Minecraft"), LiveFile.For(Kai, Utc));
+    }
+
+    [Fact]
     public void ASettingsFileWithoutTheChoiceMeansOn()
     {
         File.WriteAllText(Path.Combine(_dir, "settings.json"),

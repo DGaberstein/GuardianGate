@@ -41,8 +41,9 @@ public class LiveNow
                 _written = text;
                 _writtenAt = utcNow;
             }
-            catch (IOException) { } // the phones are still answered from memory; the rules never stop for this file
-            catch (UnauthorizedAccessException) { }
+            // Whatever goes wrong with the file: the phones are still answered from memory, and the pass of the rules
+            // that called this goes on. The next pass tries again.
+            catch (Exception) { }
         }
     }
 }
