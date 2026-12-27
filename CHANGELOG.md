@@ -89,6 +89,9 @@ phones from earlier versions are kept.
   column on the left on the PC. Nothing glows or loops, and a page is there at once after a tab change.
 - The settings window on the PC writes its page names in Doto, the dot typeface of the website's headings, when the
   Doto font file comes with the program; without it they stay drawn in dots. What the child sees stays drawn.
+- The Phones page of the settings window and the phone's pairing screen show the website's sphere of dots, with the
+  way from the phone over the relay to the PC. It turns slowly only while it can be seen, and stands still for
+  someone who asked for less motion.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
   are the same on the website, in the app and in the PC program.
 - The sizes of type and the corners are the website's own steps: running text in the app is 16 px, the small print

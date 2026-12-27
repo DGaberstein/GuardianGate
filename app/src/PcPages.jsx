@@ -5,6 +5,7 @@ import { Sign } from "./DotWords.jsx";
 import { LANGS } from "./i18n.js";
 import { waitText } from "./staleness.js";
 import { askConfirm } from "./Confirm.jsx";
+import Orb from "./Orb.jsx";
 
 // The pages only the program on the PC has: the children's Windows accounts, the paired phones and protection.
 // Everything they change goes through the program (call), which checks it and does it as the administrator.
@@ -158,8 +159,13 @@ export function PcPhones({ t, say }) {
   return (
     <div className="page">
       <Title pc text={t("pc_phones")} />
-      <p className="fine">{t("pc_a_paired_phone_sees")}</p>
-      {info && <p className="fine">{t("pc_words_relay", { port: info.port })}</p>}
+      <div className="orb-row">
+        <Orb t={t} />
+        <div className="orb-text">
+          <p className="fine">{t("pc_a_paired_phone_sees")}</p>
+          {info && <p className="fine">{t("pc_words_relay", { port: info.port })}</p>}
+        </div>
+      </div>
       {error && <p className="form-error">{error}</p>}
       {info && <ul className="panel rows">
         {info.phones?.map((p) => (

@@ -205,6 +205,16 @@ body.pc .page > .seg { max-width: 520px; }
 .pairbox img { flex: none; padding: 8px; border-radius: var(--r); background: var(--ink); }
 .pairbox > div { flex: 1 1 14rem; min-width: 0; }
 .paircode { margin: 10px 0 14px; font: 700 1.625rem/1 var(--mono); letter-spacing: .14em; }
+/* The sphere of dots between phone, relay and PC (Orb.jsx, the look's .orb). On the settings window's Phones page it
+   stands beside the words and goes above them where the page is narrow; on the phone's pairing screen it is a
+   smaller picture in the middle. Its names stand a little outside the picture, so it keeps a margin to the edge. */
+.page .orb { max-width: 300px; }
+.orb-text { display: grid; gap: 12px; }
+@container page (max-width: 560px) {
+  .orb-row { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .orb-row .orb { margin: 0 auto; }
+}
+.pair .orb { justify-self: center; max-width: 240px; margin-block: 4px; }
 
 /* ---------- Questions ----------
    The PIN box and the question box: a panel in the middle of the page over a plain dark veil. */

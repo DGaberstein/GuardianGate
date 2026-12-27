@@ -21,6 +21,7 @@ import { call } from "./pcBridge.js";
 import { lessLine, takenText, keptText, givenText, canGiveMore } from "./lessTime.js";
 import { nowText } from "./nowLine.js";
 import { hasDoto, titleLook } from "./doto.js";
+import Orb from "./Orb.jsx";
 
 // The real parent app: paired with one family PC through the relay.
 const TABS = ["today", "rules", "web", "report", "family"];
@@ -166,6 +167,7 @@ function Pair({ t, fromLink, onPaired }) {
             <Sign name="link" />{busy ? t("pair_busy") : t("pair_go")}
           </button>
         </form>
+        <Orb t={t} />
         <p className="fine">{t("pair_secure")}</p>
         <p className="fine">{t("pair_home")}</p>
         <a className="demo-link" href="#demo">{t("pair_demo")}</a>
