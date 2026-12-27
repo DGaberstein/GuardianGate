@@ -26,9 +26,10 @@ const PRODUCT = { edge: "#76767c", "edge-hi": "#a0a0a6", screen: "#020203", spee
 
 test("the dated copies are the website's files, byte for byte", () => {
   const rows = [...read("design/website/README.md").matchAll(
-    /^\| `((?:site|dots)-(\d{4}-\d{2}-\d{2})\.(?:css|js))` \| https:\/\/guardiangate\.gaberstein\.dev\/assets\/(?:site\.css|dots\.js) \| (\d{4}-\d{2}-\d{2}) \| (\d+) \|$/gm)];
-  assert.deepEqual(rows.map((r) => r[1]).sort(), [newest("dots-", ".js"), newest("site-", ".css")], "the table names the newest copy of each file");
-  for (const [, file, dateInName, date, bytes] of rows) {
+    /^\| `((site|dots|sphere-model|sphere)-(\d{4}-\d{2}-\d{2})\.(?:css|js))` \| https:\/\/guardiangate\.gaberstein\.dev\/assets\/(site\.css|dots\.js|sphere-model\.js|sphere\.js) \| (\d{4}-\d{2}-\d{2}) \| (\d+) \|$/gm)];
+  assert.deepEqual(rows.map((r) => r[1]).sort(), [newest("dots-", ".js"), newest("site-", ".css"), newest("sphere-2", ".js"), newest("sphere-model-", ".js")].sort(), "the table names the newest copy of each file");
+  for (const [, file, name, dateInName, source, date, bytes] of rows) {
+    assert.ok(source.startsWith(`${name}.`), `${file} is a copy of ${source}`);
     const data = fs.readFileSync(new URL(`design/website/${file}`, root));
     assert.equal(data.length, Number(bytes), `${file} has the size of its fetch`);
     assert.equal(dateInName, date, `${file} is named after the day of its fetch`);
@@ -130,6 +131,25 @@ test("the Doto headings are the website's rules, without its switch to capitals"
   assert.ok(!all.some((r) => /\.heads-upper/.test(r.selector ?? "")), "the switch is not taken");
 });
 
+test("the sphere of dots has the website's rules, on wide and narrow screens and with forced colours", () => {
+  const theirs = parse(site);
+  const bodies = (list, selector) => list.filter((r) => r.selector === selector).map((r) => r.body);
+  const top = (list) => list.filter((r) => r.selector);
+  const inside = (list, at) => list.filter((r) => r.at === at).flatMap((r) => r.rules);
+  for (const selector of [".orb-row", ".orb-row .facts", ".orb", ".orb-svg", ".orb-way", ".orb-at", ".orb-relay", ".orb-tag", ".orb-tag-phone", ".orb-tag-relay", ".orb-tag-pc"]) {
+    assert.ok(bodies(top(rules), selector).length === 1, `${selector} is in ${SOURCE}`);
+    assert.deepEqual(bodies(top(rules), selector), bodies(top(theirs), selector), selector);
+  }
+  for (const selector of [".orb-row", ".orb"]) {
+    assert.deepEqual(bodies(inside(rules, "@media (max-width: 900px)"), selector), bodies(inside(theirs, "@media (max-width: 900px)"), selector), `narrow ${selector}`);
+  }
+  for (const selector of [".orb-svg circle", ".orb-svg .orb-at, .orb-way", ".orb-svg .orb-relay"]) {
+    const ours = bodies(inside(rules, "@media (forced-colors: active)"), selector);
+    assert.equal(ours.length, 1, `forced colours ${selector}`);
+    assert.deepEqual(ours, bodies(inside(theirs, "@media (forced-colors: active)"), selector), `forced colours ${selector}`);
+  }
+});
+
 test("focus is a dotted outline, and the look answers to reduced motion and to forced colours", () => {
   assert.match(body(":focus-visible"), /outline: 2px dotted var\(--accent-hi\)/);
   assert.ok(media("prefers-reduced-motion: reduce").rules.some((r) =>
@@ -192,7 +212,9 @@ test("what differs from the website on purpose is in the stylesheet", () => {
   for (const [name, value] of t) if (name.startsWith("t-")) assert.ok(parseFloat(value.replace(/^clamp\(/, "")) * 16 >= 12, `--${name}: ${value}`);
   // 3. what blinks, loops or flashes on the website is not taken
   for (const name of ["tick", "blink", "hop", "hop-down", "read", "send", "flash"]) assert.ok(!rules.some((r) => r.at === `@keyframes ${name}`), name);
-  assert.ok(!all.some((r) => /\.bar i\.now|\.hint\b|\.flash\b|\.rv\b|\.orb\b|\.tour\b/.test(r.selector ?? "")));
+  assert.ok(!all.some((r) => /\.bar i\.now|\.hint\b|\.flash\b|\.rv\b|\.tour\b/.test(r.selector ?? "")));
+  // the Connection sphere is taken, and it says so with the differences; the tour sphere is not
+  assert.match(gg.slice(0, gg.indexOf(":root")), /Taken: the\s+Connection page's sphere of dots/);
   assert.ok(!rules.some((r) => r.at === "@view-transition") && !/view-transition/.test(gg.replace(/\/\*[\s\S]*?\*\//g, "")));
   // 4. danger buttons: red letters on the dark panel, a red fill with dark letters for the one final action
   assert.match(body(".btn-danger"), /^--fg: var\(--bad\);$/);

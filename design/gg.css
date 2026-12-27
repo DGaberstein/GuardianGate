@@ -15,9 +15,12 @@
       can be found. Buttons follow the website.
    2. No text is smaller than 12 px. The website's own smallest size is .8125rem (--t-xs), on its tab labels too,
       so no rule has to differ for it; the tests hold the 12 px.
-   3. Nothing blinks or loops, and each entrance plays once. Not taken: the blinking dot of the bar (.bar i.now), the
-      lamp that blinks (.hint), the sphere of dots that keeps turning (.orb, .tour), the line that follows the
-      reading (read), the dots that cross from the phone to the PC (send), the panel that flashes (flash).
+   3. Nothing blinks or loops fast, and each entrance plays once. Not taken: the blinking dot of the bar (.bar i.now),
+      the lamp that blinks (.hint), the start page's sphere with its eight pins (.tour), the line that follows the
+      reading (read), the dots that cross from the phone to the PC (send), the panel that flashes (flash). Taken: the
+      Connection page's sphere of dots between phone, relay and PC (.orb). It turns slowly and sends its message as
+      on the website (app/src/sphere.js, the website's sphere.js), only while it can be seen, and it stands still as
+      built for someone who asked for less motion or uses forced colours.
    4. Danger buttons (.btn-danger), which the website does not have.
    5. The app keeps its own controls (select, textarea, date and time fields), drawn as the website's field (.field).
    6. --good, --warm and --bad are only for the small lamp in a status and for errors, and for one thing the website
@@ -328,6 +331,29 @@ select.field[disabled] { cursor: default; }
 .pc-notice .shield { width: 52px; }
 .pc-notice p { max-width: 36ch; font-size: var(--t-lg); color: var(--text); }
 
+/* ---------- Phone, relay, PC: a sphere of dots ---------- */
+/* The picture stands beside the facts. sphere-model.js draws it (dots at the back are smaller and dimmer, nothing
+   glows), and sphere.js turns it slowly and sends a message along the way from the phone over the relay to the PC. */
+.orb-row { display: grid; grid-template-columns: var(--cols); gap: 40px var(--gap); align-items: center; }
+.orb-row .facts { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.orb { position: relative; width: 100%; max-width: 470px; aspect-ratio: 1; }
+.orb-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* The phone and the PC are solid dots. The relay is a ring of dots with nothing in it: it passes on what it cannot read. */
+/* The way between the places, lit as the page is built. A dark edge keeps the sphere's dots from touching it. */
+.orb-way { fill: var(--accent-hi); stroke: #08070c; stroke-width: 2.5; paint-order: stroke; }
+.orb-at { fill: #fff; stroke: #08070c; stroke-width: 3; paint-order: stroke; }
+.orb-relay { fill: #08070c; stroke: #fff; stroke-width: 2.4; stroke-dasharray: .1 4.61; stroke-linecap: round; }
+/* The names stand at their places (the numbers are the places in sphere-model.js; tools/check.mjs compares them). */
+.orb-tag { position: absolute; transform: translateX(-50%); padding: 2px 9px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: #08070c; font: 700 var(--t-xs)/1.4 var(--body); color: var(--ink); white-space: nowrap; }
+.orb-tag-phone { left: 29%; top: 67.5%; }
+.orb-tag-relay { left: 50%; bottom: 74.5%; }
+.orb-tag-pc { left: 71%; top: 67.5%; }
+/* The website's narrow screens: the picture goes above the facts. */
+@media (max-width: 900px) {
+  .orb-row { grid-template-columns: minmax(0, 1fr); }
+  .orb { max-width: 400px; margin: 0 auto; }
+}
+
 /* ---------- The dividing line ----------
    Every dividing line is a row of small square dots, two wide and four apart, like a line on the display. --rule
    is that row: `border-image: var(--rule) 1` on a border two pixels wide draws it. It is one drawing, not a value
@@ -357,6 +383,9 @@ html { --rule: repeating-linear-gradient(90deg, rgba(255, 255, 255, .3) 0 2px, t
 /* The website's block, with the parts this file has. */
 @media (forced-colors: active) {
   .dw, .shield, .note-ic, .bi, .win-x svg { fill: CanvasText; }
+  .orb-svg circle { fill: CanvasText; }
+  .orb-svg .orb-at, .orb-way { stroke: Canvas; }
+  .orb-svg .orb-relay { fill: Canvas; stroke: CanvasText; }
   .bar i.on { background: CanvasText; }
   .btn { text-shadow: none; }
   .btn::before, .btn::after { display: none; }
