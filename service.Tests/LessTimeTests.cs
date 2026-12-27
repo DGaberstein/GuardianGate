@@ -162,6 +162,35 @@ public class LessTimeTests : IDisposable
         Assert.Equal(24 * 60, RuleEngine.LimitMinutes(Link, Today));
     }
 
+    // Time is taken away, and later the same day the parent gives the day no limit. The day then has no limit: the
+    // 30 minutes do not make a day of 23 and a half hours, and the app does not say "30 min less than planned".
+    [Fact]
+    public void ADayThatGetsNoLimitAfterTimeWasTakenAwayHasNoLimit()
+    {
+        var h = Handler();
+        Assert.Null(Err(h.Handle(Extra(-30))));
+        Assert.Equal((90, 30), (RuleEngine.LimitMinutes(Link, Today), RuleEngine.LessToday(Link, Today)));
+
+        // in the weekly plan (the everyday limit) ...
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { DailyLimitMinutes = 24 * 60 }).ToList() });
+        Assert.Equal((24 * 60, 0), (RuleEngine.LimitMinutes(Link, Today), RuleEngine.LessToday(Link, Today)));
+        var kai = Child(h.State());
+        Assert.Equal((24 * 60, 0, "Allowed"), (kai["today"]!["limitWithExtraMinutes"]!.GetValue<int>(), kai["lessTodayMinutes"]!.GetValue<int>(), kai["status"]!.GetValue<string>()));
+        Assert.Equal(24 * 60, kai["minutesLeft"]!.GetValue<int>());
+        // the answer to a second take-away and what the page shows agree: the day has no limit
+        Assert.Equal("no-limit", Err(h.Handle(Extra(-15))));
+
+        // ... or by a day with other rules
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { DailyLimitMinutes = 120, Exceptions = new() { new DayException(Today, Today, new DayRule(24 * 60, false), "Holiday") } }).ToList() });
+        Assert.Equal((24 * 60, 0), (RuleEngine.LimitMinutes(Link, Today), RuleEngine.LessToday(Link, Today)));
+        Assert.Equal(0, Child(h.State())["lessTodayMinutes"]!.GetValue<int>());
+
+        // when the day has a limit again, what was taken away today counts again; tomorrow it never does
+        _store.Update(s => s with { Links = s.Links.Select(l => l with { Exceptions = null }).ToList() });
+        Assert.Equal((90, 30), (RuleEngine.LimitMinutes(Link, Today), RuleEngine.LessToday(Link, Today)));
+        Assert.Equal(120, RuleEngine.LimitMinutes(Link, Today.AddDays(1)));
+    }
+
     [Fact]
     public void WhenTheTimeIsUsedUpNothingIsTaken()
     {

@@ -44,7 +44,10 @@ public static class RuleEngine
     public static int ExtraToday(ChildLink link, DateOnly today) => link.ExtraDate == today ? link.ExtraMinutes : 0;
 
     // "Less time today": minutes a parent took away from that one day. The weekly plan is not changed by it.
-    public static int LessToday(ChildLink link, DateOnly today) => link.LessDate == today ? Math.Max(0, link.LessMinutes) : 0;
+    // A day without a limit has nothing to take from. When the day gets no limit after time was taken away (in the
+    // weekly plan, or by a day with other rules), the minutes count for nothing for as long as that is so.
+    public static int LessToday(ChildLink link, DateOnly today) =>
+        link.LessDate == today && RuleFor(link, today).LimitMinutes < 24 * 60 ? Math.Max(0, link.LessMinutes) : 0;
 
     // What the child keeps to finish up when a parent takes time away, so the end never comes as a surprise and the
     // notes before it still come: 5 minutes, unless the parent chose 1 minute or nothing.
