@@ -53,7 +53,7 @@ public class SetupActionsTests
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", file));
 
-    // Only Windows can show that the service comes up with the PC and comes back after a crash (audit\NEEDS-REAL-PC.md).
+    // Only Windows can show that the service comes up with the PC and comes back after a crash: a check for a real PC.
     // What can be held in place here is how the service is made: these lines must not change by accident.
     [Fact]
     public void TheServiceIsMadeToStartWithWindowsAsSystemAndToComeBackAfterACrash()
