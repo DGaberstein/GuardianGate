@@ -120,6 +120,22 @@ public class FolderRightsTests : IDisposable
     [InlineData(true, FolderVerdict.NotOurs, DataStep.TakeBack)]  // the parent's settings are in it: kept
     public void SetupMovesAsideOnlyBeforeTheFirstInstall(bool wasInstalled, FolderVerdict verdict, DataStep step) =>
         Assert.Equal(step, FolderRights.DataFolderStep(wasInstalled, verdict));
+
+    // "Installed" means the service exists. If setup registered the service before moving a foreign folder aside, a
+    // failed move would make the next setup take the folder back and keep the files in it.
+    [Fact]
+    public void SetupJudgesTheDataFolderBeforeItCopiesOrRegistersAnything()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "service", "SetupActions.cs"));
+        var start = source.IndexOf("public static void Install(", StringComparison.Ordinal);
+        var body = source[start..source.IndexOf("private static void CheckDataFolder(", start, StringComparison.Ordinal)];
+        var check = body.IndexOf("CheckDataFolder(wasInstalled", StringComparison.Ordinal);
+        Assert.True(check > 0);
+        Assert.Equal(check, body.LastIndexOf("CheckDataFolder(", StringComparison.Ordinal)); // called once
+        Assert.True(check < body.IndexOf("File.Copy(Environment.ProcessPath", StringComparison.Ordinal));
+        Assert.True(check < body.IndexOf("Scm.CreateOrUpdate(", StringComparison.Ordinal));
+        Assert.True(body.IndexOf("Find()", StringComparison.Ordinal) < check); // wasInstalled is read before
+    }
 }
 
 // The parent is told for a week after the data folder was taken back.

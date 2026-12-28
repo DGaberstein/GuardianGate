@@ -64,6 +64,10 @@ public static class SetupActions
         step.Report(Txt.S("Stopping the old version", "Alte Version wird beendet"));
         StopService();
         StopOtherCopies();
+        // The data folder is judged before anything is copied or registered. If moving it aside fails (a program
+        // still has a file in it open), setup stops having changed nothing, so the next try is a first install again
+        // and moves it aside instead of keeping the files in it.
+        if (ProtectedFolder.Custom == null) CheckDataFolder(wasInstalled, step);
 
         step.Report(Txt.S("Copying the program", "Programm wird kopiert"));
         Directory.CreateDirectory(InstallDir);
@@ -81,7 +85,6 @@ public static class SetupActions
         Scm.CreateOrUpdate(ServiceName, "GuardianGate", $"\"{InstalledExe}\"");
         Run(SystemTool("sc.exe"), "description", ServiceName, "Parental control: daily time, bedtime and web rules for linked child accounts.");
         Run(SystemTool("sc.exe"), "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
-        if (ProtectedFolder.Custom == null) CheckDataFolder(wasInstalled, step);
         ProtectedFolder.Ensure();
         // The service unpacks its native files into the data folder (SYSTEM and administrators only), not into the
         // system temp folder where a normal user could put files first. The folder inherits the protected rights.
