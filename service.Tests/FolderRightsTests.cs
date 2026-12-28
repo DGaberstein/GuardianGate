@@ -250,6 +250,23 @@ public class FolderNoteAlertTests : IDisposable
         Assert.False(Warns());
     }
 
+    // The older settings window (used when WebView2 cannot start) gives the same warning, word for word, and both
+    // ask the parent to check the PIN: the phones that could have carried that advice were just unpaired.
+    [Fact]
+    public void TheOlderWindowWarnsWithTheSameWords()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..");
+        var live = File.ReadAllText(Path.Combine(root, "app", "src", "liveText.js"));
+        var form = File.ReadAllText(Path.Combine(root, "service", "SettingsUi.cs"));
+        // English first, German second, as liveText.js lists its languages.
+        var web = System.Text.RegularExpressions.Regex.Matches(live, "pc_phones_unpaired: \"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(2, web.Count);
+        Assert.Contains("parent PIN", web[0]);
+        Assert.Contains("Eltern-PIN", web[1]);
+        foreach (var text in web) Assert.Contains($"\"{text}\"", form);
+        Assert.Contains(SettingsForm.PhonesUnpairedText, web);
+    }
+
     [Fact]
     public void ANoteFromBeforeThePairingsWereEndedStillReads()
     {

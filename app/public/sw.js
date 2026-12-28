@@ -20,7 +20,7 @@ const TEXT = {
       ? [`${c} has an administrator account`, "GuardianGate can be switched off from it. Make it a standard account on the PC."]
       : d === "clock" ? ["The PC's clock was set back", "GuardianGate keeps counting the day it knew. Check the date and time on the PC."]
       : d === "window" ? [c ? `GuardianGate's window is not running on ${c}'s screen` : "GuardianGate's window is not running on the child's screen", "GuardianGate keeps starting it. The time still counts and the PC still signs out at the end, but without a warning before. Have a look at the PC."]
-      : d === "folder" ? ["GuardianGate's data folder was taken back", "Another account on the PC had made it. GuardianGate took it back and kept the settings. Check the paired phones and the parent PIN on the PC."]
+      : d === "folder" ? ["GuardianGate's data folder was taken back", "Another account on the PC had made it. GuardianGate took it back, kept the settings and unpaired every phone for safety. Pair your phone again and check the parent PIN on the PC."]
       : [c ? `GuardianGate has a problem on ${c}'s PC` : "GuardianGate has a problem on the PC", "It cannot read its settings, so the rules may not apply. Open GuardianGate on the PC and check the rules."],
     fallback: ["GuardianGate", "Something happened on the PC. Open the app to see."],
   },
@@ -38,7 +38,7 @@ const TEXT = {
       ? [`${c} hat ein Administrator-Konto`, "Damit kann GuardianGate ausgeschaltet werden. Mach es am PC zu einem Standard-Konto."]
       : d === "clock" ? ["Die Uhr des PCs wurde zurückgestellt", "GuardianGate zählt weiter für den Tag, den es kannte. Prüfe Datum und Uhrzeit am PC."]
       : d === "window" ? [c ? `Das GuardianGate-Fenster läuft nicht auf dem Bildschirm von ${c}` : "Das GuardianGate-Fenster läuft nicht auf dem Bildschirm des Kindes", "GuardianGate startet es immer wieder. Die Zeit zählt weiter und der PC meldet sich am Ende ab, aber ohne Warnung vorher. Schau am PC nach."]
-      : d === "folder" ? ["Der Datenordner von GuardianGate wurde zurückgeholt", "Ein anderes Konto am PC hatte ihn angelegt. GuardianGate hat ihn zurückgeholt und die Einstellungen behalten. Prüfe am PC die verbundenen Handys und die Eltern-PIN."]
+      : d === "folder" ? ["Der Datenordner von GuardianGate wurde zurückgeholt", "Ein anderes Konto am PC hatte ihn angelegt. GuardianGate hat ihn zurückgeholt, die Einstellungen behalten und zur Sicherheit alle Handys entkoppelt. Koppel dein Handy neu und prüfe am PC die Eltern-PIN."]
       : [c ? `GuardianGate hat ein Problem am PC von ${c}` : "GuardianGate hat ein Problem am PC", "Es kann seine Einstellungen nicht lesen, darum gelten die Regeln vielleicht nicht. Öffne GuardianGate am PC und prüfe die Regeln."],
     fallback: ["GuardianGate", "Auf dem PC ist etwas passiert. Öffne die App."],
   },

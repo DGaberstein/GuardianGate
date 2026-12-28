@@ -7,6 +7,10 @@ namespace GuardianGate.Service;
 internal sealed class SettingsForm : ParentWindow
 {
     private const string DefaultRelay = RelayHosts.Primary;
+    // The same words as pc_phones_unpaired in app/src/liveText.js.
+    internal static string PhonesUnpairedText => Txt.S(
+        "GuardianGate's data folder belonged to another account. For safety, all phones were unpaired. Pair your phone again on the Phones page, and check or set a new parent PIN on the Protection page.",
+        "Der Datenordner von GuardianGate gehörte einem anderen Konto. Zur Sicherheit wurden alle Handys entkoppelt. Koppel dein Handy auf der Seite Handys neu und prüfe die Eltern-PIN auf der Seite Schutz oder lege eine neue fest.");
     private readonly SettingsStore _store = new();
     private readonly AccountService _accounts = new();
     private readonly Dictionary<string, ChildLink> _edits = new();
@@ -437,7 +441,11 @@ internal sealed class SettingsForm : ParentWindow
         }
         if (cfg == null) NoRelayYet();
 
-        ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f),
+        // The same warning as in the web settings window: the data folder had been made by another account, so every
+        // phone was unpaired. This window opens only when the web one cannot, and then it is the only place to say so.
+        var unpaired = Ui.Text(FolderNote.PhonesNeedPairing(DateTime.UtcNow) ? PhonesUnpairedText : "", 10.5f, Ui.Warm);
+        unpaired.Visible = unpaired.Text.Length > 0;
+        ShowPage(Ui.Heading(Txt.S("Phones", "Handys"), 20f), unpaired,
              Ui.Text(Txt.S("A paired phone can see the time used and change the rules from anywhere. Click Pair a phone and scan the QR code with the phone's camera. Messages between the phone and this PC are end-to-end encrypted: the relay passes them on without being able to read them.",
                            "Ein gekoppeltes Handy sieht die genutzte Zeit und kann die Regeln von überall ändern. Klicke auf Handy koppeln und scanne den QR-Code mit der Kamera des Handys. Nachrichten zwischen Handy und diesem PC sind Ende-zu-Ende-verschlüsselt: Das Relay reicht sie weiter, ohne sie lesen zu können."), 10.5f),
              new Label { Text = RelayConfigStore.AppUrl(cfg?.RelayUrl ?? RelayHosts.Pick(DefaultRelay)), AutoSize = true, Font = Ui.Mono(11f), ForeColor = Ui.Fg, Margin = new Padding(0, 0, 0, 10) },
