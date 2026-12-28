@@ -4,5 +4,5 @@ namespace GuardianGate.Service;
 // `installer\new-signing-key.ps1`. While it is empty, every update is refused.
 public static class UpdateKey
 {
-    public const string PublicKey = "";
+    public const string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuLJMPruiSBkqoDcq0ah4oFY6adnYuFYKofehi396POzdQr3BAoO+q0L1DA90WyHvVQdytPYNTBn5SwFs5vDZoQ==";
 }
