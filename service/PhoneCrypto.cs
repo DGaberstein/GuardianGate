@@ -74,15 +74,36 @@ public static class PhoneKeys
         }
     }
 
-    private static void Save(PhoneKeyFile f)
-    {
-        ProtectedFolder.Ensure();
-        AtomicFile.Write(FilePath, JsonSerializer.Serialize(f));
-    }
-
+    // The folder is made sure of before the file is read: if Ensure has to take it back, it ends every pairing, and
+    // the change must start from that, not from the keys read before.
     public static void Change(Func<PhoneKeyFile, PhoneKeyFile> change)
     {
-        lock (Gate) Save(change(Load()));
+        lock (Gate)
+        {
+            ProtectedFolder.Ensure();
+            AtomicFile.Write(FilePath, JsonSerializer.Serialize(change(Load())));
+        }
+    }
+
+    // Ends every pairing: the file and its ".bak" copy go to the backup folder as phonekeys-taken-back-<stamp>.json,
+    // where nothing reads them again (the parent or a helper may look at them). Gives back where the file went, or
+    // null when there was none. Used after the data folder was taken back from another account (FolderNote).
+    public static string? UnpairAll(DateTime now)
+    {
+        lock (Gate)
+        {
+            string? kept = null;
+            var stamp = now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var (file, tail) in new[] { (FilePath, ""), (FilePath + ".bak", ".bak") })
+            {
+                if (!File.Exists(file)) continue;
+                Directory.CreateDirectory(Updater.BackupDir);
+                var to = Path.Combine(Updater.BackupDir, $"phonekeys-taken-back-{stamp}{tail}.json");
+                File.Move(file, to, overwrite: true);
+                kept ??= to;
+            }
+            return kept;
+        }
     }
 
     // A new key for the next phone; it waits until that phone first writes.

@@ -274,6 +274,9 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
   const [toast, setToast] = useState("");
   const conn = useRef(null);
   const toastTimer = useRef();
+  // The settings window: the version for the header, and whether the phones were unpaired (PcBridge "pc-info").
+  const [pcInfo, setPcInfo] = useState(null);
+  useEffect(() => { if (pc) call("pc-info").then(setPcInfo).catch(() => {}); }, [pc]);
 
   useEffect(() => {
     const handlers = {
@@ -366,9 +369,10 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
                 {kids.map((k) => <button key={k.childId} className="chip" aria-pressed={k === kid} onClick={() => setActiveId(k.childId)}>{k.name}</button>)}
               </div>
             : <span className="lbl">{pc ? "GuardianGate" : t(greeting())}</span>}
-          {pc ? <PcVersion t={t} /> : <Online t={t} lang={lang} status={status} />}
+          {pc ? <PcVersion t={t} info={pcInfo} /> : <Online t={t} lang={lang} status={status} />}
         </header>
         <div ref={pages} className={"ph-body" + (firstPage ? " enter" : "")}>
+          {pc && pcInfo?.phonesUnpaired && <p className="form-error" role="alert">{t("pc_phones_unpaired")}</p>}
           {!state && (
             <div className="waitbox" role="status">
               <p className="fine">{t(waitText(waited, status.kind, !!pc))}</p>
@@ -411,10 +415,8 @@ export function Home({ t, lang, pairing, onUnpair, appearance, pc, pcData, onLoc
   );
 }
 
-// The settings window: the program's version at the top of every page (PcBridge "pc-info").
-function PcVersion({ t }) {
-  const [info, setInfo] = useState(null);
-  useEffect(() => { call("pc-info").then(setInfo).catch(() => {}); }, []);
+// The settings window: the program's version at the top of every page.
+function PcVersion({ t, info }) {
   return info?.version ? <span className="fine">{t("pc_version", { v: info.version })}</span> : null;
 }
 

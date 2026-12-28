@@ -124,6 +124,7 @@ public class RulesWorker : BackgroundService
         if (DateTime.UtcNow - _folderNoteChecked >= TimeSpan.FromMinutes(10))
         {
             _folderNoteChecked = DateTime.UtcNow;
+            FolderNote.UnpairIfStillDue();
             if (FolderNote.Read() is { How: "taken-back" } note && note.Fresh(DateTime.UtcNow))
                 _alerts.Raise(AlertKinds.Problem, "", ProblemDetails.Folder, onceKey: ProblemDetails.Folder);
         }

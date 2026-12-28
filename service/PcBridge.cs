@@ -23,8 +23,12 @@ internal sealed class PcBridge
             activity: ActivityStore.Fresh, pcWindow: true, live: Preview.On ? Preview.SampleLive : LiveFile.For);
     }
 
-    // What the page shows in its header.
-    internal static JsonObject Info() => new() { ["version"] = SetupActions.Version };
+    // What the page shows in its header, and whether it warns that the phones were unpaired (FolderNote).
+    internal static JsonObject Info() => new()
+    {
+        ["version"] = SetupActions.Version,
+        ["phonesUnpaired"] = FolderNote.PhonesNeedPairing(DateTime.UtcNow),
+    };
 
     // Runs on the window's thread: UI work (clipboard, other windows) is allowed; slow work goes to the pool.
     public async Task<JsonNode?> Handle(string cmd, JsonObject args)

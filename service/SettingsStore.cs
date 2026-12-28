@@ -90,8 +90,7 @@ public static class ProtectedFolder
         }
         catch (UnauthorizedAccessException) { } // its owner shut administrators out: not ours
         FolderRights.TakeBack(Dir);
-        if (!FolderRights.Trusted(owner))
-            FolderNote.Write(new FolderNote(DateTime.UtcNow, "taken-back", BundleCleared: false));
+        if (!FolderRights.Trusted(owner)) FolderNote.TakenBack(bundleCleared: false);
     }
 }
 

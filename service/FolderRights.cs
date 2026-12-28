@@ -11,7 +11,9 @@ public enum DataStep { None, SetAside, TakeBack }
 
 // Written when the data folder had to be taken back from another owner. The service tells the parent for a week,
 // because whoever owned the folder could have changed the paired phones or the parent PIN. No account name is kept.
-public record FolderNote(DateTime AtUtc, string How, bool BundleCleared)
+// PhonesUnpaired: every phone pairing was ended (PhoneKeys.UnpairAll), because the other account could have put a
+// phone of its own in phonekeys.json. Until it is true, the next setup and the service try again.
+public record FolderNote(DateTime AtUtc, string How, bool BundleCleared, bool PhonesUnpaired = false)
 {
     public static readonly TimeSpan TellFor = TimeSpan.FromDays(7);
     public static string FilePath => Path.Combine(ProtectedFolder.Dir, "folder-note.json");
@@ -19,6 +21,33 @@ public record FolderNote(DateTime AtUtc, string How, bool BundleCleared)
     public static FolderNote? Read() => AtomicFile.ReadJson<FolderNote>(FilePath);
     public static void Write(FolderNote note) => AtomicFile.Write(FilePath, JsonSerializer.Serialize(note));
     public bool Fresh(DateTime nowUtc) => nowUtc - AtUtc < TellFor;
+
+    // After the folder was taken back: the note first, so a failed unpairing is tried again, then the phones.
+    public static FolderNote TakenBack(bool bundleCleared)
+    {
+        var note = new FolderNote(DateTime.UtcNow, "taken-back", bundleCleared);
+        Write(note);
+        return UnpairPhones(note);
+    }
+
+    public static FolderNote UnpairPhones(FolderNote note)
+    {
+        try { PhoneKeys.UnpairAll(DateTime.Now); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return note; } // still open somewhere: tried again
+        var done = note with { PhonesUnpaired = true };
+        Write(done);
+        return done;
+    }
+
+    // A taken-back note whose phones are not unpaired yet: unpaired now.
+    public static void UnpairIfStillDue()
+    {
+        if (Read() is { How: "taken-back", PhonesUnpaired: false } note) UnpairPhones(note);
+    }
+
+    // The settings window warns for a week after the phones were unpaired, until a phone is paired again.
+    public static bool PhonesNeedPairing(DateTime nowUtc) =>
+        Read() is { How: "taken-back", PhonesUnpaired: true } note && note.Fresh(nowUtc) && PhoneKeys.Load().Bound.Count == 0;
 }
 
 // Who owns the data folder and what rights it has. Only SYSTEM and the Administrators group may own it: an elevated

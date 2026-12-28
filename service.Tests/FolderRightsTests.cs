@@ -189,4 +189,71 @@ public class FolderNoteAlertTests : IDisposable
         _worker.RunTick(5);
         Assert.DoesNotContain(Sent(), a => a.Kind == AlertKinds.Problem);
     }
+
+    private static void PairTwice()
+    {
+        PhoneKeys.Change(f => f with { Bound = new() { ["planted-phone"] = "a2V5" } });
+        PhoneKeys.Change(f => f with { Bound = new(f.Bound) { ["second-phone"] = "a2V5Mg" } }); // so there is a .bak too
+    }
+
+    private static string[] KeptFiles() =>
+        Directory.Exists(Updater.BackupDir) ? Directory.GetFiles(Updater.BackupDir, "phonekeys-taken-back-*.json") : Array.Empty<string>();
+
+    // Whoever owned the folder could have put a phone of their own in phonekeys.json: a take-back ends every pairing.
+    [Fact]
+    public void ATakeBackUnpairsEveryPhoneAndKeepsTheOldFileInTheBackupFolder()
+    {
+        PairTwice();
+        var note = FolderNote.TakenBack(bundleCleared: false);
+        Assert.True(note.PhonesUnpaired);
+        Assert.True(FolderNote.Read()!.PhonesUnpaired);
+        Assert.Empty(PhoneKeys.Load().Bound); // neither the file nor its .bak is read any more
+        var kept = KeptFiles();
+        Assert.Equal(2, kept.Length);
+        Assert.Contains(kept, f => File.ReadAllText(f).Contains("planted-phone"));
+        Assert.Empty(Updater.BackupsToDelete(Directory.GetDirectories(Updater.BackupDir).Select(d => Path.GetFileName(d)!), 0)); // files, not a settings copy
+    }
+
+    [Fact]
+    public void ThePairingsAreEndedLaterWhenTheyCouldNotBeAtOnce()
+    {
+        PairTwice();
+        FolderNote.Write(new FolderNote(DateTime.UtcNow, "taken-back", BundleCleared: true)); // as if the unpairing failed
+        _worker.RunTick(5);
+        Assert.Empty(PhoneKeys.Load().Bound);
+        Assert.True(FolderNote.Read()!.PhonesUnpaired);
+    }
+
+    [Fact]
+    public void ASetAsideFolderUnpairsNothing()
+    {
+        PairTwice();
+        FolderNote.Write(new FolderNote(DateTime.UtcNow, "set-aside", BundleCleared: true));
+        FolderNote.UnpairIfStillDue();
+        Assert.Equal(2, PhoneKeys.Load().Bound.Count);
+        Assert.Empty(KeptFiles());
+    }
+
+    // The settings window warns (pc-info "phonesUnpaired") for a week, until a phone is paired again.
+    [Fact]
+    public void TheSettingsWindowWarnsUntilAPhoneIsPairedAgain()
+    {
+        bool Warns() => PcBridge.Info()["phonesUnpaired"]!.GetValue<bool>();
+        Assert.False(Warns());
+        PairTwice();
+        FolderNote.TakenBack(bundleCleared: true);
+        Assert.True(Warns());
+        PhoneKeys.Change(f => f with { Bound = new() { ["parents-phone"] = "a2V5Mw" } });
+        Assert.False(Warns());
+        PhoneKeys.Change(f => f with { Bound = new() });
+        FolderNote.Write(FolderNote.Read()! with { AtUtc = DateTime.UtcNow.AddDays(-8) });
+        Assert.False(Warns());
+    }
+
+    [Fact]
+    public void ANoteFromBeforeThePairingsWereEndedStillReads()
+    {
+        File.WriteAllText(FolderNote.FilePath, "{\"AtUtc\":\"2026-12-20T10:00:00Z\",\"How\":\"taken-back\",\"BundleCleared\":true}");
+        Assert.False(FolderNote.Read()!.PhonesUnpaired);
+    }
 }

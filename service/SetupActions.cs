@@ -120,10 +120,12 @@ public static class SetupActions
                 return;
             case DataStep.TakeBack:
                 FolderRights.TakeBack(dir);
-                ClearBundle(dir, new FolderNote(DateTime.UtcNow, "taken-back", BundleCleared: false));
+                ClearBundle(dir, FolderNote.TakenBack(bundleCleared: false));
                 return;
         }
-        // Ensure took the folder back while the service ran and could not empty the bundle folder then.
+        // Ensure took the folder back while the service ran and could not end the pairings or empty the bundle
+        // folder then.
+        FolderNote.UnpairIfStillDue();
         if (FolderNote.Read() is { BundleCleared: false } note) ClearBundle(dir, note);
     }
 

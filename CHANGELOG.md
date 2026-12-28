@@ -68,7 +68,10 @@ phones from earlier versions are kept.
   folder, remote debugging).
 - One child's problem does not stop the rules for the others. Every program that saves the settings takes the same lock.
 - Setup moves aside a data folder that another account made before the first install, and takes back one found
-  later in place, keeping the settings, the paired phones and the used time; the parent is told on the phone.
+  later in place, keeping the settings and the used time. Setup checks the folder before it changes anything else.
+- When the data folder is taken back from another account, every phone is unpaired, because that account could have
+  added a phone of its own. The old phone list is kept in the backup folder and never used again. The settings
+  window says so at the top of every page until a phone is paired again.
 - The locks that keep saves in turn are files in the protected data folder, so another program on the PC can no
   longer hold them and stop the settings from being saved or a parent from signing in on the notice.
 - Fields written by a newer version are kept by an older one.
