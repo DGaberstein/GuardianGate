@@ -20,7 +20,8 @@
       reading (read), the dots that cross from the phone to the PC (send), the panel that flashes (flash). Taken: the
       Connection page's sphere of dots between phone, relay and PC (.orb). It turns slowly and sends its message as
       on the website, only while it can be seen, and it stands still as built for someone who asked for less motion
-      or uses forced colours. Drawn more cheaply than there (app/src/sphere.js): one path for each shade instead of
+      or uses forced colours. Unlike there it sends its message twice after the page is shown and then stands still
+      with the whole way lit, and it is drawn more cheaply (app/src/sphere.js): one path for each shade instead of
       520 moved circles, and at most one picture every 50 ms instead of 27 ms.
    4. Danger buttons (.btn-danger), which the website does not have.
    5. The app keeps its own controls (select, textarea, date and time fields), drawn as the website's field (.field).

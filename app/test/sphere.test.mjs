@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as S from "../src/sphereModel.js";
-import { startSphere, shadePaths, shadesSvg } from "../src/sphere.js";
+import { startSphere, shadePaths, shadesSvg, MESSAGES, PLAY, BACK } from "../src/sphere.js";
 
 // The sphere of dots between phone, relay and PC is the website's: its model is the website's sphere-model.js,
 // unchanged, and app/src/sphere.js is the website's sphere.js, started by the page that shows the picture, with its
 // pictures made cheaper (one path a shade, at most one picture every 50 ms). The checks of the sphere in the
 // website's own tests (tools/check.mjs) are taken here as they are, with the app's stylesheet in place of the
 // website's. Then the motion: none for less motion or forced colours, none out of view, at most one picture every
-// 50 ms, and none after the page has gone.
+// 50 ms, none after two messages until the page is opened again, and none after the page has gone.
 // Run with: node app/test/sphere.test.mjs
 const root = new URL("../../", import.meta.url);
 const read = (path) => fs.readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
@@ -25,8 +25,8 @@ test("the model is the website's sphere-model.js, unchanged below its header", (
   assert.equal(ours.slice(header.length), read(`design/website/${copy}`));
 });
 
-// The part of sphere.js that lights the way and the places, from "The way stays" to the end of "function see".
-const lighting = (code) => code.slice(code.indexOf("    // The way stays where it is."), code.indexOf("  function see(seen) {"));
+// The part of sphere.js that lights the way and the places, from "The way stays" to the end of the places' loop.
+const lighting = (code) => { const from = code.indexOf("    // The way stays where it is."); return code.slice(from, code.indexOf("\n    }\n", code.indexOf("for (const mark of marks)", from)) + 6); };
 
 test("sphere.js keeps the website's rules, and differs only in how a picture is drawn and how often", () => {
   const copy = newest(/^sphere-\d{4}-\d{2}-\d{2}\.js$/);
@@ -34,12 +34,13 @@ test("sphere.js keeps the website's rules, and differs only in how a picture is 
   const site = read(`design/website/${copy}`), ours = read("app/src/sphere.js");
   assert.ok(lighting(site).length > 400, "the website's lighting of the way was found");
   assert.equal(lighting(ours), lighting(site));
-  for (const line of ['asks("(prefers-reduced-motion: reduce)")', 'asks("(forced-colors: active)")', "IntersectionObserver((entries) => see(entries[entries.length - 1].isIntersecting))", "let scrolled = wanted();", "const { by: self, head, rest } = moment(clock);"]) {
+  for (const line of ['asks("(prefers-reduced-motion: reduce)")', 'asks("(forced-colors: active)")', "IntersectionObserver((entries) => see(entries[entries.length - 1].isIntersecting))", "let scrolled = wanted();", "moment(clock);"]) {
     assert.ok(site.includes(line) && ours.includes(line), line);
   }
   // The differences, as its header says: fewer pictures (50 ms apart, not 27 ms) and one path a shade.
   assert.ok(site.includes("const GAP = 27;") && ours.includes("const GAP = 50;"));
-  assert.match(ours, /fewer|16 writes instead of about 1600/);
+  assert.match(ours, /16 writes instead of about 1600/);
+  assert.match(ours, /sends its message MESSAGES times, then the way lights up again and it stands still/);
   // as on the website, it may move and colour the picture's dots and nothing else on the page
   assert.ok(!/classList|className|innerHTML|addEventListener/.test(ours) && [...ours.matchAll(/setAttribute\("(\w+)"/g)].every((m) => ["d", "r"].includes(m[1])));
 });
@@ -236,6 +237,27 @@ test("a message lights the phone, the relay and the PC in turn; out of view it s
   assert.equal(p.picture().join(), picture, "sphere.js: back in view it goes on from where it stopped");
   assert.ok(p.run(200) > 5 && p.frames.length === 1, "sphere.js: and keeps moving while it is seen");
   p.stop();
+});
+
+test("after two messages the way lights up again and it stands still until the page is opened again", () => {
+  assert.equal(MESSAGES, 2);
+  // the last message has passed the PC before it stops, and the next one has not left
+  assert.ok(S.WAY.every((d) => S.wayLook(d, S.moment(PLAY).head, 0).fill === S.LIT[0]) && S.moment(PLAY + BACK).head === S.moment(PLAY).head, "nothing is cut off");
+  const p = stage();
+  p.see(true);
+  let frames = 0;
+  while (p.tick()) frames++;
+  assert.ok(frames * 16 >= PLAY + BACK && frames * 16 < PLAY + BACK + 200, `it moved for about ${(PLAY + BACK) / 1000} s (${frames * 16} ms)`);
+  assert.ok(p.way.every((c) => c.style.fill === S.LIT[S.LIGHTS] && c.attrs.r === S.wayLook(S.WAY[0]).r), "it stands still with the whole way lit, as the still picture");
+  assert.ok(Object.values(p.marks).every((m) => !m.style.fill && !m.style.stroke), "and the places unlit");
+  assert.deepEqual([p.frames.length, p.gone()], [0, 1], "no more pictures are asked for, and the browser no longer says when it is seen");
+  const sets = p.sets();
+  p.env.scrollY = 900; p.see(false); p.see(true);
+  assert.deepEqual([p.frames.length, p.sets()], [0, sets], "scrolling or coming back into view does not start it again");
+  const again = stage();
+  again.see(true); again.tick();
+  assert.deepEqual(again.picture(), shadePaths(0), "a page opened again starts it anew from the still picture");
+  again.stop();
 });
 
 test("where the browser cannot say when the picture is seen, it moves", () => {
