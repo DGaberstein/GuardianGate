@@ -541,12 +541,15 @@ public static class PreviewPerf
             Pump(1200);
             Tabs(s, w, "pc", PcTabs);
             Idle(s, "webSettings", w);
-            // The Phones page while it is open, as it moves; then as someone who asked for less motion sees it. The
+            // The Phones page while it is open, first while its sphere moves and then after it stood still; then as someone who asked for less motion sees it. The
             // page reads that wish when it is opened, so it is left and opened again. The first page comes last, so
             // what follows is measured on the same page as before.
             var phones = Array.IndexOf(PcTabs, "phones");
             Tab(w, phones);
             Idle(s, "webPhones", w);
+            // The sphere moves for about 13 s after the page is shown (two messages), then stands still: the next
+            // 20 s are what an open Phones page costs from then on.
+            Idle(s, "webPhonesLater", w);
             w.DevTools("Emulation.setEmulatedMedia", StillMedia);
             Tab(w, 0);
             Tab(w, phones);
@@ -599,6 +602,7 @@ public static class PreviewPerf
         {
             Pump(1200);
             Idle(s, "phonePair", pair);
+            Idle(s, "phonePairLater", pair); // after the sphere has stood still
         }
         finally { pair.Close(); pair.Dispose(); Application.DoEvents(); }
     }
