@@ -86,12 +86,12 @@ phones from earlier versions are kept.
 - The phone app, the settings window on the PC and the demo have the website's look: the dot grid whose purple dots
   follow the mouse, the time panel with a bar of dots, dot buttons with one white main action, labels in plain
   letters and, on the PC, page titles in dot words. The menu stands in the page: at the bottom on a phone, as a
-  column on the left on the PC. Nothing glows or loops, and a page is there at once after a tab change.
+  column on the left on the PC. Nothing glows or flashes, and a page is there at once after a tab change.
 - The settings window on the PC writes its page names in Doto, the dot typeface of the website's headings, when the
   Doto font file comes with the program; without it they stay drawn in dots. What the child sees stays drawn.
 - The Phones page of the settings window and the phone's pairing screen show the website's sphere of dots, with the
-  way from the phone over the relay to the PC. It turns slowly only while it can be seen, and stands still for
-  someone who asked for less motion.
+  way from the phone over the relay to the PC. It keeps turning slowly while it can be seen, stops when it cannot,
+  and stands still for someone who asked for less motion.
 - The relay's start page shows the same sphere of dots between phone, relay and PC, as a still picture without any
   script. Phones see it once the relay is deployed again.
 - The app's own stylesheet only lays out; every colour, font and corner comes from `design/gg.css`. The dot letters
