@@ -14,8 +14,8 @@ change of the website shows up as a difference. They are never edited and the pr
 `site.css` is the whole look: the tokens in `:root`, the dot grid, the buttons, the panels, the phone and the PC
 window. `dots.js` holds the 5 by 7 dot letters, the shield and the 9 by 9 dot signs. `sphere-model.js` draws the
 sphere of dots between phone, relay and PC, and `sphere.js` turns it. The product's `app/src/sphereModel.js` is
-`sphere-model.js` unchanged, and `app/src/sphere.js` is `sphere.js` started for one picture
-(`app/test/sphere.test.mjs` compares them).
+`sphere-model.js` unchanged, and `app/src/sphere.js` is `sphere.js` started for one picture and drawn more cheaply
+(one path for each shade, at most one picture every 50 ms; `app/test/sphere.test.mjs` compares them).
 
 The copies are stored byte for byte: line feeds only, UTF-8 without a byte-order mark. The `.gitattributes` file in
 this folder keeps Git from changing their line ends. `tools/test/design.test.mjs` compares the sizes in the table

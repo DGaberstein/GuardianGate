@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as S from "../src/sphereModel.js";
-import { startSphere } from "../src/sphere.js";
+import { startSphere, shadePaths, shadesSvg } from "../src/sphere.js";
 
 // The sphere of dots between phone, relay and PC is the website's: its model is the website's sphere-model.js,
-// unchanged, and app/src/sphere.js is the website's sphere.js, started by the page that shows the picture. The checks
-// of the sphere in the website's own tests (tools/check.mjs) are taken here as they are, with the app's stylesheet
-// in place of the website's. Then the motion: none for less motion or forced colours, none out of view, at most one
-// picture every 27 ms, and none after the page has gone.
+// unchanged, and app/src/sphere.js is the website's sphere.js, started by the page that shows the picture, with its
+// pictures made cheaper (one path a shade, at most one picture every 50 ms). The checks of the sphere in the
+// website's own tests (tools/check.mjs) are taken here as they are, with the app's stylesheet in place of the
+// website's. Then the motion: none for less motion or forced colours, none out of view, at most one picture every
+// 50 ms, and none after the page has gone.
 // Run with: node app/test/sphere.test.mjs
 const root = new URL("../../", import.meta.url);
 const read = (path) => fs.readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
@@ -24,20 +25,42 @@ test("the model is the website's sphere-model.js, unchanged below its header", (
   assert.equal(ours.slice(header.length), read(`design/website/${copy}`));
 });
 
-// The part of sphere.js that draws a picture, from "function draw" to the end of "function see".
-const drawing = (code) => code.slice(code.indexOf("  function draw(now) {"), code.indexOf("  function see(seen) {"));
+// The part of sphere.js that lights the way and the places, from "The way stays" to the end of "function see".
+const lighting = (code) => code.slice(code.indexOf("    // The way stays where it is."), code.indexOf("  function see(seen) {"));
 
-test("sphere.js draws each picture as the website's sphere.js does", () => {
+test("sphere.js keeps the website's rules, and differs only in how a picture is drawn and how often", () => {
   const copy = newest(/^sphere-\d{4}-\d{2}-\d{2}\.js$/);
   assert.ok(copy, "a dated copy of the website's sphere.js");
   const site = read(`design/website/${copy}`), ours = read("app/src/sphere.js");
-  assert.ok(drawing(site).length > 500, "the website's drawing was found");
-  assert.equal(drawing(ours), drawing(site));
-  for (const line of ['const GAP = 27;', 'asks("(prefers-reduced-motion: reduce)")', 'asks("(forced-colors: active)")', "IntersectionObserver((entries) => see(entries[entries.length - 1].isIntersecting))", "let scrolled = wanted();"]) {
+  assert.ok(lighting(site).length > 400, "the website's lighting of the way was found");
+  assert.equal(lighting(ours), lighting(site));
+  for (const line of ['asks("(prefers-reduced-motion: reduce)")', 'asks("(forced-colors: active)")', "IntersectionObserver((entries) => see(entries[entries.length - 1].isIntersecting))", "let scrolled = wanted();", "const { by: self, head, rest } = moment(clock);"]) {
     assert.ok(site.includes(line) && ours.includes(line), line);
   }
+  // The differences, as its header says: fewer pictures (50 ms apart, not 27 ms) and one path a shade.
+  assert.ok(site.includes("const GAP = 27;") && ours.includes("const GAP = 50;"));
+  assert.match(ours, /fewer|16 writes instead of about 1600/);
   // as on the website, it may move and colour the picture's dots and nothing else on the page
-  assert.ok(!/classList|className|innerHTML|addEventListener/.test(ours) && [...ours.matchAll(/setAttribute\("(\w+)"/g)].every((m) => ["cx", "cy", "r"].includes(m[1])));
+  assert.ok(!/classList|className|innerHTML|addEventListener/.test(ours) && [...ours.matchAll(/setAttribute\("(\w+)"/g)].every((m) => ["d", "r"].includes(m[1])));
+});
+
+// The circles in the paths: centre and size of each, as the model's look() writes them.
+const circlesIn = (d) => [...d.matchAll(/M(-?[\d.]+) (-?[\d.]+)a([\d.]+) [\d.]+ 0 1 0 ([\d.]+) 0a[\d.]+ [\d.]+ 0 1 0 -([\d.]+) 0/g)]
+  .map((m) => ({ x: (Number(m[1]) + Number(m[3])).toFixed(1), y: m[2], r: m[3], across: [m[4], m[5]] }));
+
+test("the sphere's dots, drawn as one path a shade, are the model's dots", () => {
+  for (const by of [0, .7, 2.1]) {
+    const paths = shadePaths(by);
+    assert.equal(paths.length, S.SHADES.length);
+    const drawn = paths.flatMap((d, shade) => circlesIn(d).map((c) => ({ ...c, fill: S.SHADES[shade] })));
+    assert.equal(drawn.length, S.COUNT, "every dot once");
+    assert.ok(drawn.every((c) => Number(c.across[0]) === Number(c.across[1]) && Math.abs(Number(c.across[0]) - 2 * Number(c.r)) < .011), "each a full circle of its own size");
+    const key = (d) => `${d.x} ${d.y} ${d.r} ${d.fill}`;
+    assert.deepEqual(drawn.map(key).sort(), S.POINTS.map((p) => key(S.look(S.turned(p, by)))).sort(), "at the model's place, size and shade");
+  }
+  assert.equal(shadesSvg(), `<g data-orb-shades>${S.SHADES.map((fill) => `<path fill="${fill}" d=""/>`).join("")}</g>`, "the page starts with the paths empty");
+  // Orb.jsx puts the paths after the still dots and before the way, so the way and the places stay on top
+  assert.match(read("app/src/Orb.jsx"), /sphereSvg\(true\)\.replace\("<\/g><g class=\\"orb-way\\"", `<\/g>\$\{shadesSvg\(\)\}<g class="orb-way"`\)/);
 });
 
 // ---- The model (tools/check.mjs, "The typeface made of dots (Doto), and the sphere on the Connection page") ----
@@ -109,18 +132,22 @@ test("the names stand at their places, and the way as built is lit in the colour
   assert.ok(/@media \(forced-colors: active\) \{[^@]*\.orb-svg circle \{ fill: CanvasText; \}/.test(css), "gg.css: with forced colours the sphere's dots take the text colour");
 });
 
-// ---- sphere.js on a stand-in page: twelve dots and the three places (tools/check.mjs) ----
-function stage({ calm = false, forced = false, observer = true, y = 0 } = {}) {
-  const circle = () => ({ attrs: {}, sets: 0, style: { fill: "", stroke: "" }, setAttribute(name, value) { this.attrs[name] = value; this.sets++; } });
-  const circles = Array.from({ length: 12 }, circle), way = Array.from({ length: S.WAY.length }, circle);
-  const marks = { phone: circle(), relay: circle(), pc: circle() };
-  const frames = [];
+// ---- sphere.js on a stand-in page: the still dots, the 16 paths, the way and the three places ----
+function stage({ calm = false, forced = false, observer = true, y = 0, timers = false } = {}) {
+  const el = () => ({ attrs: {}, sets: 0, style: { fill: "", stroke: "", display: "" }, setAttribute(name, value) { this.attrs[name] = value; this.sets++; } });
+  const dots = el(), paths = S.SHADES.map(el), way = Array.from({ length: S.WAY.length }, el);
+  const marks = { phone: el(), relay: el(), pc: el() };
+  const frames = [], waits = [];
   let report = null, watched = 0, gone = 0;
-  const orb = { querySelectorAll: (q) => (q === "[data-orb-dots] circle" ? circles : q === "[data-orb-way] circle" ? way : []), querySelector: (q) => marks[(q.match(/data-orb-at="(\w+)"/) || [])[1]] || null };
+  const orb = {
+    querySelectorAll: (q) => (q === "[data-orb-shades] path" ? paths : q === "[data-orb-way] circle" ? way : []),
+    querySelector: (q) => (q === "[data-orb-dots]" ? dots : marks[(q.match(/data-orb-at="(\w+)"/) || [])[1]] || null),
+  };
   const env = {
     scrollY: y,
     matchMedia: (q) => ({ matches: (calm && q.includes("reduced-motion")) || (forced && q.includes("forced-colors")) }),
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
+    setTimeout: timers ? (fn, ms) => { waits.push({ fn, ms }); return waits.length; } : undefined,
     IntersectionObserver: observer ? class { constructor(fn) { report = (seen) => fn([{ isIntersecting: seen }]); } observe(el) { if (el === orb) watched++; } disconnect() { gone++; } } : undefined,
   };
   const stop = startSphere(orb, env);
@@ -128,8 +155,10 @@ function stage({ calm = false, forced = false, observer = true, y = 0 } = {}) {
   const tick = () => { now += 16; const fn = frames.shift(); if (fn) fn(now); return Boolean(fn); };
   const run = (ms) => { let n = 0; for (let t = 0; t < ms && tick(); t += 16) n++; return n; };
   const idle = (ms) => { now += ms; };
-  const touched = () => [...circles, ...way].some((c) => c.sets || c.style.fill) || Object.values(marks).some((m) => m.style.fill || m.style.stroke);
-  return { env, circles, way, marks, frames, run, tick, idle, touched, stop, see: (seen) => report && report(seen), watched: () => watched, gone: () => gone };
+  const picture = () => paths.map((p) => p.attrs.d ?? "");
+  const sets = () => paths.reduce((n, p) => n + p.sets, 0);
+  const touched = () => sets() > 0 || dots.style.display !== "" || way.some((c) => c.sets || c.style.fill) || Object.values(marks).some((m) => m.style.fill || m.style.stroke);
+  return { env, dots, paths, way, marks, frames, waits, run, tick, idle, picture, sets, touched, stop, see: (seen) => report && report(seen), watched: () => watched, gone: () => gone };
 }
 
 test("with less motion asked for, or forced colours, the picture stays as built and nothing runs", () => {
@@ -140,36 +169,50 @@ test("with less motion asked for, or forced colours, the picture stays as built 
   }
 });
 
-test("it moves only once seen, about thirty pictures a second, and only its dots", () => {
+test("it moves only once seen, about twenty pictures a second, and only its dots", () => {
   const p = stage();
   assert.deepEqual([p.frames.length, p.watched(), p.touched()], [0, 1, false], "sphere.js: until the picture is seen, nothing runs");
   p.see(true); p.see(true);
   assert.equal(p.frames.length, 1, "sphere.js: once seen it asks for one picture at a time");
   p.tick();
-  const first = S.look(S.turned(S.POINTS[3], 0));
-  assert.deepEqual([p.circles[3].attrs.cx, p.circles[3].attrs.cy, p.circles[3].style.fill, p.way[2].style.fill, p.way[2].attrs.r], [first.x, first.y, first.fill, S.LIT[S.LIGHTS], S.wayLook(S.WAY[2]).r], "sphere.js: the first moving picture is the still one, so nothing jumps");
-  const sets = p.circles[3].sets;
+  assert.deepEqual(p.picture(), shadePaths(0), "sphere.js: the first moving picture is the still one, so nothing jumps");
+  assert.deepEqual([p.dots.style.display, p.way[2].style.fill, p.way[2].attrs.r], ["none", S.LIT[S.LIGHTS], S.wayLook(S.WAY[2]).r], "sphere.js: the paths stand in for the still dots, and the way starts lit");
+  const sets = p.sets();
   p.tick();
-  assert.equal(p.circles[3].sets, sets, "sphere.js: it draws about thirty pictures a second, not every one the browser offers");
+  assert.equal(p.sets(), sets, "sphere.js: it draws about twenty pictures a second, not every one the browser offers");
   p.run(2000);
-  assert.ok(p.circles[3].attrs.cx !== first.x && p.circles.every((c) => Object.keys(c.attrs).sort().join() === "cx,cy,r") && p.way.every((c) => Object.keys(c.attrs).join() === "r"), "sphere.js: the sphere's dots move, the way's stay where they are, and only place and size are set");
+  assert.ok(p.picture().join() !== shadePaths(0).join() && p.paths.every((c) => Object.keys(c.attrs).every((k) => k === "d")) && p.way.every((c) => Object.keys(c.attrs).join() === "r"), "sphere.js: the sphere's dots move, the way's stay where they are, and only the paths and sizes are set");
   p.stop();
 });
 
-test("no two pictures are closer than 27 ms, however often the browser offers one", () => {
+test("no two pictures are closer than 50 ms, however often the browser offers one", () => {
   const p = stage();
   p.see(true);
   const drawn = [];
   let now = 1000;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 600; i++) {
     now += 7; // a browser that offers a picture every 7 ms
-    const sets = p.circles[0].sets, fn = p.frames.shift();
+    const sets = p.sets(), fn = p.frames.shift();
     fn(now);
-    if (p.circles[0].sets !== sets) drawn.push(now);
+    if (p.sets() !== sets) drawn.push(now);
   }
   assert.ok(drawn.length > 50, `pictures were drawn (${drawn.length})`);
-  for (let i = 1; i < drawn.length; i++) assert.ok(drawn[i] - drawn[i - 1] >= 27, `${drawn[i] - drawn[i - 1]} ms between two pictures`);
+  for (let i = 1; i < drawn.length; i++) assert.ok(drawn[i] - drawn[i - 1] >= 50, `${drawn[i] - drawn[i - 1]} ms between two pictures`);
   p.stop();
+});
+
+test("between two pictures it waits with a timer and asks the browser for the next only then", () => {
+  const p = stage({ timers: true });
+  p.see(true);
+  p.tick();
+  assert.deepEqual([p.frames.length, p.waits.length, p.waits[0]?.ms], [0, 1, 33], "after a picture no frame is asked for, only a timer");
+  p.waits.shift().fn();
+  assert.equal(p.frames.length, 1, "the timer asks for the next picture");
+  p.idle(40); p.tick();
+  assert.deepEqual([p.frames.length, p.waits.length], [0, 1], "which is drawn, and the next wait begins");
+  p.stop();
+  p.waits.shift().fn(); p.tick();
+  assert.deepEqual([p.frames.length, p.waits.length], [0, 0], "after stop() a waiting timer ends it");
 });
 
 test("a message lights the phone, the relay and the PC in turn; out of view it stops and goes on where it left off", () => {
@@ -186,11 +229,11 @@ test("a message lights the phone, the relay and the PC in turn; out of view it s
   assert.ok(litAt.phone > 20 && litAt.phone < litAt.relay && litAt.relay < litAt.pc, `sphere.js: the message lights the phone, the relay and the PC in turn (${JSON.stringify(litAt)})`);
   assert.ok(p.marks.relay.style.fill === "" && p.marks.phone.style.stroke === "", "sphere.js: the relay stays an empty ring");
   p.see(false);
-  const left = p.run(500), cx = p.circles[3].attrs.cx, drawn = p.circles[3].sets;
-  assert.deepEqual([left, p.frames.length, p.circles[3].sets], [1, 0, drawn], "sphere.js: out of view it stops asking for pictures");
+  const left = p.run(500), picture = p.picture().join(), drawn = p.sets();
+  assert.deepEqual([left, p.frames.length, p.sets()], [1, 0, drawn], "sphere.js: out of view it stops asking for pictures");
   p.idle(60000);
   p.see(true); p.tick();
-  assert.equal(p.circles[3].attrs.cx, cx, "sphere.js: back in view it goes on from where it stopped");
+  assert.equal(p.picture().join(), picture, "sphere.js: back in view it goes on from where it stopped");
   assert.ok(p.run(200) > 5 && p.frames.length === 1, "sphere.js: and keeps moving while it is seen");
   p.stop();
 });
@@ -203,17 +246,18 @@ test("where the browser cannot say when the picture is seen, it moves", () => {
 });
 
 test("scrolling turns it a little: the first picture counts the page's place, and later scrolling is followed", () => {
-  const turnedBy = (y) => S.look(S.turned(S.POINTS[3], S.scrollTurn(y)));
   const down = stage({ y: 800 }), top = stage();
   for (const p of [down, top]) { p.see(true); p.tick(); }
-  assert.deepEqual([down.circles[3].attrs.cx, down.circles[3].attrs.cy], [turnedBy(800).x, turnedBy(800).y], "sphere.js: the first picture already counts how far the page is scrolled, so nothing jumps");
-  assert.ok(down.circles[3].attrs.cx !== top.circles[3].attrs.cx, "sphere.js: scrolled further down, the sphere is turned further");
+  assert.deepEqual(down.picture(), shadePaths(S.scrollTurn(800)), "sphere.js: the first picture already counts how far the page is scrolled, so nothing jumps");
+  assert.notDeepEqual(down.picture(), top.picture(), "sphere.js: scrolled further down, the sphere is turned further");
   const moving = stage(), steady = stage({ y: 1600 });
   for (const p of [moving, steady]) p.see(true);
   moving.run(96); // as many pictures in all as the steady one gets
   moving.env.scrollY = 1600;
   moving.run(3000); steady.run(3100);
-  assert.ok(Math.abs(Number(moving.circles[3].attrs.cx) - Number(steady.circles[3].attrs.cx)) < .05 && Math.abs(Number(moving.circles[3].attrs.cy) - Number(steady.circles[3].attrs.cy)) < .05, "sphere.js: when the page is scrolled the sphere follows to where scrolling puts it");
+  const spots = (p) => { const all = p.picture().flatMap(circlesIn); return [all.map((c) => Number(c.x)).sort((a, b) => a - b), all.map((c) => Number(c.y)).sort((a, b) => a - b)]; };
+  const [mx, my] = spots(moving), [sx, sy] = spots(steady);
+  assert.ok(mx.length === S.COUNT && mx.every((x, i) => Math.abs(x - sx[i]) < .15) && my.every((y, i) => Math.abs(y - sy[i]) < .15), "sphere.js: when the page is scrolled the sphere follows to where scrolling puts it");
   for (const p of [down, top, moving, steady]) p.stop();
 });
 
@@ -223,9 +267,9 @@ test("after the page has let it go, nothing more is drawn or asked for", () => {
   p.run(300);
   p.stop();
   assert.equal(p.gone(), 1, "the browser is no longer asked when it is seen");
-  const sets = p.circles[3].sets;
+  const sets = p.sets();
   assert.equal(p.run(1000), 1, "the picture that was asked for already ends it");
-  assert.deepEqual([p.frames.length, p.circles[3].sets], [0, sets], "no picture is drawn after stop()");
+  assert.deepEqual([p.frames.length, p.sets()], [0, sets], "no picture is drawn after stop()");
   p.see(true);
   assert.equal(p.frames.length, 0, "a late word that it is seen starts nothing");
 });
