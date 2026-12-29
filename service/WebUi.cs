@@ -1,6 +1,8 @@
 using System.Drawing;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
@@ -177,6 +179,23 @@ internal sealed class WebWindow : Form
         {
             // A preview keeps its own profile and draws its page also when the window cannot be seen.
             var data = Preview.On ? Preview.WebFolder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GuardianGate", "WebView2");
+            // Ensure the folder exists with permissions for the current user.
+            if (!Preview.On)
+            {
+                Directory.CreateDirectory(data);
+                try
+                {
+                    var di = new DirectoryInfo(data);
+                    var security = di.GetAccessControl();
+                    // Add full control for the current user (this account is running the child window)
+                    var user = WindowsIdentity.GetCurrent().Name;
+                    security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, 
+                        InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, 
+                        PropagationFlags.None, AccessControlType.Allow));
+                    di.SetAccessControl(security);
+                }
+                catch { } // best effort: if this fails, WebView2 may still work or fail with its own error
+            }
             var options = Preview.On
                 ? new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding" }
                 : null;
