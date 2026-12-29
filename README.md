@@ -84,6 +84,54 @@ cd relay; npm ci;      npm run deploy  # builds the phone app into relay/public/
 # once, for notifications: node scripts/make-vapid.mjs, then npx wrangler secret put VAPID_PRIVATE_JWK
 ```
 
+## WebView2 Data Directory Permissions Fix (v0.6.1)
+
+**Problem**: When the child user logs in, the child window runs as the child account, but the WebView2 data directory was created by the service (running as Admin/SYSTEM) with permissions that only allowed Admin/SYSTEM to write to it. This caused the "The data directory could not be created" error.
+
+**Solution**: In `service/WebUi.cs`, when creating the WebView2 data folder, we now:
+1. Explicitly add full control permissions for the current user (the child account running the window)
+2. Used `WindowsIdentity.GetCurrent().Name` to get the current user's identity
+3. Applied the permission with inheritance so child files/folders also get the correct permissions
+
+**Code change** (line 182-197 in `WebUi.cs`):
+```csharp
+// Ensure the folder exists with permissions for the current user.
+if (!Preview.On)
+{
+    Directory.CreateDirectory(data);
+    try
+    {
+        var di = new DirectoryInfo(data);
+        var security = di.GetAccessControl();
+        // Add full control for the current user (this account is running the child window)
+        var user = WindowsIdentity.GetCurrent().Name;
+        security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, 
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, 
+            PropagationFlags.None, AccessControlType.Allow));
+        di.SetAccessControl(security);
+    }
+    catch { } // best effort: if this fails, WebView2 may still work or fail with its own error
+}
+```
+
+**Package reference added** to `GuardianGate.Service.csproj`:
+```xml
+<PackageReference Include="System.Security.AccessControl" Version="6.0.0" />
+```
+
+**Build command after this fix**:
+```powershell
+.\installer\build-release.ps1
+```
+
+**Manual fix for existing installations**:
+If you're seeing this error, delete the existing WebView2 folder before running the new setup:
+```
+C:\Users\<ChildUsername>\AppData\Local\GuardianGate\WebView2
+```
+
+Then install the new version - the folder will be created with the correct permissions.
+
 ## Releasing a signed update
 Every update must be signed with the release key, which never goes to GitHub. The program has only its public half (`service/UpdateKey.cs`); while that is empty, PCs refuse every update.
 
